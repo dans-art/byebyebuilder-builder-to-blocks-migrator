@@ -3,3 +3,6 @@
 /build/
 *.zip
 .DS_Store
+/.cache/
+/.phpunit.result.cache
+/.phpunit.cache/

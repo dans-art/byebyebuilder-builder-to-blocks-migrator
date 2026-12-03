@@ -1,0 +1,387 @@
+<?php
+/**
+ * Planning rules for every IR type (§6 element mapping table).
+ *
+ * @package ByeByeBuilder
+ */
+
+declare(strict_types=1);
+
+namespace ByeByeBuilder\Map;
+
+use ByeByeBuilder\Capabilities\Capabilities;
+use ByeByeBuilder\IR\Node;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Registers the built-in mappers. Each declares its targets in order of
+ * preference with the capability it needs, so the scan can compute the
+ * WordPress upgrade gain (D37).
+ */
+final class CoreMappers {
+
+	/**
+	 * Inline tags that stay inside rich text (§6 HTML-to-blocks splitter).
+	 */
+	private const TEXT_TAGS = array(
+		'p',
+		'h1',
+		'h2',
+		'h3',
+		'h4',
+		'h5',
+		'h6',
+		'ul',
+		'ol',
+		'li',
+		'blockquote',
+		'img',
+		'figure',
+		'figcaption',
+		'table',
+		'thead',
+		'tbody',
+		'tfoot',
+		'tr',
+		'th',
+		'td',
+		'hr',
+		'pre',
+		'code',
+		'strong',
+		'b',
+		'em',
+		'i',
+		'a',
+		'br',
+		'span',
+		'mark',
+		'sub',
+		'sup',
+		'u',
+		's',
+		'del',
+		'small',
+		'cite',
+		'abbr',
+		'caption',
+	);
+
+	/**
+	 * Theme elements with a core block (D50). Everything else falls back.
+	 */
+	private const THEME_BLOCKS = array(
+		'theme-site-logo'           => 'core/site-logo',
+		'theme-site-title'          => 'core/site-title',
+		'theme-site-tagline'        => 'core/site-tagline',
+		'theme-post-title'          => 'core/post-title',
+		'theme-post-content'        => 'core/post-content',
+		'theme-post-excerpt'        => 'core/post-excerpt',
+		'theme-post-featured-image' => 'core/post-featured-image',
+		'theme-archive-title'       => 'core/query-title',
+		'theme-page-title'          => 'core/post-title',
+		'nav-menu'                  => 'core/navigation',
+		'search-form'               => 'core/search',
+		'post-info'                 => 'core/group',
+		'post-navigation'           => 'core/post-navigation-link',
+		'post-comments'             => 'core/comments',
+		'author-box'                => 'core/group',
+		'loop-grid'                 => 'core/query',
+		'archive-posts'             => 'core/query',
+		'fusion_menu'               => 'core/navigation',
+		'fusion_search'             => 'core/search',
+		'fusion_tb_title'           => 'core/post-title',
+		'fusion_tb_content'         => 'core/post-content',
+		'fusion_tb_featured_slider' => 'core/post-featured-image',
+		'fusion_tb_meta'            => 'core/group',
+		'fusion_tb_pagination'      => 'core/post-navigation-link',
+		'fusion_tb_comments'        => 'core/comments',
+		'fusion_tb_author'          => 'core/group',
+		'fusion_tb_archives'        => 'core/query',
+		'fusion_post_cards'         => 'core/query',
+		'fusion_breadcrumbs'        => 'core/breadcrumbs',
+	);
+
+	/**
+	 * Query arguments core/query can express.
+	 */
+	private const QUERY_ARGS_SUPPORTED = array(
+		'number_posts',
+		'cat_slug',
+		'tag_slug',
+		'offset',
+		'orderby',
+		'order',
+		'post_type',
+		'posts_post_type',
+		'posts_posts_per_page',
+		'posts_orderby',
+		'posts_order',
+		'posts_offset',
+	);
+
+	/**
+	 * Registers all core mappers.
+	 *
+	 * @param MapperRegistry $registry Registry.
+	 */
+	public static function register( MapperRegistry $registry ): void {
+		$rules = array(
+			'container'     => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/group' ),
+			'columns'       => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/columns' ),
+			'column'        => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/column' ),
+			'heading'       => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/heading' ),
+			'text'          => array( self::class, 'text' ),
+			'image'         => array( self::class, 'image' ),
+			'button'        => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/buttons' ),
+			'icon'          => array( self::class, 'icon' ),
+			'list'          => array( self::class, 'list' ),
+			'divider'       => array( self::class, 'divider' ),
+			'spacer'        => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/spacer' ),
+			'video'         => array( self::class, 'video' ),
+			'gallery'       => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/gallery' ),
+			'tabs'          => array( self::class, 'tabs' ),
+			'accordion'     => array( self::class, 'accordion' ),
+			'quote'         => array( self::class, 'quote' ),
+			'table'         => array( self::class, 'table' ),
+			'alert'         => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/group' ),
+			'feature_box'   => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/group' ),
+			'social_links'  => array( self::class, 'social_links' ),
+			'breadcrumbs'   => array( self::class, 'breadcrumbs' ),
+			'post_grid'     => array( self::class, 'post_grid' ),
+			'raw_html'      => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/html' ),
+			'shortcode'     => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/shortcode' ),
+			'global'        => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/block' ),
+			'theme_element' => array( self::class, 'theme_element' ),
+			'form'          => array( self::class, 'form' ),
+			'dynamic'       => static fn(): MapPlan => ( new MapPlan( MapPlan::HTML ) )->note( 'dynamic – frozen' ),
+			'unknown'       => static fn(): MapPlan => new MapPlan( MapPlan::HTML ),
+		);
+		foreach ( $rules as $type => $rule ) {
+			$registry->add( $type, new CallbackMapper( $type, \Closure::fromCallable( $rule ) ) );
+		}
+	}
+
+	/**
+	 * Text: paragraphs etc.; unknown inner elements become core/html chunks.
+	 *
+	 * @param Node $node Node.
+	 */
+	public static function text( Node $node ): MapPlan {
+		$html    = (string) ( $node->props['html'] ?? '' );
+		$foreign = array();
+		if ( preg_match_all( '/<([a-zA-Z][a-zA-Z0-9-]*)\b/', $html, $matches ) ) {
+			$foreign = array_unique( array_diff( array_map( 'strtolower', $matches[1] ), self::TEXT_TAGS ) );
+		}
+		if ( array() === $foreign ) {
+			return new MapPlan( MapPlan::MAPPED, 'core/paragraph' );
+		}
+		$plan = new MapPlan( MapPlan::DEGRADED, 'core/paragraph' );
+		return $plan->note( 'HTML chunks for <' . implode( '>, <', $foreign ) . '>' );
+	}
+
+	/**
+	 * Image: needs a URL or an attachment ID.
+	 *
+	 * @param Node $node Node.
+	 */
+	public static function image( Node $node ): MapPlan {
+		$has_id  = (int) ( $node->props['id'] ?? 0 ) > 0;
+		$has_url = '' !== (string) ( $node->props['url'] ?? '' );
+		if ( ! $has_id && ! $has_url ) {
+			return ( new MapPlan( MapPlan::HTML ) )->note( 'image has no URL and no ID' );
+		}
+		return new MapPlan( MapPlan::MAPPED, 'core/image' );
+	}
+
+	/**
+	 * Icon: inline SVG until the curated core icon map (M3).
+	 *
+	 * @param Node $node Node.
+	 */
+	public static function icon( Node $node ): MapPlan { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Mapper callback signature.
+		return ( new MapPlan( MapPlan::HTML ) )->note( 'inline SVG' );
+	}
+
+	/**
+	 * List: icons are dropped.
+	 *
+	 * @param Node $node Node.
+	 */
+	public static function list( Node $node ): MapPlan { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Mapper callback signature.
+		$plan            = new MapPlan( MapPlan::DEGRADED, 'core/list' );
+		$plan->dropped[] = array(
+			'label'  => 'list icons',
+			'unlock' => null,
+		);
+		return $plan;
+	}
+
+	/**
+	 * Divider: decorative section separators lose their shape.
+	 *
+	 * @param Node $node Node.
+	 */
+	public static function divider( Node $node ): MapPlan {
+		$is_decorative = 'fusion_section_separator' === $node->source->element;
+		if ( ! $is_decorative ) {
+			return new MapPlan( MapPlan::MAPPED, 'core/separator' );
+		}
+		$plan            = new MapPlan( MapPlan::DEGRADED, 'core/separator' );
+		$plan->dropped[] = array(
+			'label'  => 'decorative separator shape',
+			'unlock' => null,
+		);
+		return $plan;
+	}
+
+	/**
+	 * Video: YouTube/Vimeo embeds, self-hosted video, others fall back.
+	 *
+	 * @param Node $node Node.
+	 */
+	public static function video( Node $node ): MapPlan {
+		$host = (string) ( $node->props['host'] ?? '' );
+		return match ( $host ) {
+			'youtube', 'vimeo' => new MapPlan( MapPlan::MAPPED, 'core/embed' ),
+			'self'             => new MapPlan( MapPlan::MAPPED, 'core/video' ),
+			default            => ( new MapPlan( MapPlan::HTML ) )->note( 'unsupported video host' ),
+		};
+	}
+
+	/**
+	 * Tabs: core/tabs (7.1) → core/accordion (6.9) → core/details.
+	 *
+	 * @param Node         $node Node.
+	 * @param Capabilities $caps Capabilities.
+	 */
+	public static function tabs( Node $node, Capabilities $caps ): MapPlan {
+		if ( $caps->has_block( 'core/tabs' ) ) {
+			return new MapPlan( MapPlan::MAPPED, 'core/tabs', 'block:core/tabs' );
+		}
+		if ( $caps->has_block( 'core/accordion' ) ) {
+			return ( new MapPlan( MapPlan::DEGRADED, 'core/accordion', 'block:core/accordion' ) )->note( 'tabs shown as accordion' );
+		}
+		return ( new MapPlan( MapPlan::DEGRADED, 'core/details' ) )->note( 'tabs shown as details' );
+	}
+
+	/**
+	 * Accordion: core/accordion (6.9) → core/details.
+	 *
+	 * @param Node         $node Node.
+	 * @param Capabilities $caps Capabilities.
+	 */
+	public static function accordion( Node $node, Capabilities $caps ): MapPlan {
+		if ( $caps->has_block( 'core/accordion' ) ) {
+			return new MapPlan( MapPlan::MAPPED, 'core/accordion', 'block:core/accordion' );
+		}
+		return new MapPlan( MapPlan::MAPPED, 'core/details' );
+	}
+
+	/**
+	 * Quote: several testimonials lose the slider behaviour.
+	 *
+	 * @param Node $node Node.
+	 */
+	public static function quote( Node $node ): MapPlan {
+		$items = count( (array) ( $node->props['items'] ?? array() ) );
+		if ( $items <= 1 ) {
+			return new MapPlan( MapPlan::MAPPED, 'core/quote' );
+		}
+		$plan            = new MapPlan( MapPlan::DEGRADED, 'core/quote' );
+		$plan->dropped[] = array(
+			'label'  => 'slider behaviour',
+			'unlock' => null,
+		);
+		return $plan;
+	}
+
+	/**
+	 * Table: needs table markup.
+	 *
+	 * @param Node $node Node.
+	 */
+	public static function table( Node $node ): MapPlan {
+		$has_table = str_contains( strtolower( (string) ( $node->props['html'] ?? '' ) ), '<table' );
+		return $has_table ? new MapPlan( MapPlan::MAPPED, 'core/table' ) : ( new MapPlan( MapPlan::HTML ) )->note( 'malformed table HTML' );
+	}
+
+	/**
+	 * Social links: unknown networks are dropped.
+	 *
+	 * @param Node $node Node.
+	 */
+	public static function social_links( Node $node ): MapPlan {
+		$unknown = array_filter( (array) ( $node->props['unknown'] ?? array() ) );
+		if ( array() === $unknown ) {
+			return new MapPlan( MapPlan::MAPPED, 'core/social-links' );
+		}
+		$plan = new MapPlan( MapPlan::DEGRADED, 'core/social-links' );
+		foreach ( $unknown as $network ) {
+			$plan->dropped[] = array(
+				'label'  => 'social link: ' . $network,
+				'unlock' => null,
+			);
+		}
+		return $plan;
+	}
+
+	/**
+	 * Breadcrumbs: core/breadcrumbs from 7.0.
+	 *
+	 * @param Node         $node Node.
+	 * @param Capabilities $caps Capabilities.
+	 */
+	public static function breadcrumbs( Node $node, Capabilities $caps ): MapPlan {
+		if ( $caps->has_block( 'core/breadcrumbs' ) ) {
+			return new MapPlan( MapPlan::MAPPED, 'core/breadcrumbs', 'block:core/breadcrumbs' );
+		}
+		return new MapPlan( MapPlan::HTML, null, 'block:core/breadcrumbs' );
+	}
+
+	/**
+	 * Post grid: core/query unless the query cannot be expressed.
+	 *
+	 * @param Node $node Node.
+	 */
+	public static function post_grid( Node $node ): MapPlan {
+		$query       = array_filter( (array) ( $node->props['query'] ?? array() ), static fn( $value ): bool => '' !== $value && null !== $value );
+		$unsupported = array_diff( array_keys( $query ), self::QUERY_ARGS_SUPPORTED );
+		if ( array() === $unsupported ) {
+			return new MapPlan( MapPlan::MAPPED, 'core/query' );
+		}
+		return ( new MapPlan( MapPlan::HTML ) )->note( 'unsupported query args: ' . implode( ', ', $unsupported ) );
+	}
+
+	/**
+	 * Theme elements: core theme blocks where one exists (D50).
+	 *
+	 * @param Node         $node Node.
+	 * @param Capabilities $caps Capabilities.
+	 */
+	public static function theme_element( Node $node, Capabilities $caps ): MapPlan {
+		$block = self::THEME_BLOCKS[ $node->source->element ] ?? null;
+		if ( null === $block ) {
+			return ( new MapPlan( MapPlan::HTML ) )->note( 'no core equivalent' );
+		}
+		if ( ! $caps->has_block( $block ) ) {
+			return new MapPlan( MapPlan::HTML, null, 'block:' . $block );
+		}
+		return new MapPlan( MapPlan::MAPPED, $block );
+	}
+
+	/**
+	 * Forms become a placeholder (D23).
+	 *
+	 * @param Node         $node Node.
+	 * @param Capabilities $caps Capabilities.
+	 */
+	public static function form( Node $node, Capabilities $caps ): MapPlan {
+		$plan = new MapPlan( MapPlan::PLACEHOLDER, 'core/group' );
+		if ( ! $caps->has_feature( 'block_hidden' ) ) {
+			$plan->note( 'placeholder visible to visitors on this WordPress version' );
+		}
+		return $plan;
+	}
+}

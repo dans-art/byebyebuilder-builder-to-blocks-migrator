@@ -1,0 +1,158 @@
+<?php
+/**
+ * Repository for the byebyebuilder_runs table.
+ *
+ * @package ByeByeBuilder
+ */
+
+declare(strict_types=1);
+
+namespace ByeByeBuilder\Data;
+
+use ByeByeBuilder\Log\Logger;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Creates and updates runs. Every state change is logged (D57).
+ */
+final class Runs {
+
+	/**
+	 * Creates a run and logs run.start.
+	 *
+	 * @param string               $type        Run type (scan, convert, …).
+	 * @param array<string, mixed> $options     Every choice made for this run.
+	 * @param array<string, mixed> $environment WP version, capabilities, builder versions.
+	 * @return int Run ID.
+	 * @throws \RuntimeException When the insert fails.
+	 */
+	public static function start( string $type, array $options, array $environment ): int {
+		global $wpdb;
+		$now = current_time( 'mysql', true );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Custom table.
+		$inserted = $wpdb->insert(
+			Schema::table( 'runs' ),
+			array(
+				'type'         => $type,
+				'status'       => 'running',
+				'user_id'      => get_current_user_id(),
+				'options'      => Json::encode( $options ),
+				'environment'  => Json::encode( $environment ),
+				'created_at'   => $now,
+				'started_at'   => $now,
+				'heartbeat_at' => $now,
+			)
+		);
+		if ( false === $inserted ) {
+			throw new \RuntimeException( 'Could not create run: ' . esc_html( $wpdb->last_error ) );
+		}
+		$run_id = (int) $wpdb->insert_id;
+		Logger::change(
+			'run.start',
+			array(
+				'run_id'      => $run_id,
+				'object_type' => 'run',
+				'object_id'   => $run_id,
+				'details'     => array( 'type' => $type ),
+			)
+		);
+		return $run_id;
+	}
+
+	/**
+	 * Updates the heartbeat so the run counts as alive.
+	 *
+	 * @param int $run_id Run ID.
+	 */
+	public static function heartbeat( int $run_id ): void {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Custom table.
+		$wpdb->update( Schema::table( 'runs' ), array( 'heartbeat_at' => current_time( 'mysql', true ) ), array( 'id' => $run_id ) );
+	}
+
+	/**
+	 * Finishes a run and logs run.finish.
+	 *
+	 * @param int                  $run_id Run ID.
+	 * @param string               $status done, failed, cancelled.
+	 * @param array<string, mixed> $counts Counts for the summary.
+	 * @param array<string, mixed> $report Run-level report (scan summary), optional.
+	 */
+	public static function finish( int $run_id, string $status, array $counts, array $report = array() ): void {
+		global $wpdb;
+		$run  = self::get( $run_id );
+		$data = array(
+			'status'      => $status,
+			'counts'      => Json::encode( $counts ),
+			'finished_at' => current_time( 'mysql', true ),
+		);
+		if ( array() !== $report ) {
+			$data['report'] = Json::encode( $report );
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Custom table.
+		$updated = $wpdb->update( Schema::table( 'runs' ), $data, array( 'id' => $run_id ) );
+		if ( false === $updated ) {
+			Logger::error( 'run.finish', new \RuntimeException( (string) $wpdb->last_error ), array( 'run_id' => $run_id ) );
+			return;
+		}
+		$started = isset( $run['started_at'] ) ? strtotime( $run['started_at'] . ' UTC' ) : time();
+		$action  = 'cancelled' === $status ? 'run.cancel' : 'run.finish';
+		Logger::change(
+			$action,
+			array(
+				'run_id'      => $run_id,
+				'object_type' => 'run',
+				'object_id'   => $run_id,
+				'details'     => array(
+					'type'     => $run['type'] ?? '',
+					'status'   => $status,
+					'counts'   => $counts,
+					'duration' => time() - (int) $started,
+				),
+			)
+		);
+	}
+
+	/**
+	 * Loads one run with decoded JSON columns.
+	 *
+	 * @param int $run_id Run ID.
+	 * @return array<string, mixed>|null
+	 */
+	public static function get( int $run_id ): ?array {
+		global $wpdb;
+		$table = Schema::table( 'runs' );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Custom table.
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $run_id ), ARRAY_A );
+		return is_array( $row ) ? self::hydrate( $row ) : null;
+	}
+
+	/**
+	 * Latest finished run of a type.
+	 *
+	 * @param string $type Run type.
+	 * @return array<string, mixed>|null
+	 */
+	public static function latest( string $type ): ?array {
+		global $wpdb;
+		$table = Schema::table( 'runs' );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Custom table.
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE type = %s AND status = 'done' ORDER BY id DESC LIMIT 1", $type ), ARRAY_A );
+		return is_array( $row ) ? self::hydrate( $row ) : null;
+	}
+
+	/**
+	 * Decodes the JSON columns of a row.
+	 *
+	 * @param array<string, mixed> $row Raw row.
+	 * @return array<string, mixed>
+	 */
+	private static function hydrate( array $row ): array {
+		foreach ( array( 'options', 'environment', 'counts', 'report' ) as $column ) {
+			$row[ $column ] = Json::decode( $row[ $column ] ?? null );
+		}
+		$row['id'] = (int) $row['id'];
+		return $row;
+	}
+}

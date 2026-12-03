@@ -1,0 +1,201 @@
+<?php
+/**
+ * Decides which style values a target block keeps (D7, D22, D48).
+ *
+ * @package ByeByeBuilder
+ */
+
+declare(strict_types=1);
+
+namespace ByeByeBuilder\Map;
+
+use ByeByeBuilder\Capabilities\Capabilities;
+use ByeByeBuilder\IR\Node;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * A style value is kept only if the target block declares support for it.
+ */
+final class StyleAnalyzer {
+
+	/**
+	 * StyleSet property prefix → [ support paths (any), report label ].
+	 */
+	private const SUPPORT = array(
+		'color.text'                => array( array( array( 'color', 'text' ) ), 'text color' ),
+		'color.background'          => array( array( array( 'color', 'background' ) ), 'background color' ),
+		'color.gradient'            => array( array( array( 'color', 'gradients' ) ), 'gradient' ),
+		'typography.fontSize'       => array( array( array( 'typography', 'fontSize' ) ), 'font size' ),
+		'typography.lineHeight'     => array( array( array( 'typography', 'lineHeight' ) ), 'line height' ),
+		'typography.letterSpacing'  => array( array( array( 'typography', '__experimentalLetterSpacing' ), array( 'typography', 'letterSpacing' ) ), 'letter spacing' ),
+		'typography.fontWeight'     => array( array( array( 'typography', '__experimentalFontWeight' ), array( 'typography', 'fontWeight' ) ), 'font weight' ),
+		'typography.textTransform'  => array( array( array( 'typography', '__experimentalTextTransform' ), array( 'typography', 'textTransform' ) ), 'text transform' ),
+		'typography.fontStyle'      => array( array( array( 'typography', '__experimentalFontStyle' ), array( 'typography', 'fontStyle' ) ), 'font style' ),
+		'typography.fontFamily'     => array( array( array( 'typography', '__experimentalFontFamily' ), array( 'typography', 'fontFamily' ) ), 'font family' ),
+		'typography.textDecoration' => array( array( array( 'typography', '__experimentalTextDecoration' ), array( 'typography', 'textDecoration' ) ), 'text decoration' ),
+		'typography.textAlign'      => array( array( array( 'typography', 'textAlign' ) ), 'text alignment' ),
+		'spacing.padding'           => array( array( array( 'spacing', 'padding' ) ), 'padding' ),
+		'spacing.margin'            => array( array( array( 'spacing', 'margin' ) ), 'margin' ),
+		'spacing.blockGap'          => array( array( array( 'spacing', 'blockGap' ) ), 'gap' ),
+		'border.radius'             => array( array( array( '__experimentalBorder', 'radius' ), array( 'border', 'radius' ) ), 'border radius' ),
+		'border.color'              => array( array( array( '__experimentalBorder', 'color' ), array( 'border', 'color' ) ), 'border' ),
+		'border.style'              => array( array( array( '__experimentalBorder', 'style' ), array( 'border', 'style' ) ), 'border' ),
+		'border'                    => array( array( array( '__experimentalBorder', 'width' ), array( 'border', 'width' ) ), 'border' ),
+		'dimensions.minHeight'      => array( array( array( 'dimensions', 'minHeight' ) ), 'min height' ),
+		'background'                => array( array( array( 'background', 'backgroundImage' ) ), 'background image' ),
+		'shadow'                    => array( array( array( 'shadow' ) ), 'box shadow' ),
+	);
+
+	/**
+	 * Blocks that keep text alignment through an attribute before 7.0.
+	 */
+	private const TEXT_ALIGN_ATTRIBUTE = array( 'core/paragraph', 'core/heading', 'core/quote', 'core/verse', 'core/post-title', 'core/site-title' );
+
+	/**
+	 * Dropped settings for a node mapped to $block.
+	 *
+	 * @param Node         $node  Node.
+	 * @param string       $block Target block.
+	 * @param Capabilities $caps  Capabilities.
+	 * @return array<int, array{label: string, unlock: string|null}>
+	 */
+	public static function dropped( Node $node, string $block, Capabilities $caps ): array {
+		$type    = \WP_Block_Type_Registry::get_instance()->get_registered( $block );
+		$dropped = array();
+		$base    = $node->styles->get( 'base' );
+		foreach ( array_keys( $base ) as $property ) {
+			[ $supported, $label ] = self::support( $type, $block, $property, $caps );
+			if ( ! $supported ) {
+				$dropped[ $label ] = null;
+			}
+		}
+		foreach ( array( 'tablet', 'mobile' ) as $state ) {
+			foreach ( array_keys( $node->styles->get( $state ) ) as $property ) {
+				[ $supported, $label ] = self::support( $type, $block, $property, $caps );
+				$full_label            = $state . ' ' . $label;
+				if ( ! $supported ) {
+					$dropped[ $full_label ] = null;
+					continue;
+				}
+				if ( ! $caps->has_feature( 'responsive_styles' ) ) {
+					$dropped[ $full_label ] = 'feature:responsive_styles';
+				}
+			}
+		}
+		if ( array() !== $node->styles->get( 'hover' ) ) {
+			$dropped['hover styles'] = null;
+		}
+		foreach ( $node->styles->effects() as $label ) {
+			$dropped[ $label ] = null;
+		}
+		$has_css      = '' !== $node->styles->custom_css();
+		$supports_css = $caps->has_feature( 'block_custom_css' );
+		if ( $has_css && ! $supports_css ) {
+			$dropped['custom CSS (reported)'] = 'feature:block_custom_css';
+		}
+		foreach ( self::visibility( $node, $caps ) as $label => $unlock ) {
+			$dropped[ $label ] = $unlock;
+		}
+		$out = array();
+		foreach ( $dropped as $label => $unlock ) {
+			$out[] = array(
+				'label'  => (string) $label,
+				'unlock' => $unlock,
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * Dropped visibility rules (D22).
+	 *
+	 * @param Node         $node Node.
+	 * @param Capabilities $caps Capabilities.
+	 * @return array<string, string|null>
+	 */
+	private static function visibility( Node $node, Capabilities $caps ): array {
+		$visibility = $node->visibility;
+		if ( $visibility->is_default() ) {
+			return array();
+		}
+		if ( $visibility->is_hidden_everywhere() ) {
+			return $caps->has_feature( 'block_hidden' ) ? array() : array( 'hidden element (left out)' => 'feature:block_hidden' );
+		}
+		if ( $caps->has_feature( 'viewport_visibility' ) ) {
+			return array();
+		}
+		$out = array();
+		foreach ( $visibility->hidden_on() as $device ) {
+			$out[ 'hide on ' . $device ] = 'feature:viewport_visibility';
+		}
+		return $out;
+	}
+
+	/**
+	 * Whether the block supports a property, and its label.
+	 *
+	 * @param \WP_Block_Type|null $type     Block type.
+	 * @param string              $block    Block name.
+	 * @param string              $property StyleSet property.
+	 * @param Capabilities        $caps     Capabilities.
+	 * @return array{0: bool, 1: string}
+	 */
+	private static function support( ?\WP_Block_Type $type, string $block, string $property, Capabilities $caps ): array {
+		$rule = null;
+		foreach ( self::SUPPORT as $prefix => $candidate ) {
+			$matches = $property === $prefix || str_starts_with( $property, $prefix . '.' );
+			if ( $matches ) {
+				$rule = $candidate;
+				break;
+			}
+		}
+		if ( null === $rule ) {
+			return array( false, $property );
+		}
+		[ $paths, $label ] = $rule;
+		$is_text_align     = 'typography.textAlign' === $property;
+		$has_align_attr    = in_array( $block, self::TEXT_ALIGN_ATTRIBUTE, true );
+		if ( $is_text_align && $has_align_attr ) {
+			return array( true, $label );
+		}
+		$is_background       = str_starts_with( $property, 'background.' );
+		$supports_background = $caps->has_feature( 'background_image' );
+		if ( $is_background && ! $supports_background ) {
+			return array( false, $label );
+		}
+		if ( null === $type ) {
+			return array( false, $label );
+		}
+		foreach ( $paths as $path ) {
+			if ( self::has_support( (array) $type->supports, $path ) ) {
+				return array( true, $label );
+			}
+		}
+		return array( false, $label );
+	}
+
+	/**
+	 * Support lookup that treats `group: true` as "all of the group".
+	 *
+	 * @param array<string, mixed> $supports Block supports.
+	 * @param array<int, string>   $path     Path.
+	 */
+	private static function has_support( array $supports, array $path ): bool {
+		$value = $supports;
+		foreach ( $path as $segment ) {
+			if ( true === $value ) {
+				return true;
+			}
+			$has_segment = is_array( $value ) && array_key_exists( $segment, $value );
+			if ( ! $has_segment ) {
+				return false;
+			}
+			$value = $value[ $segment ];
+		}
+		$is_on           = true === $value;
+		$is_filled_list  = is_array( $value ) && array() !== $value;
+		$is_filled_value = is_string( $value ) && '' !== $value;
+		return $is_on || $is_filled_list || $is_filled_value;
+	}
+}

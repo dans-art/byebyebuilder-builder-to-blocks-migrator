@@ -1,0 +1,13 @@
+{
+  "name": "byebyebuilder",
+  "private": true,
+  "description": "Dev tooling for ByeByeBuilder (never shipped).",
+  "license": "GPL-2.0-or-later",
+  "type": "module",
+  "scripts": {
+    "parity": "node tools/parity/parity.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0"
+  }
+}

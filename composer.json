@@ -1,0 +1,43 @@
+{
+	"name": "byebyebuilder/byebyebuilder",
+	"description": "Converts Avada and Elementor content into native WordPress blocks.",
+	"type": "wordpress-plugin",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"php": ">=8.1"
+	},
+	"require-dev": {
+		"dealerdirect/phpcodesniffer-composer-installer": "^1.0",
+		"php-stubs/wp-cli-stubs": "^3.0",
+		"phpcompatibility/phpcompatibility-wp": "^2.1",
+		"phpstan/phpstan": "^2.1",
+		"phpunit/phpunit": "^10.5",
+		"szepeviktor/phpstan-wordpress": "^2.0",
+		"wp-coding-standards/wpcs": "^3.1"
+	},
+	"autoload-dev": {
+		"psr-4": {
+			"ByeByeBuilder\\Tests\\": "tests/php/"
+		}
+	},
+	"config": {
+		"allow-plugins": {
+			"dealerdirect/phpcodesniffer-composer-installer": true
+		},
+		"sort-packages": true
+	},
+	"scripts": {
+		"test": "phpunit",
+		"lint": "phpcs",
+		"lint:fix": "phpcbf",
+		"analyse": "phpstan analyse --memory-limit=1G",
+		"fixtures": "wp eval-file tools/build-fixtures.php",
+		"fixtures:check": "wp eval-file tools/build-fixtures.php check",
+		"parity": "node tools/parity/parity.mjs",
+		"check": [
+			"@lint",
+			"@analyse",
+			"@test"
+		]
+	}
+}
