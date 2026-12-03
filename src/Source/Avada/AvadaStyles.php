@@ -24,39 +24,41 @@ final class AvadaStyles {
 	 * Attribute → StyleSet property.
 	 */
 	private const PROPERTIES = array(
-		'padding_top'                   => 'spacing.padding.top',
-		'padding_right'                 => 'spacing.padding.right',
-		'padding_bottom'                => 'spacing.padding.bottom',
-		'padding_left'                  => 'spacing.padding.left',
-		'margin_top'                    => 'spacing.margin.top',
-		'margin_right'                  => 'spacing.margin.right',
-		'margin_bottom'                 => 'spacing.margin.bottom',
-		'margin_left'                   => 'spacing.margin.left',
-		'background_color'              => 'color.background',
-		'text_color'                    => 'color.text',
-		'font_size'                     => 'typography.fontSize',
-		'line_height'                   => 'typography.lineHeight',
-		'letter_spacing'                => 'typography.letterSpacing',
-		'text_transform'                => 'typography.textTransform',
-		'border_color'                  => 'border.color',
-		'border_style'                  => 'border.style',
-		'border_size'                   => 'border.width',
-		'border_sizes_top'              => 'border.top.width',
-		'border_sizes_right'            => 'border.right.width',
-		'border_sizes_bottom'           => 'border.bottom.width',
-		'border_sizes_left'             => 'border.left.width',
-		'border_radius'                 => 'border.radius',
-		'border_radius_top_left'        => 'border.radius.topLeft',
-		'border_radius_top_right'       => 'border.radius.topRight',
-		'border_radius_bottom_left'     => 'border.radius.bottomLeft',
-		'border_radius_bottom_right'    => 'border.radius.bottomRight',
-		'min_height'                    => 'dimensions.minHeight',
-		'background_image'              => 'background.image',
-		'background_position'           => 'background.position',
-		'background_size'               => 'background.size',
-		'content_align'                 => 'typography.textAlign',
-		'fusion_font_family_title_font' => 'typography.fontFamily',
-		'fusion_font_family_text_font'  => 'typography.fontFamily',
+		'padding_top'                    => 'spacing.padding.top',
+		'padding_right'                  => 'spacing.padding.right',
+		'padding_bottom'                 => 'spacing.padding.bottom',
+		'padding_left'                   => 'spacing.padding.left',
+		'margin_top'                     => 'spacing.margin.top',
+		'margin_right'                   => 'spacing.margin.right',
+		'margin_bottom'                  => 'spacing.margin.bottom',
+		'margin_left'                    => 'spacing.margin.left',
+		'background_color'               => 'color.background',
+		'text_color'                     => 'color.text',
+		'font_size'                      => 'typography.fontSize',
+		'line_height'                    => 'typography.lineHeight',
+		'letter_spacing'                 => 'typography.letterSpacing',
+		'text_transform'                 => 'typography.textTransform',
+		'border_color'                   => 'border.color',
+		'border_style'                   => 'border.style',
+		'border_size'                    => 'border.width',
+		'border_sizes_top'               => 'border.top.width',
+		'border_sizes_right'             => 'border.right.width',
+		'border_sizes_bottom'            => 'border.bottom.width',
+		'border_sizes_left'              => 'border.left.width',
+		'border_radius'                  => 'border.radius',
+		'border_radius_top_left'         => 'border.radius.topLeft',
+		'border_radius_top_right'        => 'border.radius.topRight',
+		'border_radius_bottom_left'      => 'border.radius.bottomLeft',
+		'border_radius_bottom_right'     => 'border.radius.bottomRight',
+		'min_height'                     => 'dimensions.minHeight',
+		'background_image'               => 'background.image',
+		'background_position'            => 'background.position',
+		'background_size'                => 'background.size',
+		'content_align'                  => 'typography.textAlign',
+		'fusion_font_family_title_font'  => 'typography.fontFamily',
+		'fusion_font_family_text_font'   => 'typography.fontFamily',
+		'fusion_font_variant_title_font' => 'typography.fontWeight',
+		'fusion_font_variant_text_font'  => 'typography.fontWeight',
 	);
 
 	/**
@@ -77,10 +79,10 @@ final class AvadaStyles {
 	 * Builds the StyleSet of an element.
 	 *
 	 * @param array<string, string> $atts    Attributes.
-	 * @param AvadaColors           $colors  Global color resolver.
+	 * @param AvadaGlobals          $colors  Global value resolver.
 	 * @return StyleSet
 	 */
-	public static function styles( array $atts, AvadaColors $colors ): StyleSet {
+	public static function styles( array $atts, AvadaGlobals $colors ): StyleSet {
 		$styles = new StyleSet();
 		foreach ( self::PROPERTIES as $attribute => $property ) {
 			foreach ( array(

@@ -23,13 +23,25 @@ final class Block {
 	 * @param array<string, mixed>    $attrs         Comment attributes (already cleaned).
 	 * @param array<int, Block>       $inner_blocks  Inner blocks.
 	 * @param array<int, string|null> $inner_content HTML chunks; null marks an inner block position.
+	 * @param array<string, mixed>    $input         Attributes the block was built from, including
+	 *                                               sourced ones, so it can be rebuilt with changes.
 	 */
 	public function __construct(
 		public readonly string $name,
 		public readonly array $attrs = array(),
 		public readonly array $inner_blocks = array(),
 		public readonly array $inner_content = array(),
+		public readonly array $input = array(),
 	) {}
+
+	/**
+	 * Copy that remembers the attributes it was built from.
+	 *
+	 * @param array<string, mixed> $input Input attributes.
+	 */
+	public function with_input( array $input ): self {
+		return new self( $this->name, $this->attrs, $this->inner_blocks, $this->inner_content, $input );
+	}
 
 	/**
 	 * Converts to the array shape used by serialize_block() and parse_blocks().

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Map;
 
+use ByeByeBuilder\Blocks\Factory;
 use ByeByeBuilder\Capabilities\Capabilities;
 use ByeByeBuilder\IR\Node;
 
@@ -127,7 +128,7 @@ final class CoreMappers {
 	 * @param MapperRegistry $registry Registry.
 	 */
 	public static function register( MapperRegistry $registry ): void {
-		$rules = array(
+		$rules    = array(
 			'container'     => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/group' ),
 			'columns'       => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/columns' ),
 			'column'        => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/column' ),
@@ -158,8 +159,13 @@ final class CoreMappers {
 			'dynamic'       => static fn(): MapPlan => ( new MapPlan( MapPlan::HTML ) )->note( 'dynamic – frozen' ),
 			'unknown'       => static fn(): MapPlan => new MapPlan( MapPlan::HTML ),
 		);
+		$builders = array(
+			'global' => 'global_ref',
+		);
 		foreach ( $rules as $type => $rule ) {
-			$registry->add( $type, new CallbackMapper( $type, \Closure::fromCallable( $rule ) ) );
+			$method = $builders[ $type ] ?? $type;
+			$build  = method_exists( CoreBuilders::class, $method ) ? \Closure::fromCallable( array( CoreBuilders::class, $method ) ) : null;
+			$registry->add( $type, new CallbackMapper( $type, \Closure::fromCallable( $rule ), $build ) );
 		}
 	}
 
@@ -361,14 +367,27 @@ final class CoreMappers {
 	 * @param Capabilities $caps Capabilities.
 	 */
 	public static function theme_element( Node $node, Capabilities $caps ): MapPlan {
-		$block = self::THEME_BLOCKS[ $node->source->element ] ?? null;
+		$block = self::theme_block( $node->source->element );
 		if ( null === $block ) {
 			return ( new MapPlan( MapPlan::HTML ) )->note( 'no core equivalent' );
+		}
+		$is_buildable = in_array( $block, Factory::known_blocks(), true );
+		if ( ! $is_buildable ) {
+			return ( new MapPlan( MapPlan::HTML ) )->note( 'converted to ' . $block . ' from M3' );
 		}
 		if ( ! $caps->has_block( $block ) ) {
 			return new MapPlan( MapPlan::HTML, null, 'block:' . $block );
 		}
 		return new MapPlan( MapPlan::MAPPED, $block );
+	}
+
+	/**
+	 * Core block for a builder theme element, or null.
+	 *
+	 * @param string $element Builder element name.
+	 */
+	public static function theme_block( string $element ): ?string {
+		return self::THEME_BLOCKS[ $element ] ?? null;
 	}
 
 	/**

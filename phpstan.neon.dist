@@ -9,6 +9,7 @@ parameters:
 	scanFiles:
 		- vendor/php-stubs/wp-cli-stubs/wp-cli-stubs.php
 		- tests/php/stubs/cli-tools.php
+		- vendor/woocommerce/action-scheduler/functions.php
 	bootstrapFiles:
 		- tests/php/phpstan-bootstrap.php
 	treatPhpDocTypesAsCertain: false

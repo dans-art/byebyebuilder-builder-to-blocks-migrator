@@ -20,6 +20,11 @@ defined( 'ABSPATH' ) || exit;
 final class Environment {
 
 	/**
+	 * Parent themes that need a builder; they and their child themes are never a target (D19).
+	 */
+	public const BUILDER_THEMES = array( 'avada' );
+
+	/**
 	 * Collects the environment.
 	 *
 	 * @param Capabilities $caps         Capabilities used for the scan.
@@ -74,7 +79,8 @@ final class Environment {
 			return $default->get_stylesheet();
 		}
 		foreach ( wp_get_themes() as $stylesheet => $theme ) {
-			if ( $theme->is_block_theme() ) {
+			$is_builder_theme = in_array( strtolower( (string) $theme->get_template() ), self::BUILDER_THEMES, true );
+			if ( ! $is_builder_theme && $theme->is_block_theme() ) {
 				return (string) $stylesheet;
 			}
 		}

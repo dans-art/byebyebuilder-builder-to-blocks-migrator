@@ -10,6 +10,9 @@
  * Exit code 1 when any fixture fails. Dev tooling only, never shipped.
  *
  * Usage: npm run parity [-- --branch=7.1] [-- --verbose]
+ *        npm run parity -- --corpus=<file.json> --branch=7.1
+ *   Corpus mode validates converted real content (id → markup, written by
+ *   `wp eval-file tools/build-corpus.php`) instead of the fixture snapshots.
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,8 +22,13 @@ import { createWpEnv } from './wp-env.mjs';
 const args = process.argv.slice( 2 );
 const verbose = args.includes( '--verbose' );
 const only = args.find( ( a ) => a.startsWith( '--branch=' ) )?.slice( 9 );
+const corpus = args.find( ( a ) => a.startsWith( '--corpus=' ) )?.slice( 9 );
 const branches = only ? [ only ] : BRANCHES;
 const MIN_FIXTURES = 60;
+if ( corpus && ! only ) {
+	console.error( '--corpus needs --branch=<the WordPress branch the corpus was converted for>' );
+	process.exit( 1 );
+}
 
 /** Sorts the JSON in block comments so attribute order does not count. */
 function normalizeComments( markup ) {
@@ -42,6 +50,17 @@ function sortKeys( value ) {
 		return Object.fromEntries( Object.keys( value ).sort().map( ( k ) => [ k, sortKeys( value[ k ] ) ] ) );
 	}
 	return value;
+}
+
+/** Context around the first differing character of two strings. */
+function firstDifference( a, b ) {
+	let i = 0;
+	while ( i < a.length && a[ i ] === b[ i ] ) {
+		i++;
+	}
+	const from = Math.max( 0, i - 120 );
+	const show = ( text ) => text.slice( from, i + 120 ).replace( /\n/g, '⏎' );
+	return `php:    …${ show( a ) }…\n       editor: …${ show( b ) }…`;
 }
 
 function collectProblems( blocks, path = '' ) {
@@ -68,9 +87,9 @@ let checked = 0;
 const fixtureIds = new Set();
 
 for ( const branch of branches ) {
-	const file = join( PLUGIN_ROOT, `tests/fixtures/snapshots/blocks-${ branch }.json` );
+	const file = corpus ?? join( PLUGIN_ROOT, `tests/fixtures/snapshots/blocks-${ branch }.json` );
 	if ( ! existsSync( file ) ) {
-		console.error( `✗ ${ branch }: no snapshot file. Run: composer fixtures` );
+		console.error( `✗ ${ branch }: ${ file } not found. Run: composer fixtures` );
 		failed++;
 		continue;
 	}
@@ -99,7 +118,9 @@ for ( const branch of branches ) {
 		if ( normalizeComments( resaved ) !== normalizeComments( markup ) ) {
 			branchWarn++;
 			console.log( `  WARN ${ branch } ${ id } (valid, editor would re-save differently)` );
-			if ( verbose ) {
+			if ( verbose && corpus ) {
+				console.log( `       ${ firstDifference( normalizeComments( markup ), normalizeComments( resaved ) ) }` );
+			} else if ( verbose ) {
 				console.log( `       php:    ${ markup.replace( /\n/g, '⏎' ) }\n       editor: ${ resaved.replace( /\n/g, '⏎' ) }` );
 			}
 		}
@@ -113,7 +134,7 @@ for ( const branch of branches ) {
 }
 
 console.log( `\n${ fixtureIds.size } distinct fixtures, ${ checked } checks, ${ failed } failed, ${ warned } warnings.` );
-if ( ! only && fixtureIds.size < MIN_FIXTURES ) {
+if ( ! only && ! corpus && fixtureIds.size < MIN_FIXTURES ) {
 	console.log( `✗ Gate needs at least ${ MIN_FIXTURES } fixtures.` );
 	failed++;
 }

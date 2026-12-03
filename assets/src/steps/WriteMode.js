@@ -1,0 +1,139 @@
+/**
+ * Step 5: write mode and custom CSS (D10, D48), then start the run.
+ */
+import { Notice, RadioControl } from '@wordpress/components';
+import { useState } from '@wordpress/element';
+import { __, _n, sprintf } from '@wordpress/i18n';
+import { errorMessage, post } from '../api.js';
+import StepCard from '../components/StepCard.js';
+
+export default function WriteMode( {
+	status,
+	count,
+	mode,
+	setMode,
+	customCss,
+	setCustomCss,
+	onStart,
+	onBack,
+} ) {
+	const [ busy, setBusy ] = useState( false );
+	const [ error, setError ] = useState( '' );
+	const [ skipped, setSkipped ] = useState( [] );
+	const canMigrate = status.custom_css;
+	const cssMode = canMigrate ? customCss : 'report';
+
+	const start = async () => {
+		setBusy( true );
+		setError( '' );
+		try {
+			const created = await onStart( cssMode );
+			setSkipped( created.skipped || [] );
+		} catch ( failure ) {
+			setError( errorMessage( failure ) );
+			setSkipped( ( failure.data && failure.data.skipped ) || [] );
+		}
+		setBusy( false );
+	};
+
+	return (
+		<StepCard
+			number={ 5 }
+			title={ __( 'Write mode', 'byebyebuilder' ) }
+			onBack={ onBack }
+			onNext={ start }
+			nextBusy={ busy }
+			nextLabel={ sprintf(
+				/* translators: %d: number of posts. */
+				_n(
+					'Convert %d post',
+					'Convert %d posts',
+					count,
+					'byebyebuilder'
+				),
+				count
+			) }
+		>
+			<RadioControl
+				label={ __( 'How to write the blocks', 'byebyebuilder' ) }
+				selected={ mode }
+				onChange={ setMode }
+				options={ [
+					{
+						value: 'overwrite',
+						label: __( 'Overwrite the original', 'byebyebuilder' ),
+						description: __(
+							'A snapshot of each post is kept, so you can restore it from the review step.',
+							'byebyebuilder'
+						),
+					},
+					{
+						value: 'copy',
+						label: __( 'Create a second page', 'byebyebuilder' ),
+						description: __(
+							'Creates a draft “(Blocks)” copy and leaves the original untouched. Apply the copy to the original after review.',
+							'byebyebuilder'
+						),
+					},
+				] }
+			/>
+			<RadioControl
+				label={ __( 'Custom CSS', 'byebyebuilder' ) }
+				selected={ cssMode }
+				onChange={ setCustomCss }
+				options={ [
+					{
+						value: 'migrate',
+						label: __(
+							'Migrate to block custom CSS',
+							'byebyebuilder'
+						),
+						description: canMigrate
+							? __(
+									'Element and page CSS move onto the blocks.',
+									'byebyebuilder'
+								)
+							: __(
+									'Needs WordPress 7.0 or later.',
+									'byebyebuilder'
+								),
+						disabled: ! canMigrate,
+					},
+					{
+						value: 'report',
+						label: __( 'Report only', 'byebyebuilder' ),
+						description: __(
+							'Custom CSS is listed in the report and not written.',
+							'byebyebuilder'
+						),
+					},
+				] }
+			/>
+			{ error && (
+				<Notice status="error" isDismissible={ false }>
+					{ error }
+				</Notice>
+			) }
+			{ skipped.length > 0 && (
+				<Notice status="warning" isDismissible={ false }>
+					<ul>
+						{ skipped.map( ( row ) => (
+							<li
+								key={ row.post_id }
+							>{ `${ row.title || '#' + row.post_id }: ${ row.message }` }</li>
+						) ) }
+					</ul>
+				</Notice>
+			) }
+		</StepCard>
+	);
+}
+
+/**
+ * Starts a convert run.
+ *
+ * @param {Object} options Run options.
+ * @return {Promise<Object>} Created run.
+ */
+export const startRun = ( options ) =>
+	post( '/runs', { type: 'convert', ...options } );

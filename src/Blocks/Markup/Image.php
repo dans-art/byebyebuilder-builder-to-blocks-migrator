@@ -59,7 +59,7 @@ final class Image extends BlockMarkup {
 			$attrs,
 			array(
 				'generated' => 'wp-block-image',
-				'groups'    => array(),
+				'groups'    => array( 'spacing' ),
 				'align'     => false,
 			)
 		);

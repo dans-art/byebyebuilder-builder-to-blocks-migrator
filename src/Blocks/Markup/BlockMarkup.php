@@ -40,7 +40,7 @@ abstract class BlockMarkup {
 	 */
 	final public function build( array $attrs, array $inner, Capabilities $caps ): Block {
 		$this->caps = $caps;
-		return $this->render( $attrs, $inner );
+		return $this->render( $attrs, $inner )->with_input( $attrs );
 	}
 
 	/**

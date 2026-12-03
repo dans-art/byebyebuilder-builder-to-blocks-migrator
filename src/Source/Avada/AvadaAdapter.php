@@ -27,6 +27,14 @@ final class AvadaAdapter implements SourceAdapter {
 	/**
 	 * Social networks core/social-link supports, keyed by Avada attribute.
 	 */
+	/**
+	 * Elements whose `id` attribute holds content (the video ID), not an element ID.
+	 */
+	private const ID_IS_CONTENT = array( 'fusion_youtube', 'fusion_vimeo' );
+
+	/**
+	 * Social networks core/social-link knows (Avada attribute names).
+	 */
 	private const SOCIAL_NETWORKS = array(
 		'facebook',
 		'twitter',
@@ -60,11 +68,11 @@ final class AvadaAdapter implements SourceAdapter {
 	);
 
 	/**
-	 * Global color resolver (lazy).
+	 * Global value resolver (lazy).
 	 *
-	 * @var AvadaColors|null
+	 * @var AvadaGlobals|null
 	 */
-	private ?AvadaColors $colors = null;
+	private ?AvadaGlobals $globals = null;
 
 	/**
 	 * Avada version of the post being parsed.
@@ -134,7 +142,7 @@ final class AvadaAdapter implements SourceAdapter {
 	 * @param \WP_Post $post Post.
 	 */
 	public function parse( \WP_Post $post ): Document {
-		$this->colors  = $this->colors ?? new AvadaColors();
+		$this->globals = $this->globals ?? new AvadaGlobals();
 		$this->version = (string) $this->installed_version();
 		$parser        = new ShortcodeParser( \Closure::fromCallable( array( AvadaElements::class, 'is_builder_tag' ) ) );
 		$tree          = $parser->parse( $post->post_content );
@@ -160,6 +168,64 @@ final class AvadaAdapter implements SourceAdapter {
 	 */
 	public function owns_shortcode( string $tag ): bool {
 		return AvadaElements::is_builder_tag( $tag );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * Runs the node's own shortcode with the post set up as the global post.
+	 *
+	 * @param Node     $node    Node.
+	 * @param \WP_Post $subject Post.
+	 */
+	public function render_fallback( Node $node, \WP_Post $subject ): string {
+		$shortcode = (string) ( $node->raw['raw'] ?? '' );
+		if ( '' === trim( $shortcode ) ) {
+			return '';
+		}
+		return self::with_global_post( $subject, static fn(): string => (string) do_shortcode( $shortcode ) );
+	}
+
+	/**
+	 * Runs a callback with $subject as the global post, then restores it.
+	 *
+	 * @param \WP_Post $subject  Post.
+	 * @param \Closure $callback Callback returning HTML.
+	 */
+	public static function with_global_post( \WP_Post $subject, \Closure $callback ): string {
+		global $post;
+		$previous = $post;
+		$post     = $subject; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Builder output reads the global post.
+		setup_postdata( $subject );
+		try {
+			return (string) $callback();
+		} finally {
+			$post = $previous; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restores the global post.
+			if ( $previous instanceof \WP_Post ) {
+				setup_postdata( $previous );
+			}
+		}
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function edit_mode_meta(): array {
+		return array( 'fusion_builder_status' => 'off' );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @param string $key Meta key.
+	 */
+	public function owns_meta( string $key ): bool {
+		foreach ( array( 'fusion_', '_fusion', 'avada_', 'pyre_', 'sbg_selected_sidebar' ) as $prefix ) {
+			if ( str_starts_with( $key, $prefix ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -216,10 +282,10 @@ final class AvadaAdapter implements SourceAdapter {
 		$atts   = (array) $item['atts'];
 		$type   = AvadaElements::type( $tag );
 		$source = new SourceInfo( 'avada', $tag, 'avada-' . $path, $this->version );
-		$styles = AvadaStyles::styles( $atts, $this->colors ?? new AvadaColors() );
+		$styles = AvadaStyles::styles( $atts, $this->globals ?? new AvadaGlobals() );
 		$vis    = AvadaStyles::visibility( $atts );
 		$props  = $this->props( $type, $tag, $atts, $item );
-		$this->user_attributes( $atts, $props, $styles );
+		$this->user_attributes( $tag, $atts, $props, $styles );
 
 		$is_separator = 'divider' === $type && 'fusion_separator' === $tag;
 		$is_spacer    = $is_separator && $this->is_spacer( $atts );
@@ -227,18 +293,18 @@ final class AvadaAdapter implements SourceAdapter {
 			$type = 'spacer';
 		}
 		$has_dynamic = '' !== trim( (string) ( $atts['dynamic_params'] ?? '' ) );
-		if ( $has_dynamic ) {
+		$is_layout   = in_array( $type, array( 'container', 'columns', 'column' ), true );
+		if ( $has_dynamic && ! $is_layout ) {
 			$props['element_type'] = $type;
 			$type                  = 'dynamic';
 		}
 		if ( in_array( $tag, AvadaElements::NEEDS_JS, true ) ) {
 			$props['needs_js'] = true;
 		}
-		$is_layout = in_array( $type, array( 'container', 'columns', 'column' ), true );
-		$children  = $is_layout ? $this->nodes( (array) $item['children'], $path ) : array();
-		$node      = new Node( $type, $source, $props, $styles, $vis, $children, $item, $path );
+		$children = $is_layout ? $this->nodes( (array) $item['children'], $path ) : array();
+		$node     = new Node( $type, $source, $props, $styles, $vis, $children, $item, $path );
 		if ( $has_dynamic ) {
-			$node->add_note( 'dynamic content frozen' );
+			$node->add_note( $is_layout ? 'dynamic setting dropped' : 'dynamic content frozen' );
 		}
 		return $node;
 	}
@@ -256,13 +322,15 @@ final class AvadaAdapter implements SourceAdapter {
 	/**
 	 * User-entered class and ID, plus element custom CSS.
 	 *
+	 * @param string                $tag    Shortcode tag.
 	 * @param array<string, string> $atts   Attributes.
 	 * @param array<string, mixed>  $props  Props (by reference).
 	 * @param StyleSet              $styles Styles.
 	 */
-	private function user_attributes( array $atts, array &$props, StyleSet $styles ): void {
-		$class = trim( (string) ( $atts['class'] ?? '' ) );
-		$id    = trim( (string) ( $atts['id'] ?? '' ) );
+	private function user_attributes( string $tag, array $atts, array &$props, StyleSet $styles ): void {
+		$class    = trim( (string) ( $atts['class'] ?? '' ) );
+		$is_video = in_array( $tag, self::ID_IS_CONTENT, true );
+		$id       = $is_video ? '' : trim( (string) ( $atts['id'] ?? '' ) );
 		if ( '' !== $class ) {
 			$props['className'] = $class;
 		}
@@ -276,7 +344,7 @@ final class AvadaAdapter implements SourceAdapter {
 	}
 
 	/**
-	 * Normalized content values per IR type.
+	 * Normalized content values per IR type (the contract mappers read).
 	 *
 	 * @param string                $type IR type.
 	 * @param string                $tag  Shortcode tag.
@@ -289,55 +357,67 @@ final class AvadaAdapter implements SourceAdapter {
 		$children = (array) ( $item['children'] ?? array() );
 		switch ( $type ) {
 			case 'container':
-				return array(
-					'label'      => (string) ( $atts['admin_label'] ?? '' ),
-					'full_width' => 'yes' === ( $atts['hundred_percent'] ?? '' ),
-					'layout'     => (string) ( $atts['type'] ?? 'legacy' ),
-				);
+				return $this->container_props( $atts );
 			case 'column':
-				return array( 'width' => self::fraction_to_percent( (string) ( $atts['type'] ?? $atts['layout'] ?? '1_1' ) ) );
-			case 'heading':
 				return array(
-					'text'  => trim( $inner ),
-					'level' => max( 1, min( 6, (int) ( $atts['size'] ?? 1 ) ) ),
+					'width'  => self::fraction_to_percent( (string) ( $atts['type'] ?? $atts['layout'] ?? '1_1' ) ),
+					'valign' => self::flex_to_valign( (string) ( $atts['align_self'] ?? '' ) ),
+				);
+			case 'heading':
+				$has_link = 'on' === ( $atts['title_link'] ?? '' );
+				return array(
+					'text'   => trim( $inner ),
+					'level'  => max( 1, min( 6, (int) ( $atts['size'] ?? 1 ) ) ),
+					'link'   => $has_link ? (string) ( $atts['link_url'] ?? '' ) : '',
+					'target' => (string) ( $atts['link_target'] ?? '' ),
 				);
 			case 'text':
 				return array( 'html' => $inner );
 			case 'image':
-				[ $id, $size ] = array_pad( explode( '|', (string) ( $atts['image_id'] ?? '' ) ), 2, '' );
-				return array(
-					'id'   => (int) $id,
-					'size' => $size,
-					'url'  => trim( wp_strip_all_tags( $inner ) ),
-					'alt'  => (string) ( $atts['alt'] ?? '' ),
-					'link' => (string) ( $atts['link'] ?? '' ),
-				);
+				return $this->image_props( $atts, $inner );
 			case 'button':
 				return array(
-					'text' => trim( wp_strip_all_tags( $inner ) ),
-					'url'  => (string) ( $atts['link'] ?? '' ),
+					'text'   => trim( wp_strip_all_tags( $inner ) ),
+					'url'    => (string) ( $atts['link'] ?? '' ),
+					'target' => (string) ( $atts['target'] ?? '' ),
+					'align'  => (string) ( $atts['alignment'] ?? '' ),
 				);
 			case 'icon':
 				return array( 'icon' => (string) ( $atts['icon'] ?? '' ) );
 			case 'list':
-				return array( 'items' => $this->child_texts( $children ) );
+				return array( 'items' => $this->child_htmls( $children ) );
+			case 'spacer':
+			case 'divider':
+				return $this->separator_props( $atts );
 			case 'video':
 				return $this->video_props( $tag, $atts, $inner );
 			case 'gallery':
-				return array( 'count' => count( $this->child_elements( $children ) ) );
+				return array(
+					'columns' => (int) ( $atts['columns'] ?? 0 ),
+					'images'  => $this->gallery_images( $children ),
+				);
 			case 'tabs':
 			case 'accordion':
-			case 'quote':
-			case 'feature_box':
 				return array( 'items' => $this->child_items( $children ) );
+			case 'quote':
+				return array( 'items' => $this->testimonials( $children ) );
+			case 'feature_box':
+				return array(
+					'columns' => (int) ( $atts['columns'] ?? 1 ),
+					'level'   => max( 1, min( 6, (int) ( $atts['heading_size'] ?? 2 ) ) ),
+					'items'   => $this->content_boxes( $children ),
+				);
 			case 'table':
 				return array( 'html' => $inner );
 			case 'alert':
-				return array( 'text' => trim( wp_strip_all_tags( $inner ) ) );
+				return array(
+					'html' => trim( $inner ),
+					'kind' => (string) ( $atts['type'] ?? 'general' ),
+				);
 			case 'social_links':
 				return $this->social_props( $atts );
 			case 'post_grid':
-				return array( 'query' => array_intersect_key( $atts, array_flip( array( 'number_posts', 'cat_slug', 'exclude_cats', 'tag_slug', 'exclude_tags', 'offset', 'orderby', 'order', 'post_type', 'pull_by' ) ) ) );
+				return $this->blog_props( $atts );
 			case 'raw_html':
 				return array( 'html' => self::maybe_base64( $inner ) );
 			case 'global':
@@ -346,11 +426,87 @@ final class AvadaAdapter implements SourceAdapter {
 				$form_id = (int) ( $atts['form_post_id'] ?? 0 );
 				return array(
 					'form_id' => $form_id,
-					'label'   => $form_id > 0 ? get_the_title( $form_id ) : '',
+					'label'   => $form_id > 0 ? html_entity_decode( get_the_title( $form_id ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : '',
 				);
 			default:
 				return array( 'html' => $inner );
 		}
+	}
+
+	/**
+	 * Container layout.
+	 *
+	 * @param array<string, string> $atts Attributes.
+	 * @return array<string, mixed>
+	 */
+	private function container_props( array $atts ): array {
+		$is_flex = 'flex' === ( $atts['type'] ?? '' );
+		return array(
+			'label'      => (string) ( $atts['admin_label'] ?? '' ),
+			'full_width' => 'yes' === ( $atts['hundred_percent'] ?? '' ),
+			'layout'     => $is_flex ? 'flex' : 'legacy',
+			'tag'        => (string) ( $atts['container_tag'] ?? 'div' ),
+			'valign'     => self::flex_to_valign( (string) ( $atts['flex_align_items'] ?? '' ) ),
+		);
+	}
+
+	/**
+	 * Image source, size and link.
+	 *
+	 * @param array<string, string> $atts  Attributes.
+	 * @param string                $inner Inner content (the image URL).
+	 * @return array<string, mixed>
+	 */
+	private function image_props( array $atts, string $inner ): array {
+		[ $id, $size ] = array_pad( explode( '|', (string) ( $atts['image_id'] ?? '' ) ), 2, '' );
+		$lightbox      = 'yes' === ( $atts['lightbox'] ?? '' );
+		return array(
+			'id'      => (int) $id,
+			'size'    => $size,
+			'url'     => trim( wp_strip_all_tags( $inner ) ),
+			'alt'     => (string) ( $atts['alt'] ?? '' ),
+			'caption' => (string) ( $atts['caption_text'] ?? '' ),
+			'link'    => $lightbox ? 'media' : (string) ( $atts['link'] ?? '' ),
+			'target'  => (string) ( $atts['linktarget'] ?? '' ),
+			'align'   => (string) ( $atts['align'] ?? '' ),
+		);
+	}
+
+	/**
+	 * Separator/spacer height and look.
+	 *
+	 * @param array<string, string> $atts Attributes.
+	 * @return array<string, mixed>
+	 */
+	private function separator_props( array $atts ): array {
+		$top    = (string) ( $atts['top_margin'] ?? '' );
+		$bottom = (string) ( $atts['bottom_margin'] ?? '' );
+		$height = '' !== $top ? $top : $bottom;
+		$color  = (string) ( $atts['sep_color'] ?? $atts['backgroundcolor'] ?? '' );
+		return array(
+			'height' => '' !== $height ? self::with_unit( $height ) : '',
+			'color'  => ( $this->globals ?? new AvadaGlobals() )->resolve( $color ),
+			'style'  => (string) ( $atts['style_type'] ?? '' ),
+		);
+	}
+
+	/**
+	 * Blog query and display options.
+	 *
+	 * @param array<string, string> $atts Attributes.
+	 * @return array<string, mixed>
+	 */
+	private function blog_props( array $atts ): array {
+		$query   = array_intersect_key( $atts, array_flip( array( 'number_posts', 'cat_slug', 'exclude_cats', 'tag_slug', 'exclude_tags', 'offset', 'orderby', 'order', 'post_type' ) ) );
+		$excerpt = (string) ( $atts['excerpt'] ?? '' );
+		return array(
+			'query'   => array_filter( $query, static fn( string $value ): bool => '' !== $value && '0' !== $value ),
+			'columns' => (int) ( $atts['blog_grid_columns'] ?? 1 ),
+			'layout'  => (string) ( $atts['layout'] ?? '' ),
+			'image'   => 'no' !== ( $atts['thumbnail'] ?? 'yes' ),
+			'title'   => 'no' !== ( $atts['title'] ?? 'yes' ),
+			'excerpt' => ! in_array( $excerpt, array( 'hide', 'no' ), true ),
+		);
 	}
 
 	/**
@@ -362,23 +518,36 @@ final class AvadaAdapter implements SourceAdapter {
 	 * @return array<string, mixed>
 	 */
 	private function video_props( string $tag, array $atts, string $inner ): array {
-		if ( 'fusion_youtube' === $tag ) {
+		$hosts = array(
+			'fusion_youtube' => 'youtube',
+			'fusion_vimeo'   => 'vimeo',
+		);
+		$host  = $hosts[ $tag ] ?? null;
+		if ( null !== $host ) {
 			return array(
-				'host' => 'youtube',
-				'id'   => (string) ( $atts['id'] ?? '' ),
-			);
-		}
-		if ( 'fusion_vimeo' === $tag ) {
-			return array(
-				'host' => 'vimeo',
-				'id'   => (string) ( $atts['id'] ?? '' ),
+				'host' => $host,
+				'url'  => self::video_url( $host, trim( (string) ( $atts['id'] ?? '' ) ) ),
 			);
 		}
 		$src = (string) ( $atts['video'] ?? $atts['video_webm'] ?? trim( $inner ) );
 		return array(
 			'host' => '' !== $src ? 'self' : '',
-			'src'  => $src,
+			'url'  => $src,
 		);
+	}
+
+	/**
+	 * Full watch URL from an Avada video ID or URL.
+	 *
+	 * @param string $host youtube or vimeo.
+	 * @param string $id   ID or URL.
+	 */
+	private static function video_url( string $host, string $id ): string {
+		$is_url = str_starts_with( $id, 'http' );
+		if ( $is_url || '' === $id ) {
+			return $id;
+		}
+		return 'youtube' === $host ? 'https://www.youtube.com/watch?v=' . $id : 'https://vimeo.com/' . $id;
 	}
 
 	/**
@@ -388,22 +557,47 @@ final class AvadaAdapter implements SourceAdapter {
 	 * @return array<string, mixed>
 	 */
 	private function social_props( array $atts ): array {
-		$known   = array();
+		$links   = array();
 		$unknown = array();
 		foreach ( $atts as $key => $value ) {
-			$has_value  = '' !== trim( $value );
+			$value      = trim( $value );
+			$has_value  = '' !== $value;
 			$is_network = in_array( $key, self::SOCIAL_NETWORKS, true );
 			$is_custom  = str_starts_with( $key, 'custom_' ) && ! str_contains( $key, 'color' );
+			$is_phone   = 'phone' === $key;
 			if ( $has_value && $is_network ) {
-				$known[] = $key;
+				$links[] = self::social_link( $key, $value );
 			}
-			if ( $has_value && $is_custom ) {
+			$is_unmapped = $is_custom || $is_phone;
+			if ( $has_value && $is_unmapped ) {
 				$unknown[] = $key;
 			}
 		}
 		return array(
-			'networks' => $known,
-			'unknown'  => $unknown,
+			'links'   => $links,
+			'unknown' => $unknown,
+		);
+	}
+
+	/**
+	 * One social link; e-mail addresses get mailto:.
+	 *
+	 * @param string $network Avada network key.
+	 * @param string $value   URL or address.
+	 * @return array{service: string, url: string}
+	 */
+	private static function social_link( string $network, string $value ): array {
+		$is_mail = in_array( $network, array( 'email', 'mail' ), true );
+		if ( ! $is_mail ) {
+			return array(
+				'service' => $network,
+				'url'     => $value,
+			);
+		}
+		$has_scheme = str_starts_with( $value, 'mailto:' );
+		return array(
+			'service' => 'mail',
+			'url'     => $has_scheme ? $value : 'mailto:' . $value,
 		);
 	}
 
@@ -418,30 +612,124 @@ final class AvadaAdapter implements SourceAdapter {
 	}
 
 	/**
-	 * Plain texts of child elements (list items).
+	 * Inner HTML of child elements (list items).
 	 *
 	 * @param array<int, array<string, mixed>> $children Tree children.
 	 * @return array<int, string>
 	 */
-	private function child_texts( array $children ): array {
-		return array_map( static fn( array $child ): string => trim( wp_strip_all_tags( (string) ( $child['inner'] ?? '' ) ) ), $this->child_elements( $children ) );
+	private function child_htmls( array $children ): array {
+		return array_map( static fn( array $child ): string => trim( (string) ( $child['inner'] ?? '' ) ), $this->child_elements( $children ) );
 	}
 
 	/**
-	 * Title + content of child items (tabs, toggles, testimonials, content boxes).
+	 * Title + content of child items (tabs, toggles).
 	 *
 	 * @param array<int, array<string, mixed>> $children Tree children.
-	 * @return array<int, array<string, string>>
+	 * @return array<int, array<string, mixed>>
 	 */
 	private function child_items( array $children ): array {
 		$items = array();
 		foreach ( $this->child_elements( $children ) as $child ) {
 			$items[] = array(
-				'title'   => (string) ( $child['atts']['title'] ?? $child['atts']['name'] ?? '' ),
-				'content' => (string) ( $child['inner'] ?? '' ),
+				'title' => (string) ( $child['atts']['title'] ?? $child['atts']['name'] ?? '' ),
+				'html'  => (string) ( $child['inner'] ?? '' ),
+				'open'  => 'yes' === ( $child['atts']['open'] ?? '' ),
 			);
 		}
 		return $items;
+	}
+
+	/**
+	 * Testimonials: text and citation (name, company).
+	 *
+	 * @param array<int, array<string, mixed>> $children Tree children.
+	 * @return array<int, array<string, string>>
+	 */
+	private function testimonials( array $children ): array {
+		$items = array();
+		foreach ( $this->child_elements( $children ) as $child ) {
+			$atts    = (array) $child['atts'];
+			$parts   = array_filter( array( (string) ( $atts['name'] ?? '' ), (string) ( $atts['company'] ?? '' ) ) );
+			$items[] = array(
+				'html' => (string) ( $child['inner'] ?? '' ),
+				'cite' => implode( ', ', $parts ),
+			);
+		}
+		return $items;
+	}
+
+	/**
+	 * Content boxes: title, text, image, link.
+	 *
+	 * @param array<int, array<string, mixed>> $children Tree children.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function content_boxes( array $children ): array {
+		$items = array();
+		foreach ( $this->child_elements( $children ) as $child ) {
+			$atts         = (array) $child['atts'];
+			[ $image_id ] = explode( '|', (string) ( $atts['image_id'] ?? '' ) );
+			$link         = (string) ( $atts['link'] ?? '' );
+			$items[]      = array(
+				'title'     => (string) ( $atts['title'] ?? '' ),
+				'html'      => (string) ( $child['inner'] ?? '' ),
+				'image_id'  => (int) $image_id,
+				'image_url' => (string) ( $atts['image'] ?? '' ),
+				'icon'      => (string) ( $atts['icon'] ?? '' ),
+				'link'      => $link,
+				'link_text' => '' !== $link ? (string) ( $atts['linktext'] ?? '' ) : '',
+				'target'    => (string) ( $atts['linktarget'] ?? '' ),
+			);
+		}
+		return $items;
+	}
+
+	/**
+	 * Gallery images.
+	 *
+	 * @param array<int, array<string, mixed>> $children Tree children.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function gallery_images( array $children ): array {
+		$images = array();
+		foreach ( $this->child_elements( $children ) as $child ) {
+			$atts          = (array) $child['atts'];
+			[ $id, $size ] = array_pad( explode( '|', (string) ( $atts['image_id'] ?? '' ) ), 2, '' );
+			$images[]      = array(
+				'id'     => (int) $id,
+				'size'   => $size,
+				'url'    => (string) ( $atts['image'] ?? '' ),
+				'alt'    => (string) ( $atts['alt'] ?? '' ),
+				'link'   => (string) ( $atts['link'] ?? '' ),
+				'target' => (string) ( $atts['linktarget'] ?? '' ),
+			);
+		}
+		return $images;
+	}
+
+	/**
+	 * Flex alignment → core vertical alignment (top, center, bottom).
+	 *
+	 * @param string $value Avada align value.
+	 */
+	private static function flex_to_valign( string $value ): string {
+		return match ( $value ) {
+			'flex-start' => 'top',
+			'center'     => 'center',
+			'flex-end'   => 'bottom',
+			default      => '',
+		};
+	}
+
+	/**
+	 * Adds px to unitless numbers.
+	 *
+	 * @param string $value Value.
+	 */
+	private static function with_unit( string $value ): string {
+		$value       = trim( $value );
+		$is_unitless = (bool) preg_match( '/^-?\d+(\.\d+)?$/', $value );
+		return $is_unitless ? $value . 'px' : $value;
 	}
 
 	/**

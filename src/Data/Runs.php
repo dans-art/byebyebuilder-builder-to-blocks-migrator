@@ -155,4 +155,40 @@ final class Runs {
 		$row['id'] = (int) $row['id'];
 		return $row;
 	}
+
+	/**
+	 * A running run of one of the types whose heartbeat is recent (the run lock, §13).
+	 *
+	 * @param array<int, string> $types   Run types.
+	 * @param int                $minutes Heartbeat age that still counts as alive.
+	 * @return array<string, mixed>|null
+	 */
+	public static function active( array $types, int $minutes = 10 ): ?array {
+		global $wpdb;
+		$table        = Schema::table( 'runs' );
+		$placeholders = implode( ', ', array_fill( 0, count( $types ), '%s' ) );
+		$since        = gmdate( 'Y-m-d H:i:s', time() - $minutes * MINUTE_IN_SECONDS );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Custom table, generated placeholders.
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE status = 'running' AND heartbeat_at >= %s AND type IN ({$placeholders}) ORDER BY id DESC LIMIT 1", array_merge( array( $since ), $types ) ), ARRAY_A );
+		return is_array( $row ) ? self::hydrate( $row ) : null;
+	}
+
+	/**
+	 * Merges values into the counts of a running run (progress for the wizard).
+	 *
+	 * @param int                  $run_id Run ID.
+	 * @param array<string, mixed> $counts Counts.
+	 */
+	public static function progress( int $run_id, array $counts ): void {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Custom table.
+		$wpdb->update(
+			Schema::table( 'runs' ),
+			array(
+				'counts'       => Json::encode( $counts ),
+				'heartbeat_at' => current_time( 'mysql', true ),
+			),
+			array( 'id' => $run_id )
+		);
+	}
 }

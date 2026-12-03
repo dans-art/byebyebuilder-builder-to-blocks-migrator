@@ -1,0 +1,630 @@
+/**
+ * Step 4: scan and report (§8). Posts to convert are picked here.
+ */
+import {
+	Button,
+	CheckboxControl,
+	ExternalLink,
+	Modal,
+	Notice,
+	Spinner,
+	__experimentalHeading as Heading,
+	__experimentalHStack as HStack,
+	__experimentalVStack as VStack,
+} from '@wordpress/components';
+import { useEffect, useMemo, useState } from '@wordpress/element';
+import { __, _n, sprintf } from '@wordpress/i18n';
+import { errorMessage, exportUrl, get, post } from '../api.js';
+import StepCard from '../components/StepCard.js';
+import Table from '../components/Table.js';
+
+export const STATUS_LABELS = {
+	ready: __( 'Ready', 'byebyebuilder' ),
+	partial: __( 'Partial', 'byebyebuilder' ),
+	has_form: __( 'Has form', 'byebyebuilder' ),
+	needs_builder: __( 'Needs builder', 'byebyebuilder' ),
+	error: __( 'Error', 'byebyebuilder' ),
+	stale: __( 'Stale', 'byebyebuilder' ),
+};
+
+const CONVERTIBLE = [ 'ready', 'partial', 'has_form' ];
+
+export const isConvertible = ( item ) =>
+	CONVERTIBLE.includes( item.status ) && ! item.converted;
+
+const option = ( value ) => ( { value, label: value } );
+const unique = ( rows, key ) =>
+	[ ...new Set( rows.map( ( row ) => row[ key ] ) ) ].map( option );
+
+function postFields( posts ) {
+	return [
+		{
+			id: 'title',
+			label: __( 'Title', 'byebyebuilder' ),
+			enableGlobalSearch: true,
+			enableHiding: false,
+			getValue: ( { item } ) => item.title || `#${ item.id }`,
+		},
+		{
+			id: 'post_type',
+			label: __( 'Type', 'byebyebuilder' ),
+			elements: unique( posts, 'post_type' ),
+			filterBy: { operators: [ 'isAny' ] },
+		},
+		{
+			id: 'builder',
+			label: __( 'Builder', 'byebyebuilder' ),
+			getValue: ( { item } ) =>
+				`${ item.builder } ${ item.version }`.trim(),
+		},
+		{
+			id: 'status',
+			label: __( 'Status', 'byebyebuilder' ),
+			elements: Object.entries( STATUS_LABELS ).map(
+				( [ value, label ] ) => ( {
+					value,
+					label,
+				} )
+			),
+			filterBy: { operators: [ 'isAny' ] },
+			getValue: ( { item } ) => item.status,
+			render: ( { item } ) => {
+				const label = STATUS_LABELS[ item.status ] || item.status;
+				if ( item.converted ) {
+					return sprintf(
+						/* translators: %s: scan status. */
+						__( '%s · already converted', 'byebyebuilder' ),
+						label
+					);
+				}
+				return label;
+			},
+		},
+		{
+			id: 'mapped',
+			label: __( 'Mapped', 'byebyebuilder' ),
+			type: 'integer',
+		},
+		{
+			id: 'html',
+			label: __( 'HTML fallback', 'byebyebuilder' ),
+			type: 'integer',
+		},
+		{
+			id: 'dropped',
+			label: __( 'Dropped settings', 'byebyebuilder' ),
+			type: 'integer',
+		},
+		{
+			id: 'needs_js',
+			label: __( 'Needs JS', 'byebyebuilder' ),
+			type: 'integer',
+		},
+	];
+}
+
+const ELEMENT_FIELDS = [
+	{
+		id: 'element',
+		label: __( 'Element', 'byebyebuilder' ),
+		enableGlobalSearch: true,
+		enableHiding: false,
+	},
+	{ id: 'builder', label: __( 'Builder', 'byebyebuilder' ) },
+	{ id: 'uses', label: __( 'Uses', 'byebyebuilder' ), type: 'integer' },
+	{ id: 'posts', label: __( 'Posts', 'byebyebuilder' ), type: 'integer' },
+	{
+		id: 'result',
+		label: __( 'Result', 'byebyebuilder' ),
+		elements: [ 'mapped', 'degraded', 'html', 'placeholder' ].map( option ),
+		filterBy: { operators: [ 'isAny' ] },
+	},
+	{ id: 'blocks', label: __( 'Target block', 'byebyebuilder' ) },
+	{ id: 'needs_js', label: __( 'Needs JS', 'byebyebuilder' ) },
+];
+
+const GLOBAL_FIELDS = [
+	{
+		id: 'title',
+		label: __( 'Title', 'byebyebuilder' ),
+		enableGlobalSearch: true,
+		enableHiding: false,
+	},
+	{ id: 'kind', label: __( 'Kind', 'byebyebuilder' ) },
+	{ id: 'becomes', label: __( 'Becomes', 'byebyebuilder' ) },
+	{
+		id: 'referenced',
+		label: __( 'Used in posts', 'byebyebuilder' ),
+		type: 'integer',
+	},
+	{
+		id: 'conditions',
+		label: __( 'Display conditions', 'byebyebuilder' ),
+		getValue: ( { item } ) => ( item.conditions || [] ).join( ', ' ),
+	},
+	{ id: 'error', label: __( 'Error', 'byebyebuilder' ) },
+];
+
+function List( { title, items } ) {
+	if ( ! items || items.length === 0 ) {
+		return null;
+	}
+	return (
+		<VStack spacing={ 2 }>
+			<Heading level={ 3 }>{ title }</Heading>
+			<ul>
+				{ items.map( ( item, index ) => (
+					<li key={ index }>{ item }</li>
+				) ) }
+			</ul>
+		</VStack>
+	);
+}
+
+function Details( { scanId, item, onClose } ) {
+	const [ report, setReport ] = useState( null );
+	const [ error, setError ] = useState( '' );
+	useEffect( () => {
+		get( `/scans/${ scanId }/posts/${ item.id }` )
+			.then( setReport )
+			.catch( ( failure ) => setError( errorMessage( failure ) ) );
+	}, [ scanId, item.id ] );
+	const fallbacks = report
+		? ( report.fallbacks || [] ).map( ( row ) => {
+				const notes = ( row.notes || [] ).join( '; ' );
+				const js = row.needs_js
+					? ` – ${ __( 'needs JS – will not work', 'byebyebuilder' ) }`
+					: '';
+				return `${ row.element }: ${ row.label }${ notes ? ` (${ notes })` : '' }${ js }`;
+			} )
+		: [];
+	const dropped = report
+		? Object.entries( report.dropped || {} ).map(
+				( [ label, count ] ) => `${ label } × ${ count }`
+			)
+		: [];
+	const upgrade = report
+		? Object.entries( report.upgrade || {} ).map( ( [ version, gain ] ) =>
+				sprintf(
+					/* translators: 1: WordPress version, 2: element count, 3: settings count. */
+					__(
+						'WordPress %1$s: %2$d more native blocks, %3$d more settings kept',
+						'byebyebuilder'
+					),
+					version,
+					Object.values( gain.elements || {} ).reduce(
+						( sum, count ) => sum + count,
+						0
+					),
+					gain.settings || 0
+				)
+			)
+		: [];
+	return (
+		<Modal
+			title={ item.title || `#${ item.id }` }
+			onRequestClose={ onClose }
+			size="medium"
+		>
+			<VStack spacing={ 4 }>
+				{ error && (
+					<Notice status="error" isDismissible={ false }>
+						{ error }
+					</Notice>
+				) }
+				{ ! report && ! error && <Spinner /> }
+				{ report && report.error && (
+					<Notice status="error" isDismissible={ false }>
+						{ report.error }
+					</Notice>
+				) }
+				<List
+					title={ __(
+						'Becomes HTML (builder output)',
+						'byebyebuilder'
+					) }
+					items={ fallbacks }
+				/>
+				<List
+					title={ __( 'Dropped settings', 'byebyebuilder' ) }
+					items={ dropped }
+				/>
+				<List
+					title={ __(
+						'Forms (replaced by a placeholder)',
+						'byebyebuilder'
+					) }
+					items={ report ? report.forms : [] }
+				/>
+				<List
+					title={ __( 'Page settings', 'byebyebuilder' ) }
+					items={ report ? report.page : [] }
+				/>
+				<List
+					title={ __( 'Warnings', 'byebyebuilder' ) }
+					items={ report ? report.warnings : [] }
+				/>
+				<List
+					title={ __( 'Upgrade gain', 'byebyebuilder' ) }
+					items={ upgrade }
+				/>
+				<HStack justify="flex-start">
+					{ item.view_url && (
+						<ExternalLink href={ item.view_url }>
+							{ __( 'View', 'byebyebuilder' ) }
+						</ExternalLink>
+					) }
+					{ item.edit_url && (
+						<ExternalLink href={ item.edit_url }>
+							{ __( 'Edit', 'byebyebuilder' ) }
+						</ExternalLink>
+					) }
+				</HStack>
+			</VStack>
+		</Modal>
+	);
+}
+
+function SummaryNotices( { scan } ) {
+	const summary = scan.summary || {};
+	const env = scan.environment || {};
+	const gains = Object.entries(
+		( summary.upgrade && summary.upgrade.gains ) || {}
+	);
+	const shortcodes = ( summary.shortcodes || [] ).filter(
+		( item ) => ! item.registered
+	);
+	const multilingual = env.multilingual || [];
+	const code = summary.custom_code || [];
+	return (
+		<VStack spacing={ 2 }>
+			{ gains.map( ( [ version, gain ] ) => {
+				const elements = Object.entries( gain.elements || {} );
+				const total = elements.reduce(
+					( sum, [ , count ] ) => sum + count,
+					0
+				);
+				const list = elements
+					.map( ( [ block, count ] ) => `${ count } × ${ block }` )
+					.join( ', ' );
+				return (
+					<Notice
+						key={ version }
+						status="info"
+						isDismissible={ false }
+					>
+						{ sprintf(
+							/* translators: 1: WordPress version, 2: element count, 3: list, 4: settings count, 5: running version. */
+							__(
+								'WordPress %1$s would convert %2$d more elements to native blocks (%3$s) and keep %4$d more settings. You are running %5$s.',
+								'byebyebuilder'
+							),
+							version,
+							total,
+							list || '–',
+							gain.settings || 0,
+							summary.upgrade.current
+						) }{ ' ' }
+						<ExternalLink
+							href={ window.byebyebuilderSettings.updatesUrl }
+						>
+							{ __( 'Updates', 'byebyebuilder' ) }
+						</ExternalLink>
+					</Notice>
+				);
+			} ) }
+			{ summary.needs_js > 0 && (
+				<Notice status="warning" isDismissible={ false }>
+					{ sprintf(
+						/* translators: %d: number of elements. */
+						_n(
+							'%d element falls back to HTML that needs JavaScript and will not work after conversion. Replace it by hand.',
+							'%d elements fall back to HTML that needs JavaScript and will not work after conversion. Replace them by hand.',
+							summary.needs_js,
+							'byebyebuilder'
+						),
+						summary.needs_js
+					) }
+				</Notice>
+			) }
+			{ summary.forms > 0 && (
+				<Notice status="error" isDismissible={ false }>
+					{ sprintf(
+						/* translators: %d: number of forms. */
+						_n(
+							'%d form will be replaced by a placeholder. Rebuild it with a form plugin.',
+							'%d forms will be replaced by a placeholder. Rebuild them with a form plugin.',
+							summary.forms,
+							'byebyebuilder'
+						),
+						summary.forms
+					) }
+				</Notice>
+			) }
+			{ shortcodes.map( ( item ) => (
+				<Notice
+					key={ item.tag }
+					status="warning"
+					isDismissible={ false }
+				>
+					{ sprintf(
+						/* translators: %s: shortcode tag. */
+						__(
+							'[%s] is not registered by any active plugin and will show as raw text.',
+							'byebyebuilder'
+						),
+						item.tag
+					) }
+				</Notice>
+			) ) }
+			{ code.length > 0 && (
+				<Notice status="warning" isDismissible={ false }>
+					{ sprintf(
+						/* translators: %d: number of snippets. */
+						_n(
+							'%d Elementor Pro Custom Code snippet stops loading after cleanup. Copy it from the JSON export first.',
+							'%d Elementor Pro Custom Code snippets stop loading after cleanup. Copy them from the JSON export first.',
+							code.length,
+							'byebyebuilder'
+						),
+						code.length
+					) }
+				</Notice>
+			) }
+			{ multilingual.length > 0 && (
+				<Notice status="warning" isDismissible={ false }>
+					{ sprintf(
+						/* translators: %s: plugin names. */
+						__(
+							'%s is active. TranslatePress matches translations by string, so some may need re-translating after conversion. WPML and Polylang translations are separate posts and are converted on their own; use Apply to original to keep copies linked to their translation group.',
+							'byebyebuilder'
+						),
+						multilingual.join( ', ' )
+					) }
+				</Notice>
+			) }
+			{ summary.viewport_note && <p>{ summary.viewport_note }</p> }
+		</VStack>
+	);
+}
+
+export default function Scan( {
+	selection,
+	theme,
+	scan,
+	setScan,
+	picked,
+	setPicked,
+	reviewed,
+	setReviewed,
+	onBack,
+	onNext,
+} ) {
+	const [ busy, setBusy ] = useState( false );
+	const [ error, setError ] = useState( '' );
+	const [ details, setDetails ] = useState( null );
+
+	const runScan = async () => {
+		setBusy( true );
+		setError( '' );
+		try {
+			const created = await post( '/scans', {
+				...selection,
+				target_theme: theme,
+			} );
+			const report = await get( `/scans/${ created.id }`, {
+				per_page: 5000,
+			} );
+			setScan( report );
+			setPicked(
+				report.posts
+					.filter( isConvertible )
+					.map( ( item ) => String( item.id ) )
+			);
+			setReviewed( false );
+		} catch ( failure ) {
+			setError( errorMessage( failure ) );
+		}
+		setBusy( false );
+	};
+
+	const posts = useMemo( () => ( scan ? scan.posts : [] ), [ scan ] );
+	const fields = useMemo( () => postFields( posts ), [ posts ] );
+	const pickedPosts = posts.filter( ( item ) =>
+		picked.includes( String( item.id ) )
+	);
+	const needsReview = pickedPosts.some( ( item ) => item.status !== 'ready' );
+	const canContinue = pickedPosts.length > 0 && ( ! needsReview || reviewed );
+	const actions = useMemo(
+		() => [
+			{
+				id: 'details',
+				label: __( 'Details', 'byebyebuilder' ),
+				isPrimary: true,
+				callback: ( items ) => setDetails( items[ 0 ] ),
+			},
+			{
+				id: 'convert',
+				label: __( 'Convert selected', 'byebyebuilder' ),
+				supportsBulk: true,
+				isEligible: isConvertible,
+				callback: ( items ) => {
+					setPicked( items.map( ( item ) => String( item.id ) ) );
+				},
+			},
+		],
+		[ setPicked ]
+	);
+
+	return (
+		<StepCard
+			number={ 4 }
+			title={ __( 'Scan & report', 'byebyebuilder' ) }
+			onBack={ onBack }
+			onNext={ onNext }
+			nextDisabled={ ! canContinue }
+			nextLabel={ sprintf(
+				/* translators: %d: number of posts. */
+				_n(
+					'Continue with %d post',
+					'Continue with %d posts',
+					pickedPosts.length,
+					'byebyebuilder'
+				),
+				pickedPosts.length
+			) }
+			extraActions={
+				<Button
+					variant="secondary"
+					onClick={ runScan }
+					isBusy={ busy }
+					disabled={ busy }
+					accessibleWhenDisabled
+				>
+					{ scan
+						? __( 'Scan again', 'byebyebuilder' )
+						: __( 'Start scan', 'byebyebuilder' ) }
+				</Button>
+			}
+		>
+			<p>
+				{ __(
+					'The scan converts nothing. It shows what each post becomes and what cannot be converted, so you can decide before anything is written.',
+					'byebyebuilder'
+				) }
+			</p>
+			{ error && (
+				<Notice status="error" isDismissible={ false }>
+					{ error }
+				</Notice>
+			) }
+			{ busy && (
+				<HStack justify="flex-start">
+					<Spinner />
+					<span>
+						{ __(
+							'Scanning… this can take a few minutes on large sites.',
+							'byebyebuilder'
+						) }
+					</span>
+				</HStack>
+			) }
+			{ scan && (
+				<>
+					<HStack justify="flex-start" wrap>
+						<span>
+							{ sprintf(
+								/* translators: 1: scan ID, 2: number of posts, 3: finish time. */
+								__(
+									'Scan %1$d: %2$d builder posts, finished %3$s UTC.',
+									'byebyebuilder'
+								),
+								scan.run.id,
+								posts.length,
+								scan.run.finished_at
+							) }
+						</span>
+						<ExternalLink href={ exportUrl( scan.run.id, 'csv' ) }>
+							{ __( 'Export CSV', 'byebyebuilder' ) }
+						</ExternalLink>
+						<ExternalLink href={ exportUrl( scan.run.id, 'json' ) }>
+							{ __( 'Export JSON', 'byebyebuilder' ) }
+						</ExternalLink>
+					</HStack>
+					<SummaryNotices scan={ scan } />
+					<Heading level={ 3 }>
+						{ __( 'Posts', 'byebyebuilder' ) }
+					</Heading>
+					<p>
+						{ __(
+							'Select the posts to convert. Posts with errors, posts that need the builder active, stale posts and posts converted earlier cannot be selected.',
+							'byebyebuilder'
+						) }
+					</p>
+					<Table
+						data={ posts }
+						fields={ fields }
+						actions={ actions }
+						selection={ picked }
+						onChangeSelection={ ( ids ) =>
+							setPicked( ids.map( String ) )
+						}
+						initialView={ {
+							titleField: 'title',
+							fields: [
+								'post_type',
+								'builder',
+								'status',
+								'mapped',
+								'html',
+								'dropped',
+								'needs_js',
+							],
+						} }
+					/>
+					{ needsReview && (
+						<CheckboxControl
+							__nextHasNoMarginBottom
+							label={ __(
+								'I have reviewed the selected posts that are not Ready (open Details for each).',
+								'byebyebuilder'
+							) }
+							checked={ reviewed }
+							onChange={ setReviewed }
+						/>
+					) }
+					<Heading level={ 3 }>
+						{ __( 'Site-wide summary', 'byebyebuilder' ) }
+					</Heading>
+					<Table
+						data={ scan.elements }
+						fields={ ELEMENT_FIELDS }
+						getItemId={ ( item ) =>
+							`${ item.builder }:${ item.element }`
+						}
+						initialView={ {
+							titleField: 'element',
+							fields: [
+								'builder',
+								'uses',
+								'posts',
+								'result',
+								'blocks',
+								'needs_js',
+							],
+							sort: { field: 'uses', direction: 'desc' },
+						} }
+					/>
+					{ ( scan.summary.globals || [] ).length > 0 && (
+						<>
+							<Heading level={ 3 }>
+								{ __( 'Global items', 'byebyebuilder' ) }
+							</Heading>
+							<Table
+								data={ scan.summary.globals }
+								fields={ GLOBAL_FIELDS }
+								initialView={ {
+									titleField: 'title',
+									fields: [
+										'kind',
+										'becomes',
+										'referenced',
+										'conditions',
+										'error',
+									],
+								} }
+							/>
+						</>
+					) }
+				</>
+			) }
+			{ details && (
+				<Details
+					scanId={ scan.run.id }
+					item={ details }
+					onClose={ () => setDetails( null ) }
+				/>
+			) }
+		</StepCard>
+	);
+}

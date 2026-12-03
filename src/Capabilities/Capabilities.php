@@ -40,10 +40,38 @@ final class Capabilities {
 		'background_image'    => '6.5',
 		'font_library'        => '6.5',
 		'block_hidden'        => '6.9', // metadata.blockVisibility: false.
+		'post_date_binding'   => '6.9', // core/post-date datetime bound to core/post-data.
 		'viewport_visibility' => '7.0', // metadata.blockVisibility.viewport.{mobile,tablet,desktop}.
 		'block_custom_css'    => '7.0', // style.css.
 		'core_icon_library'   => '7.0',
+		'query_tax_include'   => '7.0', // query.taxQuery.include.{taxonomy}.
 		'responsive_styles'   => '7.1', // Saved as style @tablet / @mobile.
+	);
+
+	/**
+	 * Blocks that gained the `anchor` support after 6.6 (version) or never have it (null).
+	 * Every other block supports it. Measured with each release's block library.
+	 */
+	public const ANCHOR_SINCE = array(
+		'core/list-item'           => '6.7',
+		'core/details'             => '6.8',
+		'core/embed'               => '7.0',
+		'core/social-link'         => '7.0',
+		'core/query'               => '7.0',
+		'core/post-template'       => '7.0',
+		'core/site-logo'           => '7.0',
+		'core/site-title'          => '7.0',
+		'core/site-tagline'        => '7.0',
+		'core/post-title'          => '7.0',
+		'core/post-content'        => '7.0',
+		'core/post-featured-image' => '7.0',
+		'core/post-excerpt'        => '7.0',
+		'core/search'              => '7.0',
+		'core/tab-panel'           => '7.1',
+		'core/html'                => null,
+		'core/shortcode'           => null,
+		'core/accordion-item'      => null,
+		'core/block'               => null,
 	);
 
 	public const MIN_WP = '6.6';
@@ -156,6 +184,20 @@ final class Capabilities {
 			$this->cache[ $key ] = $this->filter( $key, $this->detect_feature( $feature ) );
 		}
 		return $this->cache[ $key ];
+	}
+
+	/**
+	 * Whether a block saves an HTML anchor on the target.
+	 *
+	 * @param string $block Block name.
+	 */
+	public function supports_anchor( string $block ): bool {
+		$is_listed = array_key_exists( $block, self::ANCHOR_SINCE );
+		if ( ! $is_listed ) {
+			return true;
+		}
+		$since = self::ANCHOR_SINCE[ $block ];
+		return null !== $since && $this->wp_at_least( $since );
 	}
 
 	/**

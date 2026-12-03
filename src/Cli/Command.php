@@ -34,6 +34,7 @@ final class Command {
 	public static function register(): void {
 		WP_CLI::add_command( 'byebyebuilder', self::class );
 		WP_CLI::add_command( 'bbb', self::class );
+		WriteCommands::register();
 	}
 
 	/**

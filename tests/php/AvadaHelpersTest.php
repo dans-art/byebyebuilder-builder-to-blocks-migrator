@@ -10,7 +10,7 @@ declare(strict_types=1);
 namespace ByeByeBuilder\Tests;
 
 use ByeByeBuilder\Source\Avada\AvadaAdapter;
-use ByeByeBuilder\Source\Avada\AvadaColors;
+use ByeByeBuilder\Source\Avada\AvadaGlobals;
 use ByeByeBuilder\Source\Avada\AvadaStyles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -52,12 +52,31 @@ final class AvadaHelpersTest extends TestCase {
 	}
 
 	public function test_palette_resolution(): void {
-		$colors = new AvadaColors( array( 'color_palette' => array( 'color4' => array( 'color' => '#65bc7b' ) ) ) );
+		$colors = new AvadaGlobals( array( 'color_palette' => array( 'color4' => array( 'color' => '#65bc7b' ) ) ) );
 		$this->assertSame( '#65bc7b', $colors->resolve( 'var(--awb-color4)' ) );
 		$this->assertSame( '#65bc7b', $colors->resolve( 'hsla(var(--awb-color4-h),var(--awb-color4-s),var(--awb-color4-l),var(--awb-color4-a))' ) );
 		$this->assertSame( 'var(--awb-color9)', $colors->resolve( 'var(--awb-color9)' ) );
 		$offset = 'hsla(var(--awb-color4-h),var(--awb-color4-s),calc(var(--awb-color4-l) + 10%),var(--awb-color4-a))';
 		$this->assertSame( $offset, $colors->resolve( $offset ) );
+	}
+
+	public function test_typography_set_resolution(): void {
+		$globals = new AvadaGlobals(
+			array(
+				'typography_sets' => array(
+					'typography1' => array(
+						'font-family' => 'Playfair Display',
+						'variant'     => '400',
+						'font-size'   => '100px',
+					),
+				),
+			)
+		);
+		$this->assertSame( 'Playfair Display', $globals->resolve( 'var(--awb-typography1-font-family)' ) );
+		$this->assertSame( '100px', $globals->resolve( 'var(--awb-typography1-font-size)' ) );
+		$this->assertSame( '400', $globals->resolve( 'var(--awb-typography1)' ) );
+		$this->assertSame( 'var(--awb-typography1-line-height)', $globals->resolve( 'var(--awb-typography1-line-height)' ) );
+		$this->assertSame( 'var(--awb-typography9-font-size)', $globals->resolve( 'var(--awb-typography9-font-size)' ) );
 	}
 
 	public function test_responsive_suffixes_and_units(): void {
@@ -67,7 +86,7 @@ final class AvadaHelpersTest extends TestCase {
 				'padding_top_medium' => '10px',
 				'padding_top_small'  => '',
 			),
-			new AvadaColors( array() )
+			new AvadaGlobals( array() )
 		);
 		$this->assertSame( '20px', $styles->get( 'base' )['spacing.padding.top'] ?? null );
 		$this->assertSame( '10px', $styles->get( 'tablet' )['spacing.padding.top'] ?? null );
@@ -80,7 +99,7 @@ final class AvadaHelpersTest extends TestCase {
 				'animation_type'      => 'fade',
 				'background_parallax' => 'up',
 			),
-			new AvadaColors( array() )
+			new AvadaGlobals( array() )
 		);
 		$this->assertArrayHasKey( 'animation', $styles->effects() );
 		$this->assertArrayHasKey( 'parallax', $styles->effects() );

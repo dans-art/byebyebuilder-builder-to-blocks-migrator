@@ -2,8 +2,8 @@
 /**
  * Serializer fixtures: block specs → markup, validated per WordPress branch by
  * the parity gate (npm run parity). Spec: [ name, attrs, inner specs ].
- * 'requires' lists capabilities ('block:core/tabs', 'feature:…'); fixtures are
- * skipped for branches without them.
+ * 'requires' lists capabilities ('block:core/tabs', 'feature:…', '!feature:…'
+ * for "before"); fixtures are skipped for branches that don't match.
  *
  * @package ByeByeBuilder
  */
@@ -12,6 +12,16 @@ declare(strict_types=1);
 
 $p = static fn( string $content, array $attrs = array() ): array => array( 'core/paragraph', array( 'content' => $content ) + $attrs );
 $img = static fn( int $id, array $attrs = array() ): array => array( 'core/image', array( 'id' => $id, 'url' => "https://example.test/wp-content/uploads/img-{$id}.jpg", 'alt' => "Image {$id}", 'sizeSlug' => 'large', 'linkDestination' => 'none' ) + $attrs );
+
+$query_grid = static fn( array $tax_query ): array => array(
+	'core/query',
+	array(
+		'queryId' => 1,
+		'query'   => array( 'perPage' => 3, 'pages' => 0, 'offset' => 0, 'postType' => 'post', 'order' => 'desc', 'orderBy' => 'date', 'author' => '', 'search' => '', 'exclude' => array(), 'sticky' => '', 'inherit' => false, 'taxQuery' => $tax_query ),
+	),
+	array( array( 'core/post-template', array( 'layout' => array( 'type' => 'grid', 'columnCount' => 3 ) ), array( array( 'core/post-featured-image', array( 'isLink' => true ) ), array( 'core/post-title', array( 'isLink' => true, 'level' => 3 ) ), array( 'core/post-excerpt' ) ) ) ),
+);
+$query_list = static fn( array $date_attrs ): array => array( 'core/query', array( 'queryId' => 2, 'tagName' => 'section', 'query' => array( 'perPage' => 5, 'pages' => 0, 'offset' => 1, 'postType' => 'post', 'order' => 'asc', 'orderBy' => 'title', 'author' => '', 'search' => '', 'exclude' => array(), 'sticky' => '', 'inherit' => false ) ), array( array( 'core/post-template', array(), array( array( 'core/post-title', array( 'isLink' => true ) ), array( 'core/post-date', $date_attrs ) ) ) ) );
 
 return array(
 	// Paragraph.
@@ -106,6 +116,7 @@ return array(
 	'shortcode-enclosing'       => array( 'blocks' => array( array( 'core/shortcode', array( 'text' => '[my_box color="red"]Inner text[/my_box]' ) ) ) ),
 
 	// Media.
+	'image-margin-center'       => array( 'blocks' => array( $img( 30, array( 'align' => 'center', 'sizeSlug' => 'full', 'style' => array( 'spacing' => array( 'margin' => array( 'bottom' => 'var:preset|spacing|30' ) ) ) ) ) ) ),
 	'embed-youtube'             => array( 'blocks' => array( array( 'core/embed', array( 'url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'type' => 'video', 'providerNameSlug' => 'youtube', 'responsive' => true, 'className' => 'wp-embed-aspect-16-9 wp-has-aspect-ratio' ) ) ) ),
 	'embed-vimeo'               => array( 'blocks' => array( array( 'core/embed', array( 'url' => 'https://vimeo.com/76979871', 'type' => 'video', 'providerNameSlug' => 'vimeo', 'responsive' => true, 'className' => 'wp-embed-aspect-16-9 wp-has-aspect-ratio' ) ) ) ),
 	'video-basic'               => array( 'blocks' => array( array( 'core/video', array( 'id' => 5, 'src' => 'https://example.test/wp-content/uploads/clip.mp4' ) ) ) ),
@@ -146,6 +157,13 @@ return array(
 			),
 		),
 	),
+
+	// Query loop and theme blocks.
+	'query-grid'                => array( 'requires' => array( '!feature:query_tax_include' ), 'blocks' => array( $query_grid( array( 'category' => array( 9 ) ) ) ) ),
+	'query-grid-tax-include'    => array( 'requires' => array( 'feature:query_tax_include' ), 'blocks' => array( $query_grid( array( 'include' => array( 'category' => array( 9 ) ) ) ) ) ),
+	'query-list-section'        => array( 'requires' => array( '!feature:post_date_binding' ), 'blocks' => array( $query_list( array() ) ) ),
+	'query-list-date-binding'   => array( 'requires' => array( 'feature:post_date_binding' ), 'blocks' => array( $query_list( array( 'metadata' => array( 'bindings' => array( 'datetime' => array( 'source' => 'core/post-data', 'args' => array( 'field' => 'date' ) ) ) ) ) ) ) ),
+	'theme-blocks'              => array( 'blocks' => array( array( 'core/site-logo' ), array( 'core/site-title' ), array( 'core/site-tagline' ), array( 'core/post-title', array( 'level' => 1 ) ), array( 'core/post-content' ), array( 'core/post-featured-image' ), array( 'core/search', array( 'label' => 'Search', 'buttonText' => 'Search' ) ) ) ),
 
 	// Dynamic / references.
 	'social-links'              => array( 'blocks' => array( array( 'core/social-links', array(), array( array( 'core/social-link', array( 'url' => 'https://facebook.com/x', 'service' => 'facebook' ) ), array( 'core/social-link', array( 'url' => 'https://instagram.com/x', 'service' => 'instagram' ) ), array( 'core/social-link', array( 'url' => 'mailto:a@example.test', 'service' => 'mail' ) ) ) ) ) ),

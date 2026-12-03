@@ -106,7 +106,7 @@ final class Logger {
 	/**
 	 * Reads entries for the CLI and (later) the Log view.
 	 *
-	 * @param array<string, mixed> $filters run_id, level, action, object_type, object_id, limit.
+	 * @param array<string, mixed> $filters run_id, level, action, object_type, object_id, limit, newest (newest first).
 	 * @return array<int, array<string, mixed>>
 	 */
 	public static function query( array $filters = array() ): array {
@@ -130,7 +130,8 @@ final class Logger {
 		}
 		$limit    = max( 1, (int) ( $filters['limit'] ?? 1000 ) );
 		$values[] = $limit;
-		$sql      = "SELECT * FROM {$table} WHERE " . implode( ' AND ', $where ) . ' ORDER BY id ASC LIMIT %d';
+		$order    = empty( $filters['newest'] ) ? 'ASC' : 'DESC';
+		$sql      = "SELECT * FROM {$table} WHERE " . implode( ' AND ', $where ) . " ORDER BY id {$order} LIMIT %d";
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared -- Placeholders built above.
 		return (array) $wpdb->get_results( $wpdb->prepare( $sql, $values ), ARRAY_A );
 	}

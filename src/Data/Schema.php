@@ -134,5 +134,7 @@ final class Schema {
 			$wpdb->query( "DROP TABLE IF EXISTS `{$table}`" );
 		}
 		delete_option( self::OPTION );
+		delete_option( 'byebyebuilder_step_lock' );
+		delete_metadata( 'user', 0, $wpdb->get_blog_prefix() . 'byebyebuilder_seen_run', '', true );
 	}
 }

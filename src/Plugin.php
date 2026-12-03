@@ -26,6 +26,11 @@ final class Plugin {
 	public static function boot( string $plugin_file ): void {
 		register_activation_hook( $plugin_file, array( Schema::class, 'install' ) );
 		add_action( 'plugins_loaded', array( Schema::class, 'maybe_upgrade' ) );
+		Jobs\JobRunner::register();
+		Rest\Controller::register();
+		if ( is_admin() ) {
+			Admin\Page::register( $plugin_file );
+		}
 
 		$is_cli = defined( 'WP_CLI' ) && WP_CLI;
 		if ( $is_cli ) {

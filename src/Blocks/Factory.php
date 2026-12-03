@@ -60,6 +60,26 @@ final class Factory {
 		'core/icon'              => Markup\Icon::class,
 		'core/breadcrumbs'       => Markup\Breadcrumbs::class,
 		'core/block'             => Markup\BlockReference::class,
+		'core/query'             => Markup\Query::class,
+		'core/post-template'     => Markup\PostTemplate::class,
+	);
+
+	/**
+	 * Dynamic blocks saved as a self-closing comment (attributes only).
+	 */
+	private const DYNAMIC = array(
+		'core/site-logo',
+		'core/site-title',
+		'core/site-tagline',
+		'core/post-title',
+		'core/post-content',
+		'core/post-excerpt',
+		'core/post-featured-image',
+		'core/post-date',
+		'core/post-author-name',
+		'core/post-terms',
+		'core/search',
+		'core/query-title',
 	);
 
 	/**
@@ -89,7 +109,7 @@ final class Factory {
 	 * @param string $name Block name.
 	 */
 	public function can_make( string $name ): bool {
-		$has_markup = isset( self::MARKUP[ $name ] );
+		$has_markup = isset( self::MARKUP[ $name ] ) || in_array( $name, self::DYNAMIC, true );
 		return $has_markup && $this->caps->has_block( $name );
 	}
 
@@ -106,6 +126,9 @@ final class Factory {
 			throw new \InvalidArgumentException( esc_html( sprintf( 'Block %s is not available for WordPress %s.', $name, $this->caps->effective_version() ) ) );
 		}
 		$attrs = $this->apply_capabilities( $attrs );
+		if ( ! $this->caps->supports_anchor( $name ) ) {
+			unset( $attrs['anchor'] );
+		}
 		return $this->markup( $name )->build( $attrs, $inner, $this->caps );
 	}
 
@@ -144,8 +167,8 @@ final class Factory {
 	 */
 	private function markup( string $name ): Markup\BlockMarkup {
 		if ( ! isset( $this->instances[ $name ] ) ) {
-			$class                    = self::MARKUP[ $name ];
-			$this->instances[ $name ] = new $class();
+			$class                    = self::MARKUP[ $name ] ?? null;
+			$this->instances[ $name ] = null !== $class ? new $class() : new Markup\DynamicLeaf( $name );
 		}
 		return $this->instances[ $name ];
 	}
@@ -156,6 +179,6 @@ final class Factory {
 	 * @return array<int, string>
 	 */
 	public static function known_blocks(): array {
-		return array_keys( self::MARKUP );
+		return array_merge( array_keys( self::MARKUP ), self::DYNAMIC );
 	}
 }

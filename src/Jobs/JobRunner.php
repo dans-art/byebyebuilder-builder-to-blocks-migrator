@@ -1,0 +1,246 @@
+<?php
+/**
+ * Background runs on Action Scheduler (§13 Background processing).
+ *
+ * @package ByeByeBuilder
+ */
+
+declare(strict_types=1);
+
+namespace ByeByeBuilder\Jobs;
+
+use ByeByeBuilder\Convert\ConvertRun;
+use ByeByeBuilder\Data\Runs;
+use ByeByeBuilder\Log\Logger;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * A run is a chain of actions in group `byebyebuilder`: the first converts the
+ * patterns, each next one converts posts until its time budget is used and then
+ * queues the following step. The chain keeps one run strictly sequential.
+ */
+final class JobRunner {
+
+	/**
+	 * Action hook.
+	 */
+	public const HOOK = 'byebyebuilder_run_step';
+
+	/**
+	 * Action group.
+	 */
+	public const GROUP = 'byebyebuilder';
+
+	/**
+	 * Seconds of work per action (each action stays under 30 s).
+	 */
+	private const BUDGET = 20;
+
+	/**
+	 * Option that holds the step lock (one step at a time per site).
+	 */
+	private const LOCK = 'byebyebuilder_step_lock';
+
+	/**
+	 * Seconds after which a step lock counts as abandoned.
+	 */
+	private const LOCK_TTL = 90;
+
+	/**
+	 * Hooks the step handler.
+	 */
+	public static function register(): void {
+		add_action( self::HOOK, array( self::class, 'step' ) );
+	}
+
+	/**
+	 * Whether Action Scheduler is loaded.
+	 */
+	public static function is_available(): bool {
+		return function_exists( 'as_enqueue_async_action' );
+	}
+
+	/**
+	 * Starts a convert run and queues its first step.
+	 *
+	 * @param array<string, mixed> $options    Normalized convert options.
+	 * @param array<int, int>      $posts      Post IDs.
+	 * @param int                  $batch_size Max posts per step.
+	 * @return int Run ID.
+	 */
+	public static function queue_convert( array $options, array $posts, int $batch_size ): int {
+		$options['posts']      = array_values( array_map( 'intval', $posts ) );
+		$options['batch_size'] = max( 1, $batch_size );
+		$run                   = ConvertRun::start( $options );
+		Runs::progress(
+			$run->run_id,
+			array(
+				'stage'  => 'patterns',
+				'offset' => 0,
+				'total'  => count( $posts ),
+			)
+		);
+		self::enqueue( $run->run_id );
+		return $run->run_id;
+	}
+
+	/**
+	 * Runs one step of a run.
+	 *
+	 * @param int $run_id Run ID.
+	 */
+	public static function step( int $run_id ): void {
+		$run       = Runs::get( $run_id );
+		$is_active = null !== $run && 'running' === $run['status'];
+		if ( ! $is_active ) {
+			return;
+		}
+		if ( ! self::lock() ) {
+			return;
+		}
+		try {
+			self::run_step( $run_id, $run );
+		} finally {
+			delete_option( self::LOCK );
+		}
+	}
+
+	/**
+	 * Runs a step now if no other step is working. Called by the wizard while it
+	 * polls, so a run moves on even where WP-Cron and Action Scheduler's async
+	 * runner fire rarely; Action Scheduler still finishes it when the tab is closed.
+	 *
+	 * @param int $run_id Run ID.
+	 */
+	public static function tick( int $run_id ): void {
+		self::step( $run_id );
+	}
+
+	/**
+	 * Cancels a running run and its pending actions.
+	 *
+	 * @param int $run_id Run ID.
+	 * @return bool Whether the run was running.
+	 */
+	public static function cancel( int $run_id ): bool {
+		$run        = Runs::get( $run_id );
+		$is_running = null !== $run && 'running' === $run['status'];
+		if ( ! $is_running ) {
+			return false;
+		}
+		if ( self::is_available() ) {
+			as_unschedule_all_actions( self::HOOK, array( $run_id ), self::GROUP );
+		}
+		$counts = (array) $run['counts'];
+		unset( $counts['stage'], $counts['offset'] );
+		Runs::finish( $run_id, 'cancelled', $counts );
+		return true;
+	}
+
+	/**
+	 * Takes the step lock; a stale lock is taken over.
+	 */
+	private static function lock(): bool {
+		$now = time();
+		if ( add_option( self::LOCK, $now, '', false ) ) {
+			return true;
+		}
+		$held_since = (int) get_option( self::LOCK, 0 );
+		$is_stale   = $now - $held_since > self::LOCK_TTL;
+		if ( ! $is_stale ) {
+			return false;
+		}
+		update_option( self::LOCK, $now, false );
+		return true;
+	}
+
+	/**
+	 * One step of an active run.
+	 *
+	 * @param int                  $run_id Run ID.
+	 * @param array<string, mixed> $run    Run row.
+	 */
+	private static function run_step( int $run_id, array $run ): void {
+		wp_set_current_user( (int) $run['user_id'] );
+		$counts  = (array) $run['counts'];
+		$options = (array) $run['options'];
+		$handler = new ConvertRun( $run_id, $options );
+		try {
+			if ( 'patterns' === ( $counts['stage'] ?? 'patterns' ) ) {
+				$counts['patterns'] = $handler->patterns();
+				$counts['stage']    = 'posts';
+				Runs::progress( $run_id, $counts );
+				self::enqueue( $run_id );
+				return;
+			}
+			$counts = self::posts( $handler, $options, $counts );
+		} catch ( \Throwable $error ) {
+			Logger::error( 'run.step', $error, array( 'run_id' => $run_id ) );
+			Runs::finish( $run_id, 'failed', $counts + array( 'error' => $error->getMessage() ) );
+			return;
+		}
+		$posts = (array) ( $options['posts'] ?? array() );
+		if ( (int) $counts['offset'] >= count( $posts ) ) {
+			unset( $counts['stage'], $counts['offset'] );
+			$handler->finish( $counts );
+			as_unschedule_all_actions( self::HOOK, array( $run_id ), self::GROUP );
+			return;
+		}
+		Runs::progress( $run_id, $counts );
+		self::enqueue( $run_id );
+	}
+
+	/**
+	 * Converts posts from the offset until the batch or time budget is used.
+	 *
+	 * @param ConvertRun           $handler Run handler.
+	 * @param array<string, mixed> $options Run options.
+	 * @param array<string, mixed> $counts  Progress counts.
+	 * @return array<string, mixed>
+	 */
+	private static function posts( ConvertRun $handler, array $options, array $counts ): array {
+		$posts   = array_values( (array) ( $options['posts'] ?? array() ) );
+		$limit   = (int) ( $options['batch_size'] ?? 25 );
+		$started = microtime( true );
+		$done    = 0;
+		$total   = count( $posts );
+		while ( (int) $counts['offset'] < $total ) {
+			$within_batch  = $done < $limit;
+			$within_budget = microtime( true ) - $started < self::BUDGET;
+			if ( ! $within_batch || ! $within_budget ) {
+				break;
+			}
+			$outcome = $handler->convert_post( (int) $posts[ (int) $counts['offset'] ] );
+			$status  = $outcome['status'];
+
+			$counts['posts'][ $status ] = ( $counts['posts'][ $status ] ?? 0 ) + 1;
+			++$counts['offset'];
+			++$done;
+			Runs::progress( $handler->run_id, $counts );
+		}
+		return $counts;
+	}
+
+	/**
+	 * Queues the next step.
+	 *
+	 * @param int $run_id Run ID.
+	 */
+	private static function enqueue( int $run_id ): void {
+		$pending = as_get_scheduled_actions(
+			array(
+				'hook'     => self::HOOK,
+				'args'     => array( $run_id ),
+				'group'    => self::GROUP,
+				'status'   => 'pending',
+				'per_page' => 1,
+			),
+			'ids'
+		);
+		if ( array() !== $pending ) {
+			return;
+		}
+		as_enqueue_async_action( self::HOOK, array( $run_id ), self::GROUP );
+	}
+}

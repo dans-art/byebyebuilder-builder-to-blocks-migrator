@@ -10,11 +10,13 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Source\Elementor;
 
+use ByeByeBuilder\Convert\HtmlTree;
 use ByeByeBuilder\Detect\DetectResult;
 use ByeByeBuilder\IR\Document;
 use ByeByeBuilder\IR\Node;
 use ByeByeBuilder\IR\SourceInfo;
 use ByeByeBuilder\Source\ParseException;
+use ByeByeBuilder\Source\Avada\AvadaAdapter;
 use ByeByeBuilder\Source\SourceAdapter;
 
 defined( 'ABSPATH' ) || exit;
@@ -25,12 +27,19 @@ defined( 'ABSPATH' ) || exit;
 final class ElementorAdapter implements SourceAdapter {
 
 	/**
+	 * Rendered builder HTML per post ID (rendered once per post, D9).
+	 *
+	 * @var array<int, string>
+	 */
+	private array $rendered = array();
+
+	/**
 	 * Font Awesome brand → core/social-link service.
 	 */
 	private const SOCIAL_SERVICES = array(
 		'facebook',
 		'twitter',
-		'x-twitter',
+		'x',
 		'instagram',
 		'linkedin',
 		'youtube',
@@ -47,7 +56,7 @@ final class ElementorAdapter implements SourceAdapter {
 		'twitch',
 		'whatsapp',
 		'telegram',
-		'envelope',
+		'mail',
 		'github',
 		'mastodon',
 		'snapchat',
@@ -65,6 +74,13 @@ final class ElementorAdapter implements SourceAdapter {
 	 * @var array<string, string>|null
 	 */
 	private ?array $kit_colors = null;
+
+	/**
+	 * Kit typography presets by global ID.
+	 *
+	 * @var array<string, array<string, mixed>>|null
+	 */
+	private ?array $kit_typography = null;
 
 	/**
 	 * Elementor version of the post being parsed.
@@ -172,6 +188,63 @@ final class ElementorAdapter implements SourceAdapter {
 	}
 
 	/**
+	 * {@inheritDoc}
+	 *
+	 * Renders the whole document once, then cuts out the element by its data-id.
+	 *
+	 * @param Node     $node    Node.
+	 * @param \WP_Post $subject Post.
+	 */
+	public function render_fallback( Node $node, \WP_Post $subject ): string {
+		$id = $node->source->id;
+		if ( '' === $id || ! class_exists( '\Elementor\Plugin' ) ) {
+			return '';
+		}
+		if ( ! isset( $this->rendered[ $subject->ID ] ) ) {
+			$this->rendered[ $subject->ID ] = AvadaAdapter::with_global_post(
+				$subject,
+				static fn(): string => (string) \Elementor\Plugin::$instance->frontend->get_builder_content( $subject->ID, false )
+			);
+		}
+		return self::element_html( $this->rendered[ $subject->ID ], $id );
+	}
+
+	/**
+	 * Outer HTML of the element with data-id="$id", '' if missing.
+	 *
+	 * @param string $html Rendered document.
+	 * @param string $id   Element ID.
+	 */
+	public static function element_html( string $html, string $id ): string {
+		$stack = HtmlTree::parse( $html );
+		while ( array() !== $stack ) {
+			$node    = array_shift( $stack );
+			$matches = 'element' === $node['type'] && (string) ( $node['attrs']['data-id'] ?? '' ) === $id;
+			if ( $matches ) {
+				return substr( $html, (int) $node['start'], (int) $node['end'] - (int) $node['start'] );
+			}
+			$stack = array_merge( (array) ( $node['children'] ?? array() ), $stack );
+		}
+		return '';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function edit_mode_meta(): array {
+		return array( '_elementor_edit_mode' => null );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @param string $key Meta key.
+	 */
+	public function owns_meta( string $key ): bool {
+		return str_starts_with( $key, '_elementor_' ) || str_starts_with( $key, '__elementor_' );
+	}
+
+	/**
 	 * Decodes _elementor_data (JSON string, or the old array format).
 	 *
 	 * @param mixed $raw Meta value.
@@ -245,7 +318,8 @@ final class ElementorAdapter implements SourceAdapter {
 			$props['requires_pro'] = true;
 		}
 		$has_dynamic = ! empty( $settings['__dynamic__'] );
-		if ( $has_dynamic ) {
+		$is_layout   = in_array( $type, array( 'container', 'columns', 'column' ), true );
+		if ( $has_dynamic && ! $is_layout ) {
 			$props['element_type'] = $type;
 			$type                  = 'dynamic';
 		}
@@ -253,7 +327,7 @@ final class ElementorAdapter implements SourceAdapter {
 		$child_nodes = $this->child_nodes( $type, $el_type, $children, $path, $source );
 		$node        = new Node( $type, $source, $props, $styles, $vis, $child_nodes, $element, $path );
 		if ( $has_dynamic ) {
-			$node->add_note( 'dynamic content frozen' );
+			$node->add_note( $is_layout ? 'dynamic setting dropped' : 'dynamic content frozen' );
 		}
 		if ( 'unknown' === $type && '' !== $widget ) {
 			$plugin = $this->widget_plugin( $widget );
@@ -320,7 +394,7 @@ final class ElementorAdapter implements SourceAdapter {
 	}
 
 	/**
-	 * Normalized content values per IR type.
+	 * Normalized content values per IR type (the contract mappers read).
 	 *
 	 * @param string               $type     IR type.
 	 * @param string               $widget   Widget type.
@@ -330,59 +404,73 @@ final class ElementorAdapter implements SourceAdapter {
 	private function props( string $type, string $widget, array $settings ): array {
 		switch ( $type ) {
 			case 'container':
-				$is_full_content = 'full' === ( $settings['content_width'] ?? '' );
-				$is_full_layout  = 'full_width' === ( $settings['layout'] ?? '' );
-				return array(
-					'full_width' => $is_full_content || $is_full_layout,
-					'layout'     => (string) ( $settings['container_type'] ?? 'flex' ),
-					'direction'  => (string) ( $settings['flex_direction'] ?? '' ),
-				);
+				return $this->container_props( $settings );
 			case 'column':
 				$size = $settings['_inline_size'] ?? $settings['_column_size'] ?? '';
-				return array( 'width' => is_numeric( $size ) ? round( (float) $size, 2 ) . '%' : '' );
+				return array(
+					'width'  => is_numeric( $size ) ? round( (float) $size, 2 ) . '%' : '',
+					'valign' => (string) ( $settings['content_position'] ?? '' ),
+				);
 			case 'heading':
 				$level          = (int) ltrim( (string) ( $settings['header_size'] ?? 'h2' ), 'h' );
 				$is_valid_level = $level >= 1 && $level <= 6;
 				return array(
-					'text'  => (string) ( $settings['title'] ?? '' ),
-					'level' => $is_valid_level ? $level : 2,
+					'text'   => (string) ( $settings['title'] ?? '' ),
+					'level'  => $is_valid_level ? $level : 2,
+					'link'   => (string) ( $settings['link']['url'] ?? '' ),
+					'target' => self::target( (array) ( $settings['link'] ?? array() ) ),
 				);
 			case 'text':
 				return array( 'html' => (string) ( $settings['editor'] ?? '' ) );
 			case 'image':
-				$image = (array) ( $settings['image'] ?? array() );
-				return array(
-					'id'   => (int) ( $image['id'] ?? 0 ),
-					'url'  => (string) ( $image['url'] ?? '' ),
-					'size' => (string) ( $settings['image_size'] ?? '' ),
-					'link' => (string) ( $settings['link']['url'] ?? '' ),
-				);
+				return $this->image_props( $settings );
 			case 'button':
 				return array(
-					'text' => (string) ( $settings['text'] ?? '' ),
-					'url'  => (string) ( $settings['link']['url'] ?? '' ),
+					'text'   => (string) ( $settings['text'] ?? '' ),
+					'url'    => (string) ( $settings['link']['url'] ?? '' ),
+					'target' => self::target( (array) ( $settings['link'] ?? array() ) ),
+					'align'  => (string) ( $settings['align'] ?? '' ),
 				);
 			case 'icon':
 				return array( 'icon' => (string) ( $settings['selected_icon']['value'] ?? $settings['icon'] ?? '' ) );
 			case 'list':
 				return array( 'items' => array_map( static fn( $item ): string => (string) ( $item['text'] ?? '' ), (array) ( $settings['icon_list'] ?? array() ) ) );
+			case 'spacer':
+				return array( 'height' => ElementorStyles::scalar( $settings['space'] ?? '' ) );
+			case 'divider':
+				return array(
+					'color' => (string) ( $settings['color'] ?? '' ),
+					'style' => (string) ( $settings['style'] ?? '' ),
+				);
 			case 'video':
 				return $this->video_props( $settings );
 			case 'gallery':
-				return array( 'count' => count( (array) ( $settings['wp_gallery'] ?? $settings['gallery'] ?? array() ) ) );
+				return $this->gallery_props( $settings );
 			case 'tabs':
 			case 'accordion':
-				return array( 'items' => array_map( static fn( $tab ): array => array( 'title' => (string) ( $tab['tab_title'] ?? $tab['item_title'] ?? '' ) ), (array) ( $settings['tabs'] ?? $settings['items'] ?? array() ) ) );
+				return $this->item_props( $widget, $settings );
 			case 'quote':
-				return array( 'text' => (string) ( $settings['testimonial_content'] ?? $settings['blockquote_content'] ?? '' ) );
+				return $this->quote_props( $widget, $settings );
 			case 'alert':
-				return array( 'text' => (string) ( $settings['alert_title'] ?? '' ) );
+				$title       = (string) ( $settings['alert_title'] ?? '' );
+				$description = (string) ( $settings['alert_description'] ?? '' );
+				return array(
+					'html' => trim( ( '' !== $title ? '<strong>' . $title . '</strong> ' : '' ) . $description ),
+					'kind' => (string) ( $settings['alert_type'] ?? 'info' ),
+				);
 			case 'feature_box':
-				return array( 'title' => (string) ( $settings['title_text'] ?? '' ) );
+				return $this->feature_props( $settings );
 			case 'social_links':
 				return $this->social_props( $settings );
 			case 'post_grid':
-				return array( 'query' => array_filter( array_intersect_key( $settings, array_flip( array( 'posts_post_type', 'posts_posts_per_page', 'posts_include', 'posts_exclude', 'posts_orderby', 'posts_order', 'posts_offset' ) ) ) ) );
+				$query = array_intersect_key( $settings, array_flip( array( 'posts_post_type', 'posts_posts_per_page', 'posts_include', 'posts_exclude', 'posts_orderby', 'posts_order', 'posts_offset' ) ) );
+				return array(
+					'query'   => array_filter( $query ),
+					'columns' => (int) ( $settings['columns'] ?? 3 ),
+					'image'   => 'none' !== ( $settings['classic_thumbnail'] ?? '' ),
+					'title'   => 'yes' === ( $settings['classic_show_title'] ?? 'yes' ),
+					'excerpt' => 'yes' === ( $settings['classic_show_excerpt'] ?? 'yes' ),
+				);
 			case 'raw_html':
 				return array( 'html' => (string) ( $settings['html'] ?? '' ) );
 			case 'shortcode':
@@ -395,12 +483,217 @@ final class ElementorAdapter implements SourceAdapter {
 				return array( 'ref' => (int) ( $settings['template_id'] ?? 0 ) );
 			case 'form':
 				return array(
-					'label'  => (string) ( $settings['form_name'] ?? '' ),
-					'fields' => count( (array) ( $settings['form_fields'] ?? array() ) ),
+					'label'      => (string) ( $settings['form_name'] ?? '' ),
+					'fields'     => count( (array) ( $settings['form_fields'] ?? array() ) ),
+					'definition' => self::form_definition( $settings ),
 				);
 			default:
 				return array( 'widget' => $widget );
 		}
+	}
+
+	/**
+	 * A slider value in percent ("50%"), or '' for other units.
+	 *
+	 * @param mixed $value Slider setting.
+	 */
+	private static function percent( mixed $value ): string {
+		$scalar     = ElementorStyles::scalar( $value );
+		$is_percent = str_ends_with( $scalar, '%' );
+		return $is_percent ? $scalar : '';
+	}
+
+	/**
+	 * Container layout (flexbox or grid; classic sections are plain containers).
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @return array<string, mixed>
+	 */
+	private function container_props( array $settings ): array {
+		$is_full_content = 'full' === ( $settings['content_width'] ?? '' );
+		$is_full_layout  = 'full_width' === ( $settings['layout'] ?? '' );
+		$is_grid         = 'grid' === ( $settings['container_type'] ?? '' );
+		$has_flex        = isset( $settings['flex_direction'] ) || isset( $settings['flex_justify_content'] ) || isset( $settings['flex_align_items'] );
+		$layout          = $has_flex ? 'flex' : 'legacy';
+		if ( $is_grid ) {
+			$layout = 'grid';
+		}
+		return array(
+			'full_width' => $is_full_content || $is_full_layout,
+			'layout'     => $layout,
+			'direction'  => (string) ( $settings['flex_direction'] ?? '' ),
+			'justify'    => (string) ( $settings['flex_justify_content'] ?? '' ),
+			'align'      => (string) ( $settings['flex_align_items'] ?? '' ),
+			'wrap'       => (string) ( $settings['flex_wrap'] ?? '' ),
+			'columns'    => (int) ( $settings['grid_columns_grid']['size'] ?? 0 ),
+			'gap'        => ElementorStyles::scalar( $settings['flex_gap'] ?? $settings['grid_gaps'] ?? '' ),
+			'tag'        => (string) ( $settings['html_tag'] ?? 'div' ),
+			'width'      => self::percent( $settings['width'] ?? null ),
+		);
+	}
+
+	/**
+	 * Image source, size, caption and link.
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @return array<string, mixed>
+	 */
+	private function image_props( array $settings ): array {
+		$image   = (array) ( $settings['image'] ?? array() );
+		$id      = (int) ( $image['id'] ?? 0 );
+		$link_to = (string) ( $settings['link_to'] ?? 'none' );
+		$caption = (string) ( $settings['caption_source'] ?? 'none' );
+		$link    = match ( $link_to ) {
+			'file'   => 'media',
+			'custom' => (string) ( $settings['link']['url'] ?? '' ),
+			default  => '',
+		};
+		$caption_text = match ( $caption ) {
+			'attachment' => $id > 0 ? (string) wp_get_attachment_caption( $id ) : '',
+			'custom'     => (string) ( $settings['caption'] ?? '' ),
+			default      => '',
+		};
+		return array(
+			'id'      => $id,
+			'url'     => (string) ( $image['url'] ?? '' ),
+			'size'    => (string) ( $settings['image_size'] ?? '' ),
+			'alt'     => (string) ( $image['alt'] ?? '' ),
+			'caption' => $caption_text,
+			'link'    => $link,
+			'target'  => self::target( (array) ( $settings['link'] ?? array() ) ),
+			'align'   => (string) ( $settings['align'] ?? '' ),
+		);
+	}
+
+	/**
+	 * Gallery images (basic gallery and Pro gallery).
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @return array<string, mixed>
+	 */
+	private function gallery_props( array $settings ): array {
+		$images = array();
+		foreach ( (array) ( $settings['wp_gallery'] ?? $settings['gallery'] ?? array() ) as $image ) {
+			$images[] = array(
+				'id'  => (int) ( $image['id'] ?? 0 ),
+				'url' => (string) ( $image['url'] ?? '' ),
+			);
+		}
+		$link_to = (string) ( $settings['gallery_link'] ?? 'file' );
+		return array(
+			'columns' => (int) ( $settings['gallery_columns'] ?? $settings['columns'] ?? 0 ),
+			'images'  => $images,
+			'link'    => 'file' === $link_to ? 'media' : 'none',
+		);
+	}
+
+	/**
+	 * Tab/accordion items. Nested widgets keep their content in child containers.
+	 *
+	 * @param string               $widget   Widget type.
+	 * @param array<string, mixed> $settings Settings.
+	 * @return array<string, mixed>
+	 */
+	private function item_props( string $widget, array $settings ): array {
+		$is_nested = str_starts_with( $widget, 'nested-' );
+		$items     = array();
+		foreach ( (array) ( $settings['tabs'] ?? $settings['items'] ?? array() ) as $item ) {
+			$items[] = array(
+				'title' => (string) ( $item['tab_title'] ?? $item['item_title'] ?? '' ),
+				'html'  => (string) ( $item['tab_content'] ?? '' ),
+				'open'  => false,
+			);
+		}
+		return array(
+			'items'  => $items,
+			'nested' => $is_nested,
+		);
+	}
+
+	/**
+	 * Blockquote and testimonial.
+	 *
+	 * @param string               $widget   Widget type.
+	 * @param array<string, mixed> $settings Settings.
+	 * @return array<string, mixed>
+	 */
+	private function quote_props( string $widget, array $settings ): array {
+		if ( 'testimonial' === $widget ) {
+			$parts = array_filter( array( (string) ( $settings['testimonial_name'] ?? '' ), (string) ( $settings['testimonial_job'] ?? '' ) ) );
+			$item  = array(
+				'html' => (string) ( $settings['testimonial_content'] ?? '' ),
+				'cite' => implode( ', ', $parts ),
+			);
+			return array( 'items' => array( $item ) );
+		}
+		$item = array(
+			'html' => (string) ( $settings['blockquote_content'] ?? '' ),
+			'cite' => (string) ( $settings['author_name'] ?? '' ),
+		);
+		return array( 'items' => array( $item ) );
+	}
+
+	/**
+	 * Image box / icon box.
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @return array<string, mixed>
+	 */
+	private function feature_props( array $settings ): array {
+		$image = (array) ( $settings['image'] ?? array() );
+		$level = (int) ltrim( (string) ( $settings['title_size'] ?? 'h3' ), 'h' );
+		$item  = array(
+			'title'     => (string) ( $settings['title_text'] ?? '' ),
+			'html'      => (string) ( $settings['description_text'] ?? '' ),
+			'image_id'  => (int) ( $image['id'] ?? 0 ),
+			'image_url' => (string) ( $image['url'] ?? '' ),
+			'icon'      => (string) ( $settings['selected_icon']['value'] ?? '' ),
+			'link'      => (string) ( $settings['link']['url'] ?? '' ),
+			'link_text' => '',
+			'target'    => self::target( (array) ( $settings['link'] ?? array() ) ),
+		);
+		return array(
+			'columns' => 1,
+			'level'   => $level >= 1 && $level <= 6 ? $level : 3,
+			'items'   => array( $item ),
+		);
+	}
+
+	/**
+	 * Form definition for the JSON export (D23): fields, labels, required flags, recipients.
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @return array<string, mixed>
+	 */
+	private static function form_definition( array $settings ): array {
+		$fields = array();
+		foreach ( (array) ( $settings['form_fields'] ?? array() ) as $field ) {
+			$fields[] = array(
+				'id'       => (string) ( $field['custom_id'] ?? '' ),
+				'type'     => (string) ( $field['field_type'] ?? 'text' ),
+				'label'    => (string) ( $field['field_label'] ?? '' ),
+				'required' => 'true' === ( $field['required'] ?? '' ) || 'yes' === ( $field['required'] ?? '' ),
+				'options'  => (string) ( $field['field_options'] ?? '' ),
+			);
+		}
+		return array(
+			'name'            => (string) ( $settings['form_name'] ?? '' ),
+			'fields'          => $fields,
+			'email_to'        => (string) ( $settings['email_to'] ?? '' ),
+			'email_subject'   => (string) ( $settings['email_subject'] ?? '' ),
+			'success_message' => (string) ( $settings['success_message'] ?? '' ),
+			'button_text'     => (string) ( $settings['button_text'] ?? '' ),
+		);
+	}
+
+	/**
+	 * '_blank' when a link setting opens in a new tab.
+	 *
+	 * @param array<string, mixed> $link Link setting.
+	 */
+	private static function target( array $link ): string {
+		$is_external = in_array( $link['is_external'] ?? '', array( 'on', 'true', true, 'yes' ), true );
+		return $is_external ? '_blank' : '';
 	}
 
 	/**
@@ -420,7 +713,7 @@ final class ElementorAdapter implements SourceAdapter {
 		};
 		return array(
 			'host' => 'hosted' === $host ? 'self' : $host,
-			'src'  => $url,
+			'url'  => $url,
 		);
 	}
 
@@ -431,21 +724,30 @@ final class ElementorAdapter implements SourceAdapter {
 	 * @return array<string, mixed>
 	 */
 	private function social_props( array $settings ): array {
-		$known   = array();
+		$links   = array();
 		$unknown = array();
 		foreach ( (array) ( $settings['social_icon_list'] ?? array() ) as $item ) {
 			$icon    = (string) ( $item['social_icon']['value'] ?? $item['social'] ?? '' );
 			$network = (string) preg_replace( '/^(fab|fas|far|fa) fa-/', '', $icon );
 			$network = (string) preg_replace( '/-(square|f|alt|circle)$/', '', $network );
+			$network = match ( $network ) {
+				'envelope'  => 'mail',
+				'x-twitter' => 'x',
+				default     => $network,
+			};
+			$url = (string) ( $item['link']['url'] ?? '' );
 			if ( in_array( $network, self::SOCIAL_SERVICES, true ) ) {
-				$known[] = $network;
+				$links[] = array(
+					'service' => $network,
+					'url'     => $url,
+				);
 			} else {
 				$unknown[] = $network;
 			}
 		}
 		return array(
-			'networks' => $known,
-			'unknown'  => $unknown,
+			'links'   => $links,
+			'unknown' => $unknown,
 		);
 	}
 
@@ -458,6 +760,11 @@ final class ElementorAdapter implements SourceAdapter {
 	private function resolve_globals( array $settings ): array {
 		$globals = (array) ( $settings['__globals__'] ?? array() );
 		foreach ( $globals as $key => $reference ) {
+			$is_typography = is_string( $reference ) && str_starts_with( $reference, 'globals/typography?id=' );
+			if ( $is_typography ) {
+				$settings = $this->apply_kit_typography( $settings, (string) $key, substr( $reference, strlen( 'globals/typography?id=' ) ) );
+				continue;
+			}
 			$is_color = is_string( $reference ) && str_starts_with( $reference, 'globals/colors?id=' );
 			if ( ! $is_color ) {
 				continue;
@@ -472,6 +779,66 @@ final class ElementorAdapter implements SourceAdapter {
 	}
 
 	/**
+	 * Copies a kit typography preset into the element's own typography fields
+	 * (only fields the element does not set itself).
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @param string               $key      Global key, e.g. typography_typography or title_typography_typography.
+	 * @param string               $id       Kit typography ID.
+	 * @return array<string, mixed>
+	 */
+	private function apply_kit_typography( array $settings, string $key, string $id ): array {
+		$preset    = $this->kit_typography()[ $id ] ?? array();
+		$ends_well = str_ends_with( $key, '_typography' );
+		if ( array() === $preset || ! $ends_well ) {
+			return $settings;
+		}
+		$prefix = substr( $key, 0, -strlen( '_typography' ) );
+		foreach ( $preset as $field => $value ) {
+			$is_field = str_starts_with( (string) $field, 'typography_' ) && 'typography_typography' !== $field;
+			if ( ! $is_field ) {
+				continue;
+			}
+			$target = $prefix . substr( (string) $field, strlen( 'typography' ) );
+			if ( ! isset( $settings[ $target ] ) ) {
+				$settings[ $target ] = $value;
+			}
+		}
+		return $settings;
+	}
+
+	/**
+	 * Typography presets of the active kit (system + custom) by global ID.
+	 *
+	 * @return array<string, array<string, mixed>>
+	 */
+	private function kit_typography(): array {
+		if ( null !== $this->kit_typography ) {
+			return $this->kit_typography;
+		}
+		$this->kit_typography = array();
+		foreach ( array( 'system_typography', 'custom_typography' ) as $group ) {
+			foreach ( (array) ( $this->kit_settings()[ $group ] ?? array() ) as $entry ) {
+				$id = (string) ( $entry['_id'] ?? '' );
+				if ( '' !== $id ) {
+					$this->kit_typography[ $id ] = (array) $entry;
+				}
+			}
+		}
+		return $this->kit_typography;
+	}
+
+	/**
+	 * Page settings of the active kit.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function kit_settings(): array {
+		$kit_id = (int) get_option( 'elementor_active_kit', 0 );
+		return $kit_id > 0 ? (array) get_post_meta( $kit_id, '_elementor_page_settings', true ) : array();
+	}
+
+	/**
 	 * Colors of the active kit (system + custom).
 	 *
 	 * @return array<string, string>
@@ -481,8 +848,7 @@ final class ElementorAdapter implements SourceAdapter {
 			return $this->kit_colors;
 		}
 		$this->kit_colors = array();
-		$kit_id           = (int) get_option( 'elementor_active_kit', 0 );
-		$kit              = $kit_id > 0 ? (array) get_post_meta( $kit_id, '_elementor_page_settings', true ) : array();
+		$kit              = $this->kit_settings();
 		foreach ( array( 'system_colors', 'custom_colors' ) as $group ) {
 			foreach ( (array) ( $kit[ $group ] ?? array() ) as $entry ) {
 				$id = (string) ( $entry['_id'] ?? '' );

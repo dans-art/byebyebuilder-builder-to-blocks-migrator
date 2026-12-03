@@ -23,5 +23,12 @@ define( 'BYEBYEBUILDER_DIR', __DIR__ );
 
 require_once __DIR__ . '/src/Autoloader.php';
 
+// Bundled Action Scheduler (D54); it picks the newest copy when several plugins ship one.
+$byebyebuilder_action_scheduler = __DIR__ . '/vendor/woocommerce/action-scheduler/action-scheduler.php';
+if ( is_readable( $byebyebuilder_action_scheduler ) ) {
+	require_once $byebyebuilder_action_scheduler;
+}
+unset( $byebyebuilder_action_scheduler );
+
 ByeByeBuilder\Autoloader::register( __DIR__ . '/src' );
 ByeByeBuilder\Plugin::boot( __FILE__ );

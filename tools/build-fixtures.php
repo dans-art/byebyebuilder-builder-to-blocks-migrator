@@ -33,13 +33,14 @@ function byebyebuilder_fixture_block( Factory $factory, array $spec ): Block {
  * Whether the target has every capability a fixture requires.
  *
  * @param Capabilities       $caps         Target.
- * @param array<int, string> $requirements 'block:core/x' or 'feature:y'.
+ * @param array<int, string> $requirements 'block:core/x' or 'feature:y'; a leading '!' negates.
  */
 function byebyebuilder_fixture_supported( Capabilities $caps, array $requirements ): bool {
 	foreach ( $requirements as $key ) {
-		[ $kind, $name ] = explode( ':', $key, 2 );
+		$negated         = str_starts_with( $key, '!' );
+		[ $kind, $name ] = explode( ':', ltrim( $key, '!' ), 2 );
 		$available       = 'block' === $kind ? $caps->has_block( $name ) : $caps->has_feature( $name );
-		if ( ! $available ) {
+		if ( $available === $negated ) {
 			return false;
 		}
 	}

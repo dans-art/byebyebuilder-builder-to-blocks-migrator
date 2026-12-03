@@ -133,6 +133,19 @@ final class StyleAnalyzer {
 	}
 
 	/**
+	 * Whether a block keeps a StyleSet property, and the property's report label.
+	 *
+	 * @param string       $block    Block name.
+	 * @param string       $property StyleSet property.
+	 * @param Capabilities $caps     Capabilities.
+	 * @return array{0: bool, 1: string}
+	 */
+	public static function supports( string $block, string $property, Capabilities $caps ): array {
+		$type = \WP_Block_Type_Registry::get_instance()->get_registered( $block );
+		return self::support( $type, $block, $property, $caps );
+	}
+
+	/**
 	 * Whether the block supports a property, and its label.
 	 *
 	 * @param \WP_Block_Type|null $type     Block type.

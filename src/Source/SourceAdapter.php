@@ -11,12 +11,12 @@ namespace ByeByeBuilder\Source;
 
 use ByeByeBuilder\Detect\DetectResult;
 use ByeByeBuilder\IR\Document;
+use ByeByeBuilder\IR\Node;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * One adapter per builder. Later milestones add render_fallback() (M2),
- * freeze() and inventory() (M4).
+ * One adapter per builder. Later milestones add freeze() and inventory() (M4).
  */
 interface SourceAdapter {
 
@@ -73,4 +73,26 @@ interface SourceAdapter {
 	 * @param string $tag Shortcode tag.
 	 */
 	public function owns_shortcode( string $tag ): bool;
+
+	/**
+	 * The builder's own HTML for one node, unsanitised (D9). '' when it cannot be rendered.
+	 *
+	 * @param Node     $node Node.
+	 * @param \WP_Post $post Post the node belongs to.
+	 */
+	public function render_fallback( Node $node, \WP_Post $post ): string;
+
+	/**
+	 * Builder meta keys that switch a post to the builder (removed or reset on write, §9).
+	 *
+	 * @return array<string, string|null> Meta key → value to write (null: delete).
+	 */
+	public function edit_mode_meta(): array;
+
+	/**
+	 * Whether a meta key belongs to the builder (not copied to second pages, kept in snapshots).
+	 *
+	 * @param string $key Meta key.
+	 */
+	public function owns_meta( string $key ): bool;
 }

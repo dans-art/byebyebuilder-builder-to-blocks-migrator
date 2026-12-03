@@ -1,0 +1,278 @@
+<?php
+/**
+ * Everything a mapper needs while building blocks (§3 BlockMapper::map).
+ *
+ * @package ByeByeBuilder
+ */
+
+declare(strict_types=1);
+
+namespace ByeByeBuilder\Map;
+
+use ByeByeBuilder\Blocks\Block;
+use ByeByeBuilder\Blocks\Factory;
+use ByeByeBuilder\Capabilities\Capabilities;
+use ByeByeBuilder\Convert\HtmlToBlocks;
+use ByeByeBuilder\Convert\RichText;
+use ByeByeBuilder\Convert\StyleMapper;
+use ByeByeBuilder\IR\Node;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Block factory, style mapping, child conversion, HTML splitting and fallback,
+ * all recording into the report row of the node being mapped.
+ */
+final class MapContext {
+
+	/**
+	 * Report rows of the nodes being mapped (innermost last).
+	 *
+	 * @var array<int, NodeReport>
+	 */
+	private array $stack = array();
+
+	/**
+	 * Last core/query queryId used in this post.
+	 *
+	 * @var int
+	 */
+	private int $query_id = 0;
+
+	/**
+	 * Creates the context.
+	 *
+	 * @param Capabilities    $caps     Target capabilities.
+	 * @param Factory         $factory  Block factory.
+	 * @param StyleMapper     $styles   Style mapper.
+	 * @param HtmlToBlocks    $html     HTML splitter.
+	 * @param \Closure        $convert  fn( Node ): Block[] – converts a child node (own report row).
+	 * @param \Closure        $render   fn( Node ): Block[] – builder-rendered fallback.
+	 * @param array<int, int> $patterns Source template ID → wp_block ID.
+	 * @param \WP_Post|null   $post     Post being converted.
+	 */
+	public function __construct(
+		public readonly Capabilities $caps,
+		public readonly Factory $factory,
+		private readonly StyleMapper $styles,
+		private readonly HtmlToBlocks $html,
+		private readonly \Closure $convert,
+		private readonly \Closure $render,
+		private readonly array $patterns = array(),
+		public readonly ?\WP_Post $post = null,
+	) {}
+
+	/**
+	 * Starts recording for a node.
+	 *
+	 * @param NodeReport $report Row.
+	 */
+	public function enter( NodeReport $report ): void {
+		$this->stack[] = $report;
+	}
+
+	/**
+	 * Stops recording for the current node.
+	 */
+	public function leave(): void {
+		array_pop( $this->stack );
+	}
+
+	/**
+	 * Row of the node being mapped.
+	 */
+	public function report(): ?NodeReport {
+		$last = end( $this->stack );
+		return false === $last ? null : $last;
+	}
+
+	/**
+	 * Whether the factory can build a block on the target.
+	 *
+	 * @param string $name Block name.
+	 */
+	public function can_make( string $name ): bool {
+		return $this->factory->can_make( $name );
+	}
+
+	/**
+	 * Builds a block.
+	 *
+	 * @param string               $name  Block name.
+	 * @param array<string, mixed> $attrs Attributes.
+	 * @param array<int, Block>    $inner Inner blocks.
+	 */
+	public function make( string $name, array $attrs = array(), array $inner = array() ): Block {
+		return $this->factory->make( $name, $attrs, $inner );
+	}
+
+	/**
+	 * Adds the node's styles, visibility, custom CSS, class and anchor to $attrs and
+	 * records what was dropped.
+	 *
+	 * @param Node                 $node    Node.
+	 * @param string               $block   Target block.
+	 * @param array<string, mixed> $attrs   Attributes so far.
+	 * @param array<string, mixed> $options StyleMapper::apply() options.
+	 * @return array<string, mixed>
+	 */
+	public function styled( Node $node, string $block, array $attrs, array $options = array() ): array {
+		$result = $this->styles->apply( $node, $block, $attrs, $options );
+		$report = $this->report();
+		if ( null !== $report ) {
+			foreach ( $result->dropped() as $label ) {
+				$report->drop( $label, $this->unlock_for( $label ) );
+			}
+			foreach ( $result->notes as $note ) {
+				$report->note( $note );
+			}
+			$report->css_reported = array_merge( $report->css_reported, $result->css_reported );
+		}
+		return $result->attrs;
+	}
+
+	/**
+	 * Converts the node's children (each gets its own report row).
+	 *
+	 * @param Node $node Parent.
+	 * @return array<int, Block>
+	 */
+	public function children( Node $node ): array {
+		$blocks = array();
+		foreach ( $node->children as $child ) {
+			$blocks = array_merge( $blocks, $this->convert( $child ) );
+		}
+		return $blocks;
+	}
+
+	/**
+	 * Converts one node (own report row).
+	 *
+	 * @param Node $node Node.
+	 * @return array<int, Block>
+	 */
+	public function convert( Node $node ): array {
+		return ( $this->convert )( $node );
+	}
+
+	/**
+	 * Splits free HTML into blocks (§6 HTML-to-blocks splitter).
+	 *
+	 * @param string $html  HTML.
+	 * @param bool   $autop Run wpautop() first.
+	 * @return array<int, Block>
+	 */
+	public function html( string $html, bool $autop = true ): array {
+		$fragment = $this->html->convert( $html, $autop );
+		$report   = $this->report();
+		if ( null !== $report ) {
+			foreach ( $fragment->notes as $note ) {
+				$report->note( $note );
+			}
+			foreach ( array_unique( $fragment->html_chunks ) as $tag ) {
+				$report->note( 'HTML block for <' . $tag . '>' );
+			}
+		}
+		return $fragment->blocks;
+	}
+
+	/**
+	 * Inline rich text: sanitised, block-level tags removed, line breaks normalised.
+	 *
+	 * @param string $html HTML.
+	 */
+	public function rich( string $html ): string {
+		return trim( RichText::normalize( $html, true ) );
+	}
+
+	/**
+	 * Builder-rendered HTML for the node (D9), and marks its row as a fallback.
+	 *
+	 * @param Node   $node   Node.
+	 * @param string $reason Note for the report.
+	 * @return array<int, Block>
+	 */
+	public function fallback( Node $node, string $reason = '' ): array {
+		$report = $this->report();
+		if ( null !== $report ) {
+			$report->fell_back();
+			if ( '' !== $reason ) {
+				$report->note( $reason );
+			}
+		}
+		return ( $this->render )( $node );
+	}
+
+	/**
+	 * Adds a note to the current row.
+	 *
+	 * @param string $note Note.
+	 */
+	public function note( string $note ): void {
+		$this->report()?->note( $note );
+	}
+
+	/**
+	 * Adds a dropped setting to the current row.
+	 *
+	 * @param string      $label  Label.
+	 * @param string|null $unlock Capability that would keep it.
+	 */
+	public function drop( string $label, ?string $unlock = null ): void {
+		$this->report()?->drop( $label, $unlock );
+	}
+
+	/**
+	 * Pattern (wp_block) converted from a builder template, 0 if none.
+	 *
+	 * @param int $source_id Builder template ID.
+	 */
+	public function pattern( int $source_id ): int {
+		return (int) ( $this->patterns[ $source_id ] ?? 0 );
+	}
+
+	/**
+	 * Color attributes for a prop color (preset on exact match).
+	 *
+	 * @param string $value Color.
+	 * @param string $kind  text or background.
+	 * @return array<string, mixed>
+	 */
+	public function color_attrs( string $value, string $kind ): array {
+		return $this->styles->color_attrs( $value, $kind );
+	}
+
+	/**
+	 * Next core/query queryId (unique per post).
+	 */
+	public function next_query_id(): int {
+		return ++$this->query_id;
+	}
+
+	/**
+	 * Capability that would keep a dropped style setting.
+	 *
+	 * @param string $label Dropped label.
+	 */
+	private function unlock_for( string $label ): ?string {
+		$is_responsive  = (bool) preg_match( '/^(tablet|mobile) /', $label );
+		$is_viewport    = str_starts_with( $label, 'hide on ' );
+		$is_css         = 'custom CSS (reported)' === $label;
+		$is_hidden      = 'hidden element (left out)' === $label;
+		$has_responsive = $this->caps->has_feature( 'responsive_styles' );
+		$has_css        = $this->caps->has_feature( 'block_custom_css' );
+		if ( $is_responsive && ! $has_responsive ) {
+			return 'feature:responsive_styles';
+		}
+		if ( $is_viewport ) {
+			return 'feature:viewport_visibility';
+		}
+		if ( $is_css && ! $has_css ) {
+			return 'feature:block_custom_css';
+		}
+		if ( $is_hidden ) {
+			return 'feature:block_hidden';
+		}
+		return null;
+	}
+}

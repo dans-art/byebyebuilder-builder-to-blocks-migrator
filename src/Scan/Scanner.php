@@ -276,18 +276,42 @@ final class Scanner {
 	 * @return array<int, int>
 	 */
 	private function candidate_ids( array $options ): array {
-		return $this->query_ids( $options['post_type'], $options['status'], $options['post__in'] );
+		return $this->query_ids( $options['post_type'], $options['status'], $options['post__in'], self::date_query( $options ) );
+	}
+
+	/**
+	 * Date range of the selection (wizard step 3), inclusive.
+	 *
+	 * @param array<string, mixed> $options Options.
+	 * @return array<int|string, mixed>
+	 */
+	private static function date_query( array $options ): array {
+		$range = array();
+		$after = (string) ( $options['date_after'] ?? '' );
+		$until = (string) ( $options['date_before'] ?? '' );
+		if ( '' !== $after ) {
+			$range['after'] = $after;
+		}
+		if ( '' !== $until ) {
+			$range['before'] = $until;
+		}
+		if ( array() === $range ) {
+			return array();
+		}
+		$range['inclusive'] = true;
+		return array( $range );
 	}
 
 	/**
 	 * Batched ID query (low memory).
 	 *
-	 * @param array<int, string> $types    Post types.
-	 * @param array<int, string> $statuses Statuses.
-	 * @param array<int, int>    $post_ids Restrict to IDs.
+	 * @param array<int, string>       $types    Post types.
+	 * @param array<int, string>       $statuses Statuses.
+	 * @param array<int, int>          $post_ids Restrict to IDs.
+	 * @param array<int|string, mixed> $dates    Date query.
 	 * @return array<int, int>
 	 */
-	private function query_ids( array $types, array $statuses, array $post_ids ): array {
+	private function query_ids( array $types, array $statuses, array $post_ids, array $dates = array() ): array {
 		$ids  = array();
 		$page = 1;
 		do {
@@ -296,6 +320,7 @@ final class Scanner {
 					'post_type'              => $types,
 					'post_status'            => $statuses,
 					'post__in'               => $post_ids,
+					'date_query'             => $dates,
 					'fields'                 => 'ids',
 					'posts_per_page'         => self::BATCH,
 					'paged'                  => $page,
@@ -333,6 +358,19 @@ final class Scanner {
 			'post__in'     => array_values( array_filter( array_map( 'intval', (array) ( $options['post__in'] ?? array() ) ) ) ),
 			'target_theme' => '' !== $theme ? $theme : Environment::default_target_theme(),
 			'target_wp'    => isset( $options['target_wp'] ) && '' !== $options['target_wp'] ? (string) $options['target_wp'] : null,
+			'date_after'   => self::date_option( $options['date_after'] ?? '' ),
+			'date_before'  => self::date_option( $options['date_before'] ?? '' ),
 		);
+	}
+
+	/**
+	 * A Y-m-d date or ''.
+	 *
+	 * @param mixed $value Raw value.
+	 */
+	private static function date_option( mixed $value ): string {
+		$value    = is_string( $value ) ? trim( $value ) : '';
+		$is_valid = (bool) preg_match( '/^\d{4}-\d{2}-\d{2}$/', $value );
+		return $is_valid ? $value : '';
 	}
 }
