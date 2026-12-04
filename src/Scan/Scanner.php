@@ -14,6 +14,7 @@ use ByeByeBuilder\Data\Items;
 use ByeByeBuilder\Data\Runs;
 use ByeByeBuilder\Detect\Detector;
 use ByeByeBuilder\Log\Logger;
+use ByeByeBuilder\Theme\PlanSummary;
 use ByeByeBuilder\Map\MapperRegistry;
 use ByeByeBuilder\Map\Planner;
 use ByeByeBuilder\Source\Elementor\ElementorAdapter;
@@ -98,7 +99,7 @@ final class Scanner {
 					wp_cache_flush_runtime();
 				}
 			}
-			$this->scan_global_items( $run_id, $summary );
+			$this->scan_global_items( $run_id, $summary, (string) $options['target_theme'] );
 			$report                = $summary->report( $caps );
 			$report['custom_code'] = GlobalItems::custom_code();
 			Runs::finish( $run_id, 'done', $summary->counts( $total, microtime( true ) - $started ), $report );
@@ -184,10 +185,12 @@ final class Scanner {
 	 * Lists builder library posts (templates, global elements, theme parts, …).
 	 * Uses SQL because the post types are unregistered when the builder is inactive.
 	 *
-	 * @param int         $run_id  Run ID.
-	 * @param SiteSummary $summary Summary collector.
+	 * @param int         $run_id       Run ID.
+	 * @param SiteSummary $summary      Summary collector.
+	 * @param string      $target_theme Target theme (template planning, D50).
 	 */
-	private function scan_global_items( int $run_id, SiteSummary $summary ): void {
+	private function scan_global_items( int $run_id, SiteSummary $summary, string $target_theme ): void {
+		$theme = $this->theme_plan( $run_id, $target_theme );
 		$types = array();
 		foreach ( $this->detector->adapters() as $adapter ) {
 			$types = array_merge( $types, $adapter->template_post_types() );
@@ -198,9 +201,30 @@ final class Scanner {
 				continue;
 			}
 			$references = $summary->referenced_globals()[ $post->ID ] ?? 0;
-			$item       = GlobalItems::describe( $post, $references ) + $this->parse_global_item( $run_id, $post );
+			$item       = GlobalItems::describe( $post, $references, $theme[ $post->ID ] ?? null ) + $this->parse_global_item( $run_id, $post );
 			$summary->add_global( $item );
 			Items::add( $run_id, 'source_template', $post->ID, 'scanned', $item, array( 'snapshot_modified_gmt' => $post->post_modified_gmt ) );
+		}
+	}
+
+	/**
+	 * Planned templates per Theme Builder part / Layout section; empty on failure
+	 * (the scan never fails because of the plan).
+	 *
+	 * @param int    $run_id       Run ID.
+	 * @param string $target_theme Target theme.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function theme_plan( int $run_id, string $target_theme ): array {
+		$has_theme = '' !== $target_theme && wp_get_theme( $target_theme )->exists();
+		if ( ! $has_theme ) {
+			return array();
+		}
+		try {
+			return PlanSummary::for_site( $this->detector->adapters(), $target_theme );
+		} catch ( \Throwable $error ) {
+			Logger::error( 'scan.theme_plan', $error, array( 'run_id' => $run_id ) );
+			return array();
 		}
 	}
 

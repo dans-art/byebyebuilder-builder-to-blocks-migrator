@@ -189,6 +189,11 @@ final class StyleAnalyzer {
 	}
 
 	/**
+	 * Color features that are on unless a block sets them to false.
+	 */
+	private const COLOR_DEFAULTS = array( 'text', 'background' );
+
+	/**
 	 * Support lookup that treats `group: true` as "all of the group".
 	 *
 	 * @param array<string, mixed> $supports Block supports.
@@ -196,13 +201,17 @@ final class StyleAnalyzer {
 	 */
 	private static function has_support( array $supports, array $path ): bool {
 		$value = $supports;
-		foreach ( $path as $segment ) {
+		foreach ( $path as $depth => $segment ) {
 			if ( true === $value ) {
 				return true;
 			}
 			$has_segment = is_array( $value ) && array_key_exists( $segment, $value );
 			if ( ! $has_segment ) {
-				return false;
+				// Core turns text and background color on whenever `color` is declared (wp_register_colors_support).
+				$is_color_group  = 1 === $depth && 'color' === $path[0];
+				$is_default_on   = in_array( $segment, self::COLOR_DEFAULTS, true );
+				$is_declared_set = is_array( $value );
+				return $is_color_group && $is_default_on && $is_declared_set;
 			}
 			$value = $value[ $segment ];
 		}

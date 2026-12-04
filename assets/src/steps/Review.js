@@ -1,5 +1,6 @@
 /**
- * Step 7: converted posts with View / Edit / Original, Restore and Apply (§9).
+ * Review (D61): success summary, then converted posts with View / Edit /
+ * Original, Restore and Apply (§9).
  */
 import {
 	Button,
@@ -15,7 +16,141 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { errorMessage, get, post } from '../api.js';
 import StepCard from '../components/StepCard.js';
 import Table from '../components/Table.js';
+import { MODE_LABELS } from './Mode.js';
 import { CACHE_NOTICE } from './Run.js';
+
+const DONE = [ 'converted', 'copied', 'applied' ];
+
+/**
+ * Summary lines: converted posts per type and the objects the run created.
+ *
+ * @param {Array}  items     Run items.
+ * @param {Array}  created   Created objects ({ type, title }).
+ * @param {Object} typeNames Post type → plural label.
+ * @return {Array<string>} Lines.
+ */
+const summaryLines = ( items, created, typeNames ) => {
+	const perType = {};
+	items
+		.filter( ( item ) => DONE.includes( item.status ) )
+		.forEach( ( item ) => {
+			perType[ item.post_type ] = ( perType[ item.post_type ] || 0 ) + 1;
+		} );
+	const lines = Object.entries( perType ).map( ( [ type, count ] ) =>
+		sprintf(
+			/* translators: 1: post type name, 2: number of posts. */
+			__( '%1$s: %2$d converted', 'byebyebuilder' ),
+			typeNames[ type ] || type,
+			count
+		)
+	);
+	const createdLine = ( item ) => {
+		switch ( item.type ) {
+			case 'navigation':
+				return sprintf(
+					/* translators: %s: menu name. */
+					__( 'Menu “%s” rebuilt', 'byebyebuilder' ),
+					item.title
+				);
+			case 'template_part':
+				return sprintf(
+					/* translators: %s: template part name, e.g. Header. */
+					__( '“%s” converted', 'byebyebuilder' ),
+					item.title
+				);
+			case 'template':
+				return sprintf(
+					/* translators: %s: template name. */
+					__( 'Template “%s” created', 'byebyebuilder' ),
+					item.title
+				);
+		}
+		return '';
+	};
+	let patterns = 0;
+	created.forEach( ( item ) => {
+		if ( item.type === 'source_template' ) {
+			patterns++;
+			return;
+		}
+		const line = createdLine( item );
+		if ( line ) {
+			lines.push( line );
+		}
+	} );
+	if ( patterns > 0 ) {
+		lines.push(
+			sprintf(
+				/* translators: %d: number of patterns. */
+				_n(
+					'%d pattern created',
+					'%d patterns created',
+					patterns,
+					'byebyebuilder'
+				),
+				patterns
+			)
+		);
+	}
+	return lines;
+};
+
+function Summary( { data, items, typeNames } ) {
+	const settings = window.byebyebuilderSettings || {};
+	const run = data.run;
+	const counts = run.counts.posts || {};
+	const problems = ( counts.failed || 0 ) + ( counts.skipped || 0 );
+	const isClean = run.status === 'done' && problems === 0;
+	const modeLabel =
+		MODE_LABELS[ run.options.wizard_mode || 'convert' ] ||
+		MODE_LABELS.convert;
+	const lines = summaryLines( items, data.created_items || [], typeNames );
+	return (
+		<VStack spacing={ 4 }>
+			<Notice
+				status={ isClean ? 'success' : 'warning' }
+				isDismissible={ false }
+			>
+				<p>
+					{ isClean
+						? sprintf(
+								/* translators: %s: mode name. */
+								__( '%s was successful', 'byebyebuilder' ),
+								modeLabel
+							)
+						: sprintf(
+								/* translators: 1: mode name, 2: number of posts with problems. */
+								__(
+									'%1$s finished; %2$d posts were skipped or failed (see the list below).',
+									'byebyebuilder'
+								),
+								modeLabel,
+								problems
+							) }
+				</p>
+				{ lines.length > 0 && (
+					<ul>
+						{ lines.map( ( line, index ) => (
+							<li key={ index }>{ line }</li>
+						) ) }
+					</ul>
+				) }
+			</Notice>
+			{ settings.homeUrl && (
+				<HStack justify="flex-end">
+					<Button
+						__next40pxDefaultSize
+						variant="primary"
+						href={ settings.homeUrl }
+						target="_blank"
+					>
+						{ __( 'Check out your website', 'byebyebuilder' ) }
+					</Button>
+				</HStack>
+			) }
+		</VStack>
+	);
+}
 
 const STATUS_LABELS = {
 	converted: __( 'Converted', 'byebyebuilder' ),
@@ -146,7 +281,7 @@ function Confirm( { title, children, label, onConfirm, onClose } ) {
 	);
 }
 
-export default function Review( { runId, onRestart } ) {
+export default function Review( { runId, onRestart, typeNames = {} } ) {
 	const [ data, setData ] = useState( null );
 	const [ error, setError ] = useState( '' );
 	const [ busy, setBusy ] = useState( false );
@@ -308,24 +443,37 @@ export default function Review( { runId, onRestart } ) {
 
 	return (
 		<StepCard
-			number={ 7 }
-			title={ __( 'Review', 'byebyebuilder' ) }
-			onNext={ onRestart }
-			nextLabel={ __( 'Start a new conversion', 'byebyebuilder' ) }
 			extraActions={
-				( restorable.length > 0 || hasCreated ) && (
+				<>
+					{ ( restorable.length > 0 || hasCreated ) && (
+						<Button
+							__next40pxDefaultSize
+							variant="secondary"
+							isDestructive
+							onClick={ restoreRun }
+							disabled={ busy }
+							accessibleWhenDisabled
+						>
+							{ __( 'Restore whole run', 'byebyebuilder' ) }
+						</Button>
+					) }
 					<Button
+						__next40pxDefaultSize
 						variant="secondary"
-						isDestructive
-						onClick={ restoreRun }
-						disabled={ busy }
-						accessibleWhenDisabled
+						onClick={ onRestart }
 					>
-						{ __( 'Restore whole run', 'byebyebuilder' ) }
+						{ __( 'Start a new conversion', 'byebyebuilder' ) }
 					</Button>
-				)
+				</>
 			}
 		>
+			{ data && (
+				<Summary
+					data={ data }
+					items={ items }
+					typeNames={ typeNames }
+				/>
+			) }
 			{ error && (
 				<Notice status="error" isDismissible={ false }>
 					{ error }

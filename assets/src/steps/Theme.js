@@ -1,5 +1,5 @@
 /**
- * Step 2: target theme (D19).
+ * Target theme / New theme (D19, D60).
  */
 import {
 	ExternalLink,
@@ -12,21 +12,23 @@ import { __ } from '@wordpress/i18n';
 import { errorMessage, get } from '../api.js';
 import StepCard from '../components/StepCard.js';
 
-const themeLabel = ( theme ) => {
-	const kind = theme.block_theme
-		? __( 'block theme', 'byebyebuilder' )
-		: __( 'classic theme', 'byebyebuilder' );
-	const tags = [ kind ];
+const themeDescription = ( theme ) => {
+	const parts = [
+		theme.block_theme
+			? __( 'Block theme', 'byebyebuilder' )
+			: __( 'Classic theme', 'byebyebuilder' ),
+	];
 	if ( theme.default ) {
-		tags.push( __( 'recommended', 'byebyebuilder' ) );
+		parts.push( __( 'recommended', 'byebyebuilder' ) );
 	}
 	if ( theme.active ) {
-		tags.push( __( 'active', 'byebyebuilder' ) );
+		parts.push( __( 'active now', 'byebyebuilder' ) );
 	}
-	return `${ theme.name } ${ theme.version } (${ tags.join( ', ' ) })`;
+	return parts.join( ', ' );
 };
 
-export default function Theme( { theme, setTheme, onBack, onNext } ) {
+export default function Theme( { mode, theme, setTheme, onBack, onNext } ) {
+	const activates = mode === 'removal';
 	const [ data, setData ] = useState( null );
 	const [ error, setError ] = useState( '' );
 	useEffect( () => {
@@ -45,18 +47,17 @@ export default function Theme( { theme, setTheme, onBack, onNext } ) {
 	const hasBlockTheme = themes.some( ( item ) => item.block_theme );
 	const isClassic = Boolean( chosen ) && ! chosen.block_theme;
 	return (
-		<StepCard
-			number={ 2 }
-			title={ __( 'Target theme', 'byebyebuilder' ) }
-			onBack={ onBack }
-			onNext={ onNext }
-			nextDisabled={ ! chosen }
-		>
+		<StepCard onBack={ onBack } onNext={ onNext } nextDisabled={ ! chosen }>
 			<p>
-				{ __(
-					'The theme you will use after the migration. It is used for color and font presets and theme templates; it is only activated in the final step.',
-					'byebyebuilder'
-				) }
+				{ activates
+					? __(
+							'The theme to activate after the conversion. Colors, fonts and theme templates are matched to it.',
+							'byebyebuilder'
+						)
+					: __(
+							'The theme you will use later. Colors, fonts and theme templates are matched to it; it is not activated.',
+							'byebyebuilder'
+						) }
 			</p>
 			{ error && (
 				<Notice status="error" isDismissible={ false }>
@@ -82,11 +83,19 @@ export default function Theme( { theme, setTheme, onBack, onNext } ) {
 			) }
 			{ data && (
 				<RadioControl
-					label={ __( 'Theme', 'byebyebuilder' ) }
+					label={
+						activates
+							? __(
+									'Select the theme to apply after the conversion',
+									'byebyebuilder'
+								)
+							: __( 'Target theme', 'byebyebuilder' )
+					}
 					selected={ theme }
 					options={ themes.map( ( item ) => ( {
 						value: item.stylesheet,
-						label: themeLabel( item ),
+						label: `${ item.name } ${ item.version }`,
+						description: themeDescription( item ),
 					} ) ) }
 					onChange={ setTheme }
 				/>

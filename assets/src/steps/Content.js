@@ -1,16 +1,15 @@
 /**
- * Step 3: which content to scan.
+ * Content filters on top of the preview page: post types, statuses, dates and builder.
  */
 import {
 	BaseControl,
 	CheckboxControl,
-	SelectControl,
+	RadioControl,
 	TextControl,
 	__experimentalHStack as HStack,
 	__experimentalVStack as VStack,
 } from '@wordpress/components';
-import { __ } from '@wordpress/i18n';
-import StepCard from '../components/StepCard.js';
+import { __, sprintf } from '@wordpress/i18n';
 
 const toggle = ( list, value, checked ) =>
 	checked ? [ ...list, value ] : list.filter( ( item ) => item !== value );
@@ -37,60 +36,70 @@ function Checkboxes( { id, label, options, selected, onChange } ) {
 	);
 }
 
-export default function Content( {
-	status,
-	selection,
-	setSelection,
-	onBack,
-	onNext,
-} ) {
-	const update = ( key ) => ( value ) =>
-		setSelection( { ...selection, [ key ]: value } );
-	const builders = Object.entries( status.builders || {} )
-		.filter( ( [ , builder ] ) => builder.installed )
-		.map( ( [ id, builder ] ) => ( { value: id, label: builder.label } ) );
+/**
+ * Builder to preselect: the first active one, else the first installed one.
+ *
+ * @param {Object} status Status payload.
+ * @return {string} Builder ID.
+ */
+export const defaultBuilder = ( status ) => {
+	const entries = Object.entries( status.builders || {} );
+	const active = entries.find( ( [ , builder ] ) => builder.active );
+	const installed = entries.find( ( [ , builder ] ) => builder.installed );
+	return ( active || installed || [ '' ] )[ 0 ];
+};
+
+/**
+ * Whether the filters select anything (with an installed builder).
+ *
+ * @param {Object} selection Selection.
+ * @param {Object} status    Status payload.
+ * @return {boolean} Valid.
+ */
+export const hasSelection = ( selection, status ) => {
+	const builder = ( status.builders || {} )[ selection.builder ];
+	const hasBuilder = Boolean( builder ) && builder.installed;
 	const hasTypes = selection.post_type.length > 0;
 	const hasStatuses = selection.status.length > 0;
+	return hasBuilder && hasTypes && hasStatuses;
+};
+
+export default function Content( { status, selection, setSelection } ) {
+	const update = ( key ) => ( value ) =>
+		setSelection( { ...selection, [ key ]: value } );
+	const builders = Object.entries( status.builders || {} ).map(
+		( [ id, builder ] ) => ( {
+			value: id,
+			label: builder.label,
+			description: builder.installed
+				? sprintf(
+						/* translators: %s: version. */
+						__( 'Version %s installed', 'byebyebuilder' ),
+						builder.version
+					)
+				: __( 'Not installed', 'byebyebuilder' ),
+			disabled: ! builder.installed,
+		} )
+	);
 	return (
-		<StepCard
-			number={ 3 }
-			title={ __( 'Select content', 'byebyebuilder' ) }
-			onBack={ onBack }
-			onNext={ onNext }
-			nextDisabled={ ! hasTypes || ! hasStatuses }
-		>
-			<p>
-				{ __(
-					'Choose what to scan. You pick the individual posts to convert from the scan report in the next step.',
-					'byebyebuilder'
-				) }
-			</p>
-			<Checkboxes
-				id="byebyebuilder-post-types"
-				label={ __( 'Post types', 'byebyebuilder' ) }
-				options={ status.post_types }
-				selected={ selection.post_type }
-				onChange={ update( 'post_type' ) }
-			/>
-			<Checkboxes
-				id="byebyebuilder-statuses"
-				label={ __( 'Statuses', 'byebyebuilder' ) }
-				options={ status.post_statuses }
-				selected={ selection.status }
-				onChange={ update( 'status' ) }
-			/>
-			<SelectControl
-				__nextHasNoMarginBottom
-				__next40pxDefaultSize
-				label={ __( 'Builder', 'byebyebuilder' ) }
-				value={ selection.builder }
-				options={ [
-					{ value: '', label: __( 'All builders', 'byebyebuilder' ) },
-					...builders,
-				] }
-				onChange={ update( 'builder' ) }
-			/>
-			<HStack spacing={ 4 } alignment="top">
+		<VStack spacing={ 6 }>
+			<HStack spacing={ 8 } alignment="top" justify="flex-start" wrap>
+				<Checkboxes
+					id="byebyebuilder-post-types"
+					label={ __( 'Post types', 'byebyebuilder' ) }
+					options={ status.post_types }
+					selected={ selection.post_type }
+					onChange={ update( 'post_type' ) }
+				/>
+				<Checkboxes
+					id="byebyebuilder-statuses"
+					label={ __( 'Statuses', 'byebyebuilder' ) }
+					options={ status.post_statuses }
+					selected={ selection.status }
+					onChange={ update( 'status' ) }
+				/>
+			</HStack>
+			<HStack spacing={ 4 } alignment="top" justify="flex-start">
 				<TextControl
 					__nextHasNoMarginBottom
 					__next40pxDefaultSize
@@ -108,6 +117,19 @@ export default function Content( {
 					onChange={ update( 'date_before' ) }
 				/>
 			</HStack>
-		</StepCard>
+			<RadioControl
+				label={ __( 'Builder to convert', 'byebyebuilder' ) }
+				selected={ selection.builder }
+				options={ builders }
+				onChange={ ( value ) => {
+					const isInstalled = Boolean(
+						( status.builders || {} )[ value ]?.installed
+					);
+					if ( isInstalled ) {
+						update( 'builder' )( value );
+					}
+				} }
+			/>
+		</VStack>
 	);
 }

@@ -25,6 +25,19 @@ final class Environment {
 	public const BUILDER_THEMES = array( 'avada' );
 
 	/**
+	 * Themes made for a builder (template slug); they must be inactive before Cleanup (D59).
+	 */
+	public const LINKED_THEMES = array( 'avada', 'hello-elementor' );
+
+	/**
+	 * Plugin file per builder, for the wordpress.org icon (D63).
+	 */
+	private const PLUGIN_FILES = array(
+		'elementor' => 'elementor/elementor.php',
+		'avada'     => 'fusion-builder/fusion-builder.php',
+	);
+
+	/**
 	 * Collects the environment.
 	 *
 	 * @param Capabilities $caps         Capabilities used for the scan.
@@ -47,6 +60,42 @@ final class Environment {
 			'multilingual'    => self::multilingual(),
 			'unfiltered_html' => current_user_can( 'unfiltered_html' ),
 		);
+	}
+
+	/**
+	 * Name of the active theme when it is made for a builder, else ''.
+	 */
+	public static function builder_theme(): string {
+		$theme     = wp_get_theme();
+		$template  = strtolower( (string) $theme->get_template() );
+		$is_linked = in_array( $template, self::LINKED_THEMES, true );
+		return $is_linked ? (string) $theme->get( 'Name' ) : '';
+	}
+
+	/**
+	 * URL of the icon wordpress.org serves for a builder plugin ('' when unknown).
+	 * Only the URL from the update data is passed on; nothing is downloaded (D63).
+	 *
+	 * @param string $builder Builder ID.
+	 */
+	public static function builder_icon( string $builder ): string {
+		$file = self::PLUGIN_FILES[ $builder ] ?? '';
+		if ( '' === $file ) {
+			return '';
+		}
+		$updates = get_site_transient( 'update_plugins' );
+		$entry   = null;
+		if ( is_object( $updates ) ) {
+			$entry = $updates->response[ $file ] ?? $updates->no_update[ $file ] ?? null;
+		}
+		$icons = is_object( $entry ) ? (array) ( $entry->icons ?? array() ) : array();
+		foreach ( array( 'svg', '2x', '1x', 'default' ) as $size ) {
+			$url = (string) ( $icons[ $size ] ?? '' );
+			if ( '' !== $url ) {
+				return esc_url_raw( $url );
+			}
+		}
+		return '';
 	}
 
 	/**

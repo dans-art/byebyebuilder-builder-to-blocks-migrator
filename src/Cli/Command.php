@@ -362,7 +362,17 @@ final class Command {
 		$globals = (array) ( $report['globals'] ?? array() );
 		if ( array() !== $globals ) {
 			WP_CLI::line( "\nGlobal items:" );
-			Utils\format_items( 'table', $globals, array( 'id', 'title', 'post_type', 'kind', 'becomes', 'referenced', 'nodes', 'error' ) );
+			$rows = array_map(
+				static fn( array $item ): array => array_merge(
+					$item,
+					array(
+						'templates' => implode( ', ', (array) ( $item['templates'] ?? array() ) ),
+						'lost'      => implode( '; ', (array) ( $item['lost'] ?? array() ) ),
+					)
+				),
+				$globals
+			);
+			Utils\format_items( 'table', $rows, array( 'id', 'title', 'post_type', 'kind', 'becomes', 'templates', 'lost', 'referenced', 'nodes', 'error' ) );
 		}
 		$code = (array) ( $report['custom_code'] ?? array() );
 		if ( array() !== $code ) {

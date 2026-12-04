@@ -99,6 +99,25 @@ final class ItemActions {
 	}
 
 	/**
+	 * Created objects with their kind and title, for the review summary (D61).
+	 *
+	 * @param array<int, array<string, mixed>> $created Items from run_created().
+	 * @return array<int, array{type: string, title: string}>
+	 */
+	public static function created_summary( array $created ): array {
+		$rows = array();
+		foreach ( $created as $item ) {
+			$post_id = (int) ( $item['target_id'] ?? 0 );
+			$title   = $post_id > 0 ? (string) get_the_title( $post_id ) : '';
+			$rows[]  = array(
+				'type'  => (string) $item['object_type'],
+				'title' => html_entity_decode( $title, ENT_QUOTES ),
+			);
+		}
+		return $rows;
+	}
+
+	/**
 	 * Applies block copies to their originals.
 	 *
 	 * @param array<int, array<string, mixed>> $items Items with status copied.

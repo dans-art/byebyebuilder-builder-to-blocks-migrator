@@ -493,7 +493,8 @@ final class CoreBuilders {
 		if ( array() === $items ) {
 			return array();
 		}
-		$attrs = $ctx->styled( $node, 'core/list', array() );
+		$is_ordered = ! empty( $node->props['ordered'] );
+		$attrs      = $ctx->styled( $node, 'core/list', $is_ordered ? array( 'ordered' => true ) : array() );
 		return array( $ctx->make( 'core/list', $attrs, $items ) );
 	}
 

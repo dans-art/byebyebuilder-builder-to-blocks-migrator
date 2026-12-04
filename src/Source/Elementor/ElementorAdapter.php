@@ -1,7 +1,7 @@
 <?php
 /**
- * Elementor source adapter (§5). M1 reads classic (V3) elements; atomic (V4)
- * elements are recognised and fall back to HTML until the V4 reader (M3).
+ * Elementor source adapter (§5). Reads classic (V3) elements; atomic (V4)
+ * elements go to ElementorAtomic.
  *
  * @package ByeByeBuilder
  */
@@ -81,6 +81,13 @@ final class ElementorAdapter implements SourceAdapter {
 	 * @var array<string, array<string, mixed>>|null
 	 */
 	private ?array $kit_typography = null;
+
+	/**
+	 * Atomic (V4) element reader.
+	 *
+	 * @var ElementorAtomic|null
+	 */
+	private ?ElementorAtomic $atomic = null;
 
 	/**
 	 * Elementor version of the post being parsed.
@@ -210,7 +217,8 @@ final class ElementorAdapter implements SourceAdapter {
 	}
 
 	/**
-	 * Outer HTML of the element with data-id="$id", '' if missing.
+	 * Outer HTML of the element with data-id="$id" (atomic widgets:
+	 * data-interaction-id), '' if missing.
 	 *
 	 * @param string $html Rendered document.
 	 * @param string $id   Element ID.
@@ -218,8 +226,10 @@ final class ElementorAdapter implements SourceAdapter {
 	public static function element_html( string $html, string $id ): string {
 		$stack = HtmlTree::parse( $html );
 		while ( array() !== $stack ) {
-			$node    = array_shift( $stack );
-			$matches = 'element' === $node['type'] && (string) ( $node['attrs']['data-id'] ?? '' ) === $id;
+			$node       = array_shift( $stack );
+			$is_element = 'element' === $node['type'];
+			$element_id = (string) ( $node['attrs']['data-id'] ?? $node['attrs']['data-interaction-id'] ?? '' );
+			$matches    = $is_element && $element_id === $id;
 			if ( $matches ) {
 				return substr( $html, (int) $node['start'], (int) $node['end'] - (int) $node['start'] );
 			}
@@ -289,20 +299,18 @@ final class ElementorAdapter implements SourceAdapter {
 	 * @param string               $path    Path.
 	 */
 	private function node( array $element, string $path ): Node {
-		$el_type  = (string) ( $element['elType'] ?? '' );
-		$widget   = (string) ( $element['widgetType'] ?? '' );
-		$name     = 'widget' === $el_type ? $widget : $el_type;
+		$el_type   = (string) ( $element['elType'] ?? '' );
+		$widget    = (string) ( $element['widgetType'] ?? '' );
+		$name      = 'widget' === $el_type ? $widget : $el_type;
+		$is_atomic = str_starts_with( $name, 'e-' );
+		if ( $is_atomic ) {
+			return $this->atomic()->node( $element, $path, $this->version );
+		}
 		$settings = $this->resolve_globals( (array) ( $element['settings'] ?? array() ) );
 		$source   = new SourceInfo( 'elementor', $name, (string) ( $element['id'] ?? '' ), $this->version );
 		$styles   = ElementorStyles::styles( $settings );
 		$vis      = ElementorStyles::visibility( $settings );
 		$children = (array) ( $element['elements'] ?? array() );
-
-		$is_atomic = str_starts_with( $name, 'e-' );
-		if ( $is_atomic ) {
-			$node = new Node( 'unknown', $source, array( 'atomic' => true ), $styles, $vis, array(), $element, $path );
-			return $node->add_note( 'Atomic (V4) element; converted from M3, HTML fallback for now.' );
-		}
 
 		$type  = $this->type( $el_type, $widget );
 		$props = $this->props( $type, $widget, $settings );
@@ -341,6 +349,14 @@ final class ElementorAdapter implements SourceAdapter {
 			}
 		}
 		return $node;
+	}
+
+	/**
+	 * Atomic (V4) element reader, sharing this adapter's child walk.
+	 */
+	private function atomic(): ElementorAtomic {
+		$this->atomic ??= new ElementorAtomic( \Closure::fromCallable( array( $this, 'nodes' ) ) );
+		return $this->atomic;
 	}
 
 	/**

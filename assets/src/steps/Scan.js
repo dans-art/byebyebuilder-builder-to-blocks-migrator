@@ -1,5 +1,6 @@
 /**
- * Step 4: scan and report (§8). Posts to convert are picked here.
+ * Select content + Preview (§8, D60): filters on top, the scan report below.
+ * Posts to convert are picked here, and the backup is confirmed (point of no return).
  */
 import {
 	Button,
@@ -17,6 +18,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { errorMessage, exportUrl, get, post } from '../api.js';
 import StepCard from '../components/StepCard.js';
 import Table from '../components/Table.js';
+import Content, { hasSelection } from './Content.js';
 
 export const STATUS_LABELS = {
 	ready: __( 'Ready', 'byebyebuilder' ),
@@ -141,6 +143,16 @@ const GLOBAL_FIELDS = [
 		id: 'conditions',
 		label: __( 'Display conditions', 'byebyebuilder' ),
 		getValue: ( { item } ) => ( item.conditions || [] ).join( ', ' ),
+	},
+	{
+		id: 'templates',
+		label: __( 'Templates', 'byebyebuilder' ),
+		getValue: ( { item } ) => ( item.templates || [] ).join( ', ' ),
+	},
+	{
+		id: 'lost',
+		label: __( 'Lost conditions', 'byebyebuilder' ),
+		getValue: ( { item } ) => ( item.lost || [] ).join( ', ' ),
 	},
 	{ id: 'error', label: __( 'Error', 'byebyebuilder' ) },
 ];
@@ -388,8 +400,15 @@ function SummaryNotices( { scan } ) {
 	);
 }
 
+const selectionKey = ( selection, theme ) =>
+	JSON.stringify( { ...selection, theme } );
+
 export default function Scan( {
+	status,
 	selection,
+	setSelection,
+	backup,
+	setBackup,
 	theme,
 	scan,
 	setScan,
@@ -415,7 +434,7 @@ export default function Scan( {
 			const report = await get( `/scans/${ created.id }`, {
 				per_page: 5000,
 			} );
-			setScan( report );
+			setScan( { ...report, key: selectionKey( selection, theme ) } );
 			setPicked(
 				report.posts
 					.filter( isConvertible )
@@ -434,7 +453,15 @@ export default function Scan( {
 		picked.includes( String( item.id ) )
 	);
 	const needsReview = pickedPosts.some( ( item ) => item.status !== 'ready' );
-	const canContinue = pickedPosts.length > 0 && ( ! needsReview || reviewed );
+	const isStale =
+		Boolean( scan ) && scan.key !== selectionKey( selection, theme );
+	const canScan = hasSelection( selection, status ) && ! busy;
+	const canContinue =
+		Boolean( scan ) &&
+		! isStale &&
+		backup &&
+		pickedPosts.length > 0 &&
+		( ! needsReview || reviewed );
 	const actions = useMemo(
 		() => [
 			{
@@ -458,41 +485,82 @@ export default function Scan( {
 
 	return (
 		<StepCard
-			number={ 4 }
-			title={ __( 'Scan & report', 'byebyebuilder' ) }
 			onBack={ onBack }
-			onNext={ onNext }
-			nextDisabled={ ! canContinue }
-			nextLabel={ sprintf(
-				/* translators: %d: number of posts. */
-				_n(
-					'Continue with %d post',
-					'Continue with %d posts',
-					pickedPosts.length,
-					'byebyebuilder'
-				),
-				pickedPosts.length
-			) }
+			onNext={ scan ? onNext : runScan }
+			nextDisabled={ scan ? ! canContinue : ! canScan }
+			nextBusy={ ! scan && busy }
+			nextLabel={
+				scan
+					? sprintf(
+							/* translators: %d: number of posts. */
+							_n(
+								'Continue with %d post',
+								'Continue with %d posts',
+								pickedPosts.length,
+								'byebyebuilder'
+							),
+							pickedPosts.length
+						)
+					: __( 'Start scan', 'byebyebuilder' )
+			}
 			extraActions={
-				<Button
-					variant="secondary"
-					onClick={ runScan }
-					isBusy={ busy }
-					disabled={ busy }
-					accessibleWhenDisabled
-				>
-					{ scan
-						? __( 'Scan again', 'byebyebuilder' )
-						: __( 'Start scan', 'byebyebuilder' ) }
-				</Button>
+				scan && (
+					<Button
+						__next40pxDefaultSize
+						variant="secondary"
+						onClick={ runScan }
+						isBusy={ busy }
+						disabled={ ! canScan }
+						accessibleWhenDisabled
+					>
+						{ __( 'Rescan', 'byebyebuilder' ) }
+					</Button>
+				)
+			}
+			footerNote={
+				scan ? (
+					<Notice status="warning" isDismissible={ false }>
+						<VStack spacing={ 2 }>
+							<p>
+								{ __(
+									'This is the point of no return. Make sure you have a current backup before you continue.',
+									'byebyebuilder'
+								) }
+							</p>
+							<CheckboxControl
+								__nextHasNoMarginBottom
+								label={ __(
+									'I have a current backup and I know there can be some data loss or formatting changes.',
+									'byebyebuilder'
+								) }
+								checked={ backup }
+								onChange={ setBackup }
+							/>
+						</VStack>
+					</Notice>
+				) : (
+					<p>
+						{ __(
+							'The scan converts nothing. It shows what each post becomes and what cannot be converted, so you can decide before anything is written.',
+							'byebyebuilder'
+						) }
+					</p>
+				)
 			}
 		>
-			<p>
-				{ __(
-					'The scan converts nothing. It shows what each post becomes and what cannot be converted, so you can decide before anything is written.',
-					'byebyebuilder'
-				) }
-			</p>
+			<Content
+				status={ status }
+				selection={ selection }
+				setSelection={ setSelection }
+			/>
+			{ isStale && (
+				<Notice status="warning" isDismissible={ false }>
+					{ __(
+						'The filters changed since the scan. Rescan to see the matching posts.',
+						'byebyebuilder'
+					) }
+				</Notice>
+			) }
 			{ error && (
 				<Notice status="error" isDismissible={ false }>
 					{ error }
@@ -511,6 +579,9 @@ export default function Scan( {
 			) }
 			{ scan && (
 				<>
+					<Heading level={ 3 }>
+						{ __( 'Preview', 'byebyebuilder' ) }
+					</Heading>
 					<HStack justify="flex-start" wrap>
 						<span>
 							{ sprintf(
@@ -610,6 +681,8 @@ export default function Scan( {
 										'becomes',
 										'referenced',
 										'conditions',
+										'templates',
+										'lost',
 										'error',
 									],
 								} }

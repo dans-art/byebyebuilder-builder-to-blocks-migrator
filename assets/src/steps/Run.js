@@ -1,18 +1,20 @@
 /**
- * Step 6: background run with progress and live log (§13).
+ * Run (§13): a checklist of the run's stages, counts, and the log on demand.
  */
 import {
 	Button,
+	Icon,
 	Modal,
 	Notice,
+	PanelBody,
 	Spinner,
 	__experimentalHStack as HStack,
 	__experimentalVStack as VStack,
 } from '@wordpress/components';
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
+import { check } from '@wordpress/icons';
 import { errorMessage, get, post } from '../api.js';
-import Progress from '../components/Progress.js';
 import StepCard from '../components/StepCard.js';
 import Table from '../components/Table.js';
 
@@ -57,6 +59,84 @@ export const CACHE_NOTICE = __(
 );
 
 export const postCounts = ( counts ) => counts.posts || {};
+
+/**
+ * Stages in the order JobRunner works through them.
+ */
+const STAGES = [
+	{
+		id: 'patterns',
+		label: __( 'Convert saved templates to patterns', 'byebyebuilder' ),
+	},
+	{
+		id: 'theme',
+		label: __(
+			'Build header, footer, templates and navigation',
+			'byebyebuilder'
+		),
+	},
+	{ id: 'posts', label: __( 'Convert content', 'byebyebuilder' ) },
+];
+
+/**
+ * State of a stage: done, running or waiting.
+ *
+ * @param {Object} run   Run summary.
+ * @param {number} index Stage index.
+ * @return {string} State.
+ */
+const stageState = ( run, index ) => {
+	if ( run.status !== 'running' ) {
+		return 'done';
+	}
+	const current = Math.max(
+		0,
+		STAGES.findIndex( ( stage ) => stage.id === run.stage )
+	);
+	if ( index < current ) {
+		return 'done';
+	}
+	return index === current ? 'running' : 'waiting';
+};
+
+function Checklist( { run } ) {
+	return (
+		<VStack as="ul" spacing={ 3 } className="byebyebuilder-checklist">
+			{ STAGES.map( ( stage, index ) => {
+				const state = stageState( run, index );
+				const isPosts = stage.id === 'posts';
+				const count = isPosts
+					? sprintf(
+							/* translators: 1: posts done, 2: total posts. */
+							__( '%1$s of %2$s posts', 'byebyebuilder' ),
+							run.done.toLocaleString(),
+							run.total.toLocaleString()
+						)
+					: '';
+				return (
+					<HStack
+						as="li"
+						key={ stage.id }
+						justify="flex-start"
+						spacing={ 3 }
+					>
+						{ state === 'done' && <Icon icon={ check } /> }
+						{ state === 'running' && <Spinner /> }
+						{ state === 'waiting' && (
+							<span className="byebyebuilder-checklist__placeholder" />
+						) }
+						<span>
+							{ stage.label }
+							{ count && ` · ${ count }` }
+							{ state === 'waiting' &&
+								` – ${ __( 'waiting', 'byebyebuilder' ) }` }
+						</span>
+					</HStack>
+				);
+			} ) }
+		</VStack>
+	);
+}
 
 export default function Run( { runId, onDone } ) {
 	const [ data, setData ] = useState( null );
@@ -109,26 +189,14 @@ export default function Run( { runId, onDone } ) {
 	const isFinished = Boolean( run ) && ! isRunning;
 	const counts = run ? postCounts( run.counts ) : {};
 	const problems = ( counts.failed || 0 ) + ( counts.skipped || 0 );
-	const stageTexts = {
-		patterns: __(
-			'Converting saved templates to patterns…',
-			'byebyebuilder'
-		),
-		theme: __(
-			'Creating theme templates and template parts…',
-			'byebyebuilder'
-		),
-	};
-	const stageText = ( run && stageTexts[ run.stage ] ) || '';
 	return (
 		<StepCard
-			number={ 6 }
-			title={ __( 'Run', 'byebyebuilder' ) }
 			onNext={ isFinished ? onDone : undefined }
-			nextLabel={ __( 'Review', 'byebyebuilder' ) }
+			nextLabel={ __( 'To the review', 'byebyebuilder' ) }
 			extraActions={
 				isRunning && (
 					<Button
+						__next40pxDefaultSize
 						variant="secondary"
 						isDestructive
 						onClick={ () => setConfirmCancel( true ) }
@@ -144,30 +212,14 @@ export default function Run( { runId, onDone } ) {
 				</Notice>
 			) }
 			{ ! run && <Spinner /> }
-			{ run && (
-				<VStack spacing={ 2 }>
-					<Progress value={ run.done } max={ run.total } />
-					<HStack justify="flex-start">
-						{ isRunning && <Spinner /> }
-						<span>
-							{ sprintf(
-								/* translators: 1: posts done, 2: total posts. */
-								__( '%1$s of %2$s posts', 'byebyebuilder' ),
-								run.done.toLocaleString(),
-								run.total.toLocaleString()
-							) }
-						</span>
-						{ stageText && <span>{ stageText }</span> }
-					</HStack>
-					{ isRunning && (
-						<p>
-							{ __(
-								'The run continues in the background. You can close this tab and come back later.',
-								'byebyebuilder'
-							) }
-						</p>
+			{ run && <Checklist run={ run } /> }
+			{ isRunning && (
+				<p>
+					{ __(
+						'The run continues in the background. You can close this tab and come back later.',
+						'byebyebuilder'
 					) }
-				</VStack>
+				</p>
 			) }
 			{ isFinished && (
 				<VStack spacing={ 2 }>
@@ -199,15 +251,20 @@ export default function Run( { runId, onDone } ) {
 				</VStack>
 			) }
 			{ data && (
-				<Table
-					data={ data.log }
-					fields={ LOG_FIELDS }
-					initialView={ {
-						perPage: 10,
-						fields: [ 'level', 'action', 'object', 'details' ],
-						titleField: 'created_at',
-					} }
-				/>
+				<PanelBody
+					title={ __( 'Log', 'byebyebuilder' ) }
+					initialOpen={ false }
+				>
+					<Table
+						data={ data.log }
+						fields={ LOG_FIELDS }
+						initialView={ {
+							perPage: 10,
+							fields: [ 'level', 'action', 'object', 'details' ],
+							titleField: 'created_at',
+						} }
+					/>
+				</PanelBody>
 			) }
 			{ confirmCancel && (
 				<Modal

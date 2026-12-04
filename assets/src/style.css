@@ -1,0 +1,123 @@
+/*
+ * Layout only (D25): widths, spacing and positioning. Exceptions: the welcome
+ * screen's background graphic and heading size (D62). No colors or fonts.
+ */
+.byebyebuilder-logo img {
+	display: block;
+	width: 240px;
+	max-width: 100%;
+	height: auto;
+}
+
+.byebyebuilder-card {
+	margin-top: 16px;
+}
+
+.byebyebuilder-steps .byebyebuilder-steps__progress {
+	width: 100%;
+	max-width: none;
+}
+
+.byebyebuilder-steps ol {
+	margin: 0 0 8px;
+	padding: 0;
+	list-style: none;
+}
+
+.byebyebuilder-steps__item {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	margin: 0;
+}
+
+.byebyebuilder-steps__marker {
+	display: flex;
+	justify-content: center;
+	min-height: 24px;
+}
+
+.byebyebuilder-steps__label {
+	padding: 4px 0;
+}
+
+.byebyebuilder-welcome {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 32px;
+	box-sizing: border-box;
+	min-height: calc(100vh - 32px - 60px);
+	margin: 0 -20px 0 -22px;
+	padding: 48px 16px;
+	text-align: center;
+	background: url(../images/welcome-background.svg) right bottom / cover no-repeat;
+}
+
+.byebyebuilder-welcome img {
+	width: 360px;
+	max-width: 100%;
+	height: auto;
+}
+
+/* The one typography rule: the welcome heading (D62). */
+.byebyebuilder-welcome__title {
+	margin: 0;
+	font-size: clamp(32px, 6vw, 96px);
+	line-height: 1.1;
+}
+
+.byebyebuilder-welcome-active .byebyebuilder-logo {
+	display: none;
+}
+
+.byebyebuilder-builder-icon {
+	display: block;
+	width: 32px;
+	height: 32px;
+}
+
+.byebyebuilder-checklist {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.byebyebuilder-checklist__placeholder {
+	display: inline-block;
+	width: 24px;
+	height: 24px;
+}
+
+/*
+ * Compatibility, not design: the bundled DataViews uses @wordpress/icons 18,
+ * whose check marks are strokes in currentColor. Core's checkbox CSS on older
+ * WordPress versions only sets fill: #fff, so the mark would turn black.
+ */
+.byebyebuilder-wrap svg.components-checkbox-control__checked,
+.byebyebuilder-wrap svg.components-checkbox-control__indeterminate {
+	color: var(--wp-components-color-accent-inverted, #fff);
+}
+
+.byebyebuilder-steps {
+	flex: 1;
+	width: 100%;
+}
+
+/* The outer mode labels align with the slider ends instead of overflowing them. */
+.byebyebuilder-mode-range .components-range-control__mark-label[style*="left: 0%"] {
+	transform: none;
+}
+
+.byebyebuilder-mode-range .components-range-control__mark-label[style*="left: 100%"] {
+	transform: translateX(-100%);
+}
+
+.byebyebuilder-mode-range .components-range-control__mark-label[style*="right: 0%"] {
+	transform: none;
+}
+
+.byebyebuilder-mode-range .components-range-control__mark-label[style*="right: 100%"] {
+	transform: translateX(100%);
+}

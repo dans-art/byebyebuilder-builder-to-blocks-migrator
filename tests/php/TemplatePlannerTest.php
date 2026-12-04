@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 use ByeByeBuilder\Theme\Condition;
 use ByeByeBuilder\Theme\Hierarchy;
+use ByeByeBuilder\Theme\PlanSummary;
 use ByeByeBuilder\Theme\TemplatePlanner;
 use ByeByeBuilder\Theme\ThemePart;
 use PHPUnit\Framework\TestCase;
@@ -121,5 +122,26 @@ final class TemplatePlannerTest extends TestCase {
 		$keys = array_keys( $items );
 		sort( $keys );
 		return $keys;
+	}
+
+	public function test_scan_summary_per_part(): void {
+		$header = new ThemePart( 230, 'elementor', ThemePart::HEADER, 'Header', array( self::in( null ), new Condition( true, Condition::UNSUPPORTED, 'include/singular/in_category/3' ) ), 230 );
+		$shop   = new ThemePart( 789, 'elementor', ThemePart::HEADER, 'Shop Header', array( self::in( 'page-shop' ) ), 789 );
+		$body   = new ThemePart( 92, 'elementor', ThemePart::BODY, 'Home', array( self::in( 'front-page' ) ), 92 );
+		$loser  = new ThemePart( 50, 'elementor', ThemePart::BODY, 'Old Home', array( self::in( 'front-page' ) ), 50 );
+		$plan   = ( new TemplatePlanner( self::THEME ) )->plan( array( $header, $shop, $body, $loser ) );
+
+		$global = PlanSummary::describe( $header, $plan, true );
+		$this->assertStringContainsString( 'replaces the theme’s header', $global['becomes'] );
+		$this->assertSame( array( 'include/general → whole site' ), $global['conditions'] );
+		$this->assertSame( array( 'include/singular/in_category/3' ), $global['lost'] );
+
+		$specific = PlanSummary::describe( $shop, $plan, true );
+		$this->assertSame( 'template part “header-shop”', $specific['becomes'] );
+		$this->assertSame( array( 'page-shop' ), $specific['templates'] );
+
+		$this->assertSame( 'template', PlanSummary::describe( $body, $plan, true )['becomes'] );
+		$this->assertStringStartsWith( 'not used', PlanSummary::describe( $loser, $plan, true )['becomes'] );
+		$this->assertStringStartsWith( 'reported only', PlanSummary::describe( $shop, $plan, false )['becomes'] );
 	}
 }

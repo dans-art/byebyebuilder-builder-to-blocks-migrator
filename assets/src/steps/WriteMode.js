@@ -1,5 +1,5 @@
 /**
- * Step 5: write mode and custom CSS (D10, D48), then start the run.
+ * Write mode and custom CSS (D10, D48), then start the run.
  */
 import { Notice, RadioControl } from '@wordpress/components';
 import { useState } from '@wordpress/element';
@@ -38,8 +38,6 @@ export default function WriteMode( {
 
 	return (
 		<StepCard
-			number={ 5 }
-			title={ __( 'Write mode', 'byebyebuilder' ) }
 			onBack={ onBack }
 			onNext={ start }
 			nextBusy={ busy }

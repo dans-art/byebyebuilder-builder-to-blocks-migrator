@@ -9,14 +9,15 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Admin;
 
+use ByeByeBuilder\Convert\ConvertRun;
 use ByeByeBuilder\Data\Runs;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
  * Renders the mount point for the wizard and loads its script. The app uses
- * core components only; the stylesheet loaded with it is DataViews' own
- * (bundled, see §9 Loading).
+ * core components; the stylesheet loaded with it is DataViews' own plus the
+ * small layout stylesheet (D25, §9 Loading).
  */
 final class Page {
 
@@ -77,14 +78,49 @@ final class Page {
 	}
 
 	/**
-	 * Page markup: core admin wrapper plus the app root.
+	 * Page markup: core admin wrapper plus the app root. The welcome screen
+	 * (D62) is rendered here already, so it shows before the script loads;
+	 * the app takes it over with the same markup.
 	 */
 	public static function render(): void {
-		echo '<div class="wrap">';
-		echo '<h1 class="wp-heading-inline">' . esc_html__( 'ByeByeBuilder', 'byebyebuilder' ) . '</h1>';
+		$logo         = plugin_dir_url( self::$plugin_file ) . 'assets/images/logo.svg';
+		$show_welcome = self::shows_welcome();
+		$wrap_class   = $show_welcome ? 'wrap byebyebuilder-wrap byebyebuilder-welcome-active' : 'wrap byebyebuilder-wrap';
+		echo '<div class="' . esc_attr( $wrap_class ) . '">';
+		echo '<h1 class="wp-heading-inline byebyebuilder-logo"><img src="' . esc_url( $logo ) . '" alt="' . esc_attr__( 'ByeByeBuilder', 'byebyebuilder' ) . '" width="240" height="43"></h1>';
 		echo '<hr class="wp-header-end">';
-		echo '<div id="byebyebuilder-app"><p>' . esc_html__( 'Loading…', 'byebyebuilder' ) . '</p></div>';
+		echo '<div id="byebyebuilder-app" data-start="' . esc_attr( $show_welcome ? 'welcome' : 'status' ) . '">';
+		if ( $show_welcome ) {
+			self::welcome( $logo );
+		} else {
+			echo '<p>' . esc_html__( 'Loading…', 'byebyebuilder' ) . '</p>';
+		}
+		echo '</div>';
 		echo '<noscript><div class="notice notice-error"><p>' . esc_html__( 'The ByeByeBuilder wizard needs JavaScript.', 'byebyebuilder' ) . '</p></div></noscript>';
+		echo '</div>';
+	}
+
+	/**
+	 * Whether the app opens on the welcome screen: no run in progress and none opened by link (D62).
+	 */
+	private static function shows_welcome(): bool {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only: which run to show.
+		$opens_run = isset( $_GET['run'] ) && absint( wp_unslash( $_GET['run'] ) ) > 0;
+		$active    = Runs::active( ConvertRun::LOCKING_TYPES );
+		$is_busy   = null !== $active && 'convert' === $active['type'];
+		return ! $opens_run && ! $is_busy;
+	}
+
+	/**
+	 * Welcome markup; must match steps/Welcome.js.
+	 *
+	 * @param string $logo Logo URL.
+	 */
+	private static function welcome( string $logo ): void {
+		echo '<div class="byebyebuilder-welcome">';
+		echo '<img src="' . esc_url( $logo ) . '" alt="" width="360" height="64">';
+		echo '<h2 class="byebyebuilder-welcome__title">' . esc_html__( 'Let’s make a change', 'byebyebuilder' ) . '</h2>';
+		echo '<button type="button" class="components-button is-primary is-next-40px-default-size" disabled>' . esc_html__( 'Continue', 'byebyebuilder' ) . '</button>';
 		echo '</div>';
 	}
 
@@ -122,6 +158,14 @@ final class Page {
 			'siteName'   => (string) get_bloginfo( 'name' ),
 			'exportBase' => rest_url( 'byebyebuilder/v1/scans/' ),
 			'restNonce'  => wp_create_nonce( 'wp_rest' ),
+			'homeUrl'    => home_url( '/' ),
+			'logoUrl'    => plugin_dir_url( self::$plugin_file ) . 'assets/images/logo.svg',
+			/**
+			 * Filters the link of the Pro teaser in the mode step (D59). Empty: no link.
+			 *
+			 * @param string $url URL.
+			 */
+			'proUrl'     => (string) apply_filters( 'byebyebuilder_pro_url', '' ),
 		);
 		wp_add_inline_script( self::HANDLE, 'window.byebyebuilderSettings = ' . wp_json_encode( $settings ) . ';', 'before' );
 	}

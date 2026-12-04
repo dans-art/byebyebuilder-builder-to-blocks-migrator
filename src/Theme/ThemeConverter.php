@@ -407,7 +407,7 @@ final class ThemeConverter {
 	/**
 	 * Whether the front page shows a static page.
 	 */
-	private static function static_front(): bool {
+	public static function static_front(): bool {
 		return 'page' === get_option( 'show_on_front' );
 	}
 }

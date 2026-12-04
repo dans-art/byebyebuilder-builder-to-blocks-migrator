@@ -54,11 +54,12 @@ final class GlobalItems {
 	/**
 	 * One global item row.
 	 *
-	 * @param \WP_Post $post       Library post.
-	 * @param int      $references Number of posts that reference this item.
+	 * @param \WP_Post                  $post       Library post.
+	 * @param int                       $references Number of posts that reference this item.
+	 * @param array<string, mixed>|null $theme      Theme plan summary of the part (PlanSummary), if it is one.
 	 * @return array<string, mixed>
 	 */
-	public static function describe( \WP_Post $post, int $references ): array {
+	public static function describe( \WP_Post $post, int $references, ?array $theme = null ): array {
 		$is_referenced = $references > 0;
 		$kind          = $post->post_type;
 		$becomes       = self::AVADA_TYPES[ $post->post_type ] ?? '';
@@ -75,7 +76,7 @@ final class GlobalItems {
 			$becomes = 'not converted (copy manually)';
 		}
 		$conditions = get_post_meta( $post->ID, '_elementor_conditions', true );
-		return array(
+		$item       = array(
 			'id'         => $post->ID,
 			'title'      => PostReport::title( $post ),
 			'post_type'  => $post->post_type,
@@ -83,7 +84,13 @@ final class GlobalItems {
 			'becomes'    => $becomes,
 			'referenced' => $references,
 			'conditions' => is_array( $conditions ) ? array_values( array_map( 'strval', $conditions ) ) : array(),
+			'templates'  => array(),
+			'lost'       => array(),
 		);
+		if ( null !== $theme ) {
+			$item = array_merge( $item, array_intersect_key( $theme, array_flip( array( 'becomes', 'templates', 'conditions', 'lost' ) ) ) );
+		}
+		return $item;
 	}
 
 	/**

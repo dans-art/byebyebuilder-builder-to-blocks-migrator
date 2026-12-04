@@ -1,16 +1,20 @@
 /**
- * The seven wizard steps (§9). State lives here; each step is one Card.
+ * The wizard (§9, D59–D62). State lives here; the steps shown depend on the mode.
  */
 import { Notice, Spinner } from '@wordpress/components';
-import { useEffect, useState } from '@wordpress/element';
+import { useEffect, useMemo, useState } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
 import { addQueryArgs, getQueryArg, removeQueryArgs } from '@wordpress/url';
 import { errorMessage, get } from './api.js';
-import Content from './steps/Content.js';
+import { WizardContext } from './components/wizard.js';
+import { defaultBuilder } from './steps/Content.js';
 import Environment from './steps/Environment.js';
+import Mode from './steps/Mode.js';
 import Review from './steps/Review.js';
 import Run from './steps/Run.js';
 import Scan from './steps/Scan.js';
 import Theme from './steps/Theme.js';
+import Welcome from './steps/Welcome.js';
 import WriteMode, { startRun } from './steps/WriteMode.js';
 
 const EMPTY_SELECTION = {
@@ -19,6 +23,45 @@ const EMPTY_SELECTION = {
 	builder: '',
 	date_after: '',
 	date_before: '',
+};
+
+/**
+ * Steps of a mode (D60). The welcome screen is not part of the indicator.
+ *
+ * @param {string} mode Wizard mode.
+ * @return {Array<Object>} Steps.
+ */
+const stepsFor = ( mode ) => {
+	const status = {
+		id: 'status',
+		label: __( 'Status check', 'byebyebuilder' ),
+	};
+	const choose = { id: 'mode', label: __( 'Select mode', 'byebyebuilder' ) };
+	const run = { id: 'run', label: __( 'Run', 'byebyebuilder' ) };
+	const review = { id: 'review', label: __( 'Review', 'byebyebuilder' ) };
+	if ( mode === 'cleanup' ) {
+		const preview = {
+			id: 'preview',
+			label: __( 'Preview', 'byebyebuilder' ),
+		};
+		return [ status, choose, preview, run, review ];
+	}
+	const theme = {
+		id: 'theme',
+		label:
+			mode === 'removal'
+				? __( 'New theme', 'byebyebuilder' )
+				: __( 'Target theme', 'byebyebuilder' ),
+	};
+	return [
+		status,
+		choose,
+		theme,
+		{ id: 'preview', label: __( 'Content & preview', 'byebyebuilder' ) },
+		{ id: 'write', label: __( 'Write mode', 'byebyebuilder' ) },
+		run,
+		review,
+	];
 };
 
 /**
@@ -33,10 +76,21 @@ const rememberRun = ( runId ) => {
 	window.history.replaceState( null, '', url );
 };
 
+/**
+ * First screen as decided by the server (Page::shows_welcome()).
+ *
+ * @return {string} Step ID.
+ */
+const startStep = () => {
+	const root = document.getElementById( 'byebyebuilder-app' );
+	return root && root.dataset.start === 'welcome' ? 'welcome' : 'status';
+};
+
 export default function App() {
 	const [ status, setStatus ] = useState( null );
 	const [ error, setError ] = useState( '' );
-	const [ step, setStep ] = useState( 1 );
+	const [ step, setStep ] = useState( startStep );
+	const [ wizardMode, setWizardMode ] = useState( 'convert' );
 	const [ backup, setBackup ] = useState( false );
 	const [ theme, setTheme ] = useState( '' );
 	const [ selection, setSelection ] = useState( EMPTY_SELECTION );
@@ -56,6 +110,7 @@ export default function App() {
 					post_type: response.post_types.map(
 						( type ) => type.value
 					),
+					builder: defaultBuilder( response ),
 				} ) );
 				const fromUrl = parseInt(
 					getQueryArg( window.location.href, 'run' ),
@@ -64,18 +119,29 @@ export default function App() {
 				const active = response.active_run;
 				const isActiveConvert =
 					Boolean( active ) && active.type === 'convert';
+				// A run in progress (or one opened by link) skips the welcome screen (D62).
 				if ( fromUrl > 0 ) {
 					setRunId( fromUrl );
-					setStep( 6 );
+					setStep( 'run' );
 				} else if ( isActiveConvert ) {
 					setRunId( active.id );
 					rememberRun( active.id );
-					setStep( 6 );
+					setStep( 'run' );
 				}
 			} )
 			.catch( ( failure ) => setError( errorMessage( failure ) ) );
 	}, [] );
 
+	const steps = useMemo( () => stepsFor( wizardMode ), [ wizardMode ] );
+	const context = useMemo(
+		() => ( { steps, current: step } ),
+		[ steps, step ]
+	);
+
+	// The welcome screen needs no data, so it never waits for /status.
+	if ( step === 'welcome' ) {
+		return <Welcome onNext={ () => setStep( 'status' ) } />;
+	}
 	if ( error ) {
 		return (
 			<Notice status="error" isDismissible={ false }>
@@ -87,7 +153,13 @@ export default function App() {
 		return <Spinner />;
 	}
 
-	const go = ( number ) => () => setStep( number );
+	const position = steps.findIndex( ( item ) => item.id === step );
+	const next = () => setStep( steps[ position + 1 ].id );
+	const back = () =>
+		setStep( position > 0 ? steps[ position - 1 ].id : 'welcome' );
+	const typeNames = Object.fromEntries(
+		status.post_types.map( ( type ) => [ type.value, type.label ] )
+	);
 	const start = async ( cssMode ) => {
 		const created = await startRun( {
 			mode,
@@ -95,10 +167,11 @@ export default function App() {
 			target_theme: theme,
 			scan_run: scan.run.id,
 			post__in: picked.map( Number ),
+			wizard_mode: wizardMode,
 		} );
 		setRunId( created.id );
 		rememberRun( created.id );
-		setStep( 6 );
+		setStep( 'run' );
 		return created;
 	};
 	const restart = () => {
@@ -106,33 +179,42 @@ export default function App() {
 		setRunId( null );
 		setScan( null );
 		setPicked( [] );
-		setStep( 1 );
+		setBackup( false );
+		setStep( 'welcome' );
 	};
 
+	let screen;
 	switch ( step ) {
-		case 2:
-			return (
-				<Theme
-					theme={ theme }
-					setTheme={ setTheme }
-					onBack={ go( 1 ) }
-					onNext={ go( 3 ) }
+		case 'mode':
+			screen = (
+				<Mode
+					status={ status }
+					mode={ wizardMode }
+					setMode={ setWizardMode }
+					onBack={ back }
+					onNext={ next }
 				/>
 			);
-		case 3:
-			return (
-				<Content
+			break;
+		case 'theme':
+			screen = (
+				<Theme
+					mode={ wizardMode }
+					theme={ theme }
+					setTheme={ setTheme }
+					onBack={ back }
+					onNext={ next }
+				/>
+			);
+			break;
+		case 'preview':
+			screen = (
+				<Scan
 					status={ status }
 					selection={ selection }
 					setSelection={ setSelection }
-					onBack={ go( 2 ) }
-					onNext={ go( 4 ) }
-				/>
-			);
-		case 4:
-			return (
-				<Scan
-					selection={ selection }
+					backup={ backup }
+					setBackup={ setBackup }
 					theme={ theme }
 					scan={ scan }
 					setScan={ setScan }
@@ -140,12 +222,13 @@ export default function App() {
 					setPicked={ setPicked }
 					reviewed={ reviewed }
 					setReviewed={ setReviewed }
-					onBack={ go( 3 ) }
-					onNext={ go( 5 ) }
+					onBack={ back }
+					onNext={ next }
 				/>
 			);
-		case 5:
-			return (
+			break;
+		case 'write':
+			screen = (
 				<WriteMode
 					status={ status }
 					count={ picked.length }
@@ -154,21 +237,36 @@ export default function App() {
 					customCss={ customCss }
 					setCustomCss={ setCustomCss }
 					onStart={ start }
-					onBack={ go( 4 ) }
+					onBack={ back }
 				/>
 			);
-		case 6:
-			return <Run runId={ runId } onDone={ go( 7 ) } />;
-		case 7:
-			return <Review runId={ runId } onRestart={ restart } />;
+			break;
+		case 'run':
+			screen = (
+				<Run runId={ runId } onDone={ () => setStep( 'review' ) } />
+			);
+			break;
+		case 'review':
+			screen = (
+				<Review
+					runId={ runId }
+					onRestart={ restart }
+					typeNames={ typeNames }
+				/>
+			);
+			break;
 		default:
-			return (
+			screen = (
 				<Environment
 					status={ status }
-					backup={ backup }
-					setBackup={ setBackup }
-					onNext={ go( 2 ) }
+					onBack={ back }
+					onNext={ next }
 				/>
 			);
 	}
+	return (
+		<WizardContext.Provider value={ context }>
+			{ screen }
+		</WizardContext.Provider>
+	);
 }

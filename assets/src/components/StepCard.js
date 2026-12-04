@@ -1,5 +1,5 @@
 /**
- * One wizard step: a Card with a numbered heading and Back/Next buttons (D25).
+ * One wizard step: a Card with the step indicator and Back/Next buttons (D25).
  */
 import {
 	Button,
@@ -7,17 +7,13 @@ import {
 	CardBody,
 	CardFooter,
 	CardHeader,
-	__experimentalHeading as Heading,
 	__experimentalHStack as HStack,
 	__experimentalVStack as VStack,
 } from '@wordpress/components';
-import { __, sprintf } from '@wordpress/i18n';
-
-export const STEP_COUNT = 7;
+import { __ } from '@wordpress/i18n';
+import Steps from './Steps.js';
 
 export default function StepCard( {
-	number,
-	title,
 	children,
 	onBack,
 	onNext,
@@ -25,30 +21,30 @@ export default function StepCard( {
 	nextDisabled = false,
 	nextBusy = false,
 	extraActions = null,
+	footerNote = null,
 } ) {
 	const hasBack = typeof onBack === 'function';
 	const hasNext = typeof onNext === 'function';
 	return (
-		<Card>
+		<Card className="byebyebuilder-card">
 			<CardHeader>
-				<Heading level={ 2 }>
-					{ sprintf(
-						/* translators: 1: step number, 2: number of steps, 3: step title. */
-						__( 'Step %1$d of %2$d: %3$s', 'byebyebuilder' ),
-						number,
-						STEP_COUNT,
-						title
-					) }
-				</Heading>
+				<Steps />
 			</CardHeader>
 			<CardBody>
-				<VStack spacing={ 4 }>{ children }</VStack>
+				<VStack spacing={ 4 }>
+					{ children }
+					{ footerNote }
+				</VStack>
 			</CardBody>
 			<CardFooter>
 				<HStack justify="space-between">
 					<div>
 						{ hasBack && (
-							<Button variant="secondary" onClick={ onBack }>
+							<Button
+								__next40pxDefaultSize
+								variant="secondary"
+								onClick={ onBack }
+							>
 								{ __( 'Back', 'byebyebuilder' ) }
 							</Button>
 						) }
@@ -57,13 +53,15 @@ export default function StepCard( {
 						{ extraActions }
 						{ hasNext && (
 							<Button
+								__next40pxDefaultSize
 								variant="primary"
 								onClick={ onNext }
 								disabled={ nextDisabled || nextBusy }
 								isBusy={ nextBusy }
 								accessibleWhenDisabled
 							>
-								{ nextLabel || __( 'Next', 'byebyebuilder' ) }
+								{ nextLabel ||
+									__( 'Continue', 'byebyebuilder' ) }
 							</Button>
 						) }
 					</HStack>

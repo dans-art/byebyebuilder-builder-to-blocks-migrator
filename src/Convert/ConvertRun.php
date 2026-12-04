@@ -81,7 +81,7 @@ final class ConvertRun {
 	/**
 	 * Validates and completes run options.
 	 *
-	 * @param array<string, mixed> $options mode, custom_css, target_theme, target_wp, post__in, post_type, status, builder, rescan, dry_run, scan_run.
+	 * @param array<string, mixed> $options mode, custom_css, target_theme, target_wp, post__in, post_type, status, builder, rescan, dry_run, scan_run, wizard_mode (convert or removal, D59).
 	 * @return array<string, mixed>
 	 * @throws \InvalidArgumentException On invalid options.
 	 */
@@ -111,6 +111,7 @@ final class ConvertRun {
 			'rescan'       => ! empty( $options['rescan'] ),
 			'dry_run'      => ! empty( $options['dry_run'] ),
 			'scan_run'     => max( 0, (int) ( $options['scan_run'] ?? 0 ) ),
+			'wizard_mode'  => 'removal' === ( $options['wizard_mode'] ?? '' ) ? 'removal' : 'convert',
 		);
 	}
 

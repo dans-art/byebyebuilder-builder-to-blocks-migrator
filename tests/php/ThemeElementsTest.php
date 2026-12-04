@@ -11,12 +11,14 @@ namespace ByeByeBuilder\Tests;
 
 use ByeByeBuilder\Convert\ConversionResult;
 use ByeByeBuilder\Convert\Converter;
+use ByeByeBuilder\Data\Items;
 use ByeByeBuilder\IR\Document;
 use ByeByeBuilder\IR\Node;
 use ByeByeBuilder\IR\SourceInfo;
 use ByeByeBuilder\Source\Avada\AvadaTheme;
 use ByeByeBuilder\Source\Elementor\ElementorAdapter;
 use ByeByeBuilder\Source\Elementor\ElementorTheme;
+use ByeByeBuilder\Theme\Menus;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -52,7 +54,13 @@ final class ThemeElementsTest extends TestCase {
 	 * @param bool             $adapter Use the Elementor adapter (loop items).
 	 */
 	private static function convert( array $nodes, string $wp = '7.1', bool $adapter = false ): ConversionResult {
-		$post = new \WP_Post( (object) array( 'ID' => 0, 'post_type' => 'page', 'post_content' => '' ) );
+		$post = new \WP_Post(
+			(object) array(
+				'ID'           => 0,
+				'post_type'    => 'page',
+				'post_content' => '',
+			)
+		);
 		$doc  = new Document( 0, 'elementor', '3', $nodes );
 		return Converter::create( $adapter ? new ElementorAdapter() : null, 'twentytwentyfive', true, array(), $wp )->convert( $doc, $post );
 	}
@@ -74,10 +82,27 @@ final class ThemeElementsTest extends TestCase {
 		if ( array() === $menus ) {
 			$this->markTestSkipped( 'No classic menu on the test site.' );
 		}
-		$result = self::convert( array( self::elementor( 'nav-menu', array( 'menu' => $menus[0]->slug, 'layout' => 'vertical' ) ) ) );
+		// A menu converted by an earlier, unrestored run is reused (ref); pick one that is not.
+		$fresh  = array_values( array_filter( $menus, static fn( \WP_Term $menu ): bool => null === Items::latest( Menus::OBJECT_TYPE, (int) $menu->term_id, Items::ACTIVE ) ) );
+		$menu   = $fresh[0] ?? $menus[0];
+		$result = self::convert(
+			array(
+				self::elementor(
+					'nav-menu',
+					array(
+						'menu'   => $menu->slug,
+						'layout' => 'vertical',
+					)
+				),
+			)
+		);
 		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
-		$this->assertStringContainsString( '<!-- wp:navigation {"layout":{"type":"flex","orientation":"vertical"}} /-->', $result->markup );
-		$this->assertStringContainsString( 'becomes a navigation menu when written', self::notes( $result ) );
+		if ( array() !== $fresh ) {
+			$this->assertStringContainsString( '<!-- wp:navigation {"layout":{"type":"flex","orientation":"vertical"}} /-->', $result->markup );
+			$this->assertStringContainsString( 'becomes a navigation menu when written', self::notes( $result ) );
+		} else {
+			$this->assertMatchesRegularExpression( '/<!-- wp:navigation \{"ref":\d+,"layout":\{"type":"flex","orientation":"vertical"\}\} \/-->/', $result->markup );
+		}
 
 		$missing = self::convert( array( self::avada( 'fusion_menu', array( 'menu' => 'no-such-menu' ) ) ) );
 		$this->assertStringContainsString( '<!-- wp:navigation /-->', $missing->markup );
@@ -93,13 +118,13 @@ final class ThemeElementsTest extends TestCase {
 				self::elementor(
 					'loop-grid',
 					array(
-						'posts_per_page'             => 9,
-						'columns'                    => '2',
-						'post_query_include'         => array( 'terms' ),
+						'posts_per_page'              => 9,
+						'columns'                     => '2',
+						'post_query_include'          => array( 'terms' ),
 						'post_query_include_term_ids' => array( (int) get_term( (int) get_option( 'default_category' ) )->term_taxonomy_id ),
-						'pagination_type'            => 'numbers_and_prev_next',
-						'pagination_prev_label'      => 'Back',
-						'pagination_next_label'      => 'More',
+						'pagination_type'             => 'numbers_and_prev_next',
+						'pagination_prev_label'       => 'Back',
+						'pagination_next_label'       => 'More',
 					)
 				),
 			)
@@ -160,7 +185,22 @@ final class ThemeElementsTest extends TestCase {
 		$legacy = self::convert( array( self::avada( 'fusion_tb_meta', array( 'meta' => 'modified_date' ) ) ), '6.6' );
 		$this->assertStringContainsString( '"displayType":"modified"', $legacy->markup );
 
-		$elementor = self::convert( array( self::elementor( 'post-info', array( 'icon_list' => array( array( 'type' => 'terms', 'taxonomy' => 'post_tag' ), array( 'type' => 'custom' ) ) ) ) ) );
+		$elementor = self::convert(
+			array(
+				self::elementor(
+					'post-info',
+					array(
+						'icon_list' => array(
+							array(
+								'type'     => 'terms',
+								'taxonomy' => 'post_tag',
+							),
+							array( 'type' => 'custom' ),
+						),
+					)
+				),
+			)
+		);
 		$this->assertStringContainsString( '{"term":"post_tag"}', $elementor->markup );
 	}
 

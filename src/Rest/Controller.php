@@ -170,7 +170,8 @@ final class Controller {
 				'wordpress'       => (string) get_bloginfo( 'version' ),
 				'php'             => PHP_VERSION,
 				'target_version'  => $caps->effective_version(),
-				'builders'        => $detector->builders(),
+				'builders'        => self::builders_with_icons( $detector->builders() ),
+				'builder_theme'   => Environment::builder_theme(),
 				'capabilities'    => self::capability_rows( $caps ),
 				'multilingual'    => Environment::multilingual(),
 				'unfiltered_html' => current_user_can( 'unfiltered_html' ),
@@ -186,7 +187,20 @@ final class Controller {
 	}
 
 	/**
-	 * Installed themes for step 2 (D19); builder themes are left out.
+	 * Builders plus the wordpress.org icon URL of each (D63).
+	 *
+	 * @param array<string, array<string, mixed>> $builders Detector::builders().
+	 * @return array<string, array<string, mixed>>
+	 */
+	private static function builders_with_icons( array $builders ): array {
+		foreach ( array_keys( $builders ) as $id ) {
+			$builders[ $id ]['icon'] = Environment::builder_icon( (string) $id );
+		}
+		return $builders;
+	}
+
+	/**
+	 * Installed themes for the theme step (D19); builder themes are left out.
 	 */
 	public static function themes(): WP_REST_Response {
 		$default = Environment::default_target_theme();
@@ -350,6 +364,7 @@ final class Controller {
 					'target_theme' => (string) $request['target_theme'],
 					'post__in'     => (array) $request['post__in'],
 					'scan_run'     => (int) $request['scan_run'],
+					'wizard_mode'  => (string) $request['wizard_mode'],
 				)
 			);
 			$selection = ( new ConvertRun( 0, $options ) )->select();
@@ -392,19 +407,21 @@ final class Controller {
 		if ( null === $run ) {
 			return self::not_found();
 		}
-		$log = Logger::query(
+		$log     = Logger::query(
 			array(
 				'run_id' => $run['id'],
 				'newest' => true,
 				'limit'  => 100,
 			)
 		);
+		$created = ItemActions::run_created( (int) $run['id'] );
 		return new WP_REST_Response(
 			array(
-				'run'     => self::run_summary( $run ),
-				'items'   => self::run_items( (int) $run['id'] ),
-				'created' => ItemActions::created_counts( ItemActions::run_created( (int) $run['id'] ) ),
-				'log'     => array_map( array( self::class, 'log_row' ), $log ),
+				'run'           => self::run_summary( $run ),
+				'items'         => self::run_items( (int) $run['id'] ),
+				'created'       => ItemActions::created_counts( $created ),
+				'created_items' => ItemActions::created_summary( $created ),
+				'log'           => array_map( array( self::class, 'log_row' ), $log ),
 			)
 		);
 	}
@@ -592,6 +609,11 @@ final class Controller {
 				'items'    => array( 'type' => 'integer' ),
 				'minItems' => 1,
 				'required' => true,
+			),
+			'wizard_mode'  => array(
+				'type'    => 'string',
+				'enum'    => array( 'convert', 'removal' ),
+				'default' => 'convert',
 			),
 		);
 	}

@@ -39,6 +39,8 @@ final class ListBlock extends BlockMarkup {
 		$save    = array(
 			'reversed' => $ordered && ! empty( $attrs['reversed'] ),
 			'start'    => $ordered ? ( $attrs['start'] ?? null ) : null,
+			// save.js passes a style object here, so the style attribute comes before the class.
+			'style'    => null,
 		);
 		$props   = $this->props( $save, $attrs, array( 'generated' => 'wp-block-list' ) );
 		if ( ! $ordered ) {
