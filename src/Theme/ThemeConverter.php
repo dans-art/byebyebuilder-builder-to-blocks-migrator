@@ -44,6 +44,20 @@ final class ThemeConverter {
 	private array $errors = array();
 
 	/**
+	 * Whether this is a dry run (no navigation posts are created).
+	 *
+	 * @var bool
+	 */
+	private bool $dry_run = false;
+
+	/**
+	 * Menu service.
+	 *
+	 * @var Menus|null
+	 */
+	private ?Menus $menus = null;
+
+	/**
 	 * Target theme files.
 	 *
 	 * @var ThemeFiles
@@ -154,6 +168,7 @@ final class ThemeConverter {
 			$counts['notes'][] = sprintf( 'Theme templates were not created: %s is not a block theme.', $this->theme->stylesheet );
 			return $counts;
 		}
+		$this->dry_run   = $dry_run;
 		$plan            = $this->plan();
 		$built           = $this->build( $plan );
 		$counts['notes'] = $plan->notes;
@@ -194,9 +209,10 @@ final class ThemeConverter {
 			return array();
 		}
 		try {
-			$converter = Converter::create( $adapter, $this->theme->stylesheet, $this->migrate_css, $this->patterns, $this->target_wp );
-			$result    = $converter->convert( $adapter->parse( $post ), $post );
-			$blocks    = $result->blocks;
+			$this->menus ??= new Menus( $this->run_id, $this->run_id > 0 && ! $this->dry_run );
+			$converter     = Converter::create( $adapter, $this->theme->stylesheet, $this->migrate_css, $this->patterns, $this->target_wp, $this->menus );
+			$result        = $converter->convert( $adapter->parse( $post ), $post );
+			$blocks        = $result->blocks;
 			if ( ! $result->is_valid() ) {
 				$this->errors[ $part->id ] = $result->errors;
 			}

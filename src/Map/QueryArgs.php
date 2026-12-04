@@ -31,7 +31,8 @@ final class QueryArgs {
 	/**
 	 * Query attribute.
 	 *
-	 * @param array<string, mixed> $props Query props.
+	 * @param array<string, mixed> $props Query props: post_type, number_posts, offset, order, orderby,
+	 *                                    cat_slug / tag_slug (slugs), term_ids (taxonomy → term IDs).
 	 * @param MapContext           $ctx   Context.
 	 * @return array<string, mixed>
 	 */
@@ -64,6 +65,11 @@ final class QueryArgs {
 				'post_tag' => self::term_ids( (string) ( $props['tag_slug'] ?? '' ), 'post_tag', $ctx ),
 			)
 		);
+		foreach ( (array) ( $props['term_ids'] ?? array() ) as $taxonomy => $ids ) {
+			$ids                         = array_values( array_unique( array_map( 'intval', (array) $ids ) ) );
+			$terms[ (string) $taxonomy ] = array_values( array_unique( array_merge( $terms[ (string) $taxonomy ] ?? array(), $ids ) ) );
+		}
+		$terms = array_filter( $terms );
 		if ( array() !== $terms ) {
 			$uses_include      = $ctx->caps->has_feature( 'query_tax_include' );
 			$query['taxQuery'] = $uses_include ? array( 'include' => $terms ) : $terms;

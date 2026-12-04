@@ -16,6 +16,7 @@ use ByeByeBuilder\Convert\HtmlToBlocks;
 use ByeByeBuilder\Convert\RichText;
 use ByeByeBuilder\Convert\StyleMapper;
 use ByeByeBuilder\IR\Node;
+use ByeByeBuilder\Theme\Menus;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -50,6 +51,8 @@ final class MapContext {
 	 * @param \Closure        $render   fn( Node ): Block[] – builder-rendered fallback.
 	 * @param array<int, int> $patterns Source template ID → wp_block ID.
 	 * @param \WP_Post|null   $post     Post being converted.
+	 * @param \Closure|null   $document fn( int ): Node[] – nodes of another builder document (loop items, post cards).
+	 * @param Menus|null      $menus    Classic menu → wp_navigation service (null: nothing is created).
 	 */
 	public function __construct(
 		public readonly Capabilities $caps,
@@ -60,7 +63,53 @@ final class MapContext {
 		private readonly \Closure $render,
 		private readonly array $patterns = array(),
 		public readonly ?\WP_Post $post = null,
+		private readonly ?\Closure $document = null,
+		private readonly ?Menus $menus = null,
 	) {}
+
+	/**
+	 * Documents being converted inline (cycle guard).
+	 *
+	 * @var array<int, true>
+	 */
+	private array $open_documents = array();
+
+	/**
+	 * Menu service.
+	 */
+	public function menus(): Menus {
+		return $this->menus ?? new Menus();
+	}
+
+	/**
+	 * Converts another builder document inline (an Elementor loop item or an
+	 * Avada post card), or returns null when it cannot be read or is already
+	 * being converted.
+	 *
+	 * @param int $post_id Document post ID.
+	 * @return array<int, Block>|null
+	 */
+	public function document( int $post_id ): ?array {
+		$is_open     = isset( $this->open_documents[ $post_id ] );
+		$can_convert = null !== $this->document && $post_id > 0 && ! $is_open;
+		if ( ! $can_convert ) {
+			return null;
+		}
+		$this->open_documents[ $post_id ] = true;
+		try {
+			$nodes = ( $this->document )( $post_id );
+			if ( null === $nodes ) {
+				return null;
+			}
+			$blocks = array();
+			foreach ( $nodes as $node ) {
+				$blocks = array_merge( $blocks, $this->convert( $node ) );
+			}
+			return $blocks;
+		} finally {
+			unset( $this->open_documents[ $post_id ] );
+		}
+	}
 
 	/**
 	 * Starts recording for a node.

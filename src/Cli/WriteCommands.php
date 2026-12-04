@@ -533,7 +533,7 @@ final class WriteCommands {
 		$amounts = ItemActions::created_counts( $created );
 		$extra   = array();
 		if ( $amounts['templates'] > 0 ) {
-			$extra[] = sprintf( '%d templates and template parts', $amounts['templates'] );
+			$extra[] = sprintf( '%d templates, template parts and navigation menus', $amounts['templates'] );
 		}
 		if ( $amounts['patterns'] > 0 ) {
 			$extra[] = sprintf( '%d patterns', $amounts['patterns'] );
@@ -560,7 +560,7 @@ final class WriteCommands {
 		}
 		$counts = $result['counts'];
 		if ( $amounts['templates'] > 0 ) {
-			WP_CLI::log( sprintf( 'Templates and parts: %d removed, %d kept (edited).', (int) ( $counts['templates_removed'] ?? 0 ), (int) ( $counts['templates_kept'] ?? 0 ) ) );
+			WP_CLI::log( sprintf( 'Templates, template parts and navigation menus: %d removed, %d kept (edited or still used).', (int) ( $counts['templates_removed'] ?? 0 ), (int) ( $counts['templates_kept'] ?? 0 ) ) );
 		}
 		if ( $amounts['patterns'] > 0 ) {
 			WP_CLI::log( sprintf( 'Patterns: %d removed, %d kept (edited or still referenced).', (int) ( $counts['patterns_removed'] ?? 0 ), (int) ( $counts['patterns_kept'] ?? 0 ) ) );

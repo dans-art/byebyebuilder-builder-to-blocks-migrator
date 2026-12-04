@@ -1,6 +1,6 @@
 <?php
 /**
- * Removes templates and template parts created by a run (§9 Snapshots and rollback).
+ * Removes templates, template parts and navigation menus created by a run (§9 Snapshots and rollback).
  *
  * @package ByeByeBuilder
  */
@@ -11,12 +11,15 @@ namespace ByeByeBuilder\Theme;
 
 use ByeByeBuilder\Data\Items;
 use ByeByeBuilder\Log\Logger;
+use ByeByeBuilder\Patterns\PatternCleanup;
 use ByeByeBuilder\Write\Writer;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Deletes a created template or part unless it was edited after conversion.
+ * Deletes a created template, part or navigation post unless it was edited
+ * after conversion; navigation posts also stay while a post still uses them.
+ * Run after the posts were restored and before patterns are removed.
  */
 final class TemplateCleanup {
 
@@ -40,6 +43,12 @@ final class TemplateCleanup {
 			$edited = Writer::hash( (string) $post->post_content ) !== (string) $item['written_hash'];
 			if ( $edited ) {
 				$kept[ $post_id ] = sprintf( '%s "%s" edited after conversion', $item['object_type'], $post->post_name );
+				continue;
+			}
+			$is_navigation = Menus::OBJECT_TYPE === $item['object_type'];
+			$in_use        = $is_navigation && PatternCleanup::references( $post_id ) > 0;
+			if ( $in_use ) {
+				$kept[ $post_id ] = sprintf( 'navigation "%s" still used', $post->post_title );
 				continue;
 			}
 			wp_delete_post( $post_id, true );

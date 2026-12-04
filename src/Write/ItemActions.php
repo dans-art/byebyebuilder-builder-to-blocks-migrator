@@ -56,9 +56,9 @@ final class ItemActions {
 	}
 
 	/**
-	 * Object types a run creates (patterns, template parts, templates).
+	 * Object types a run creates (patterns, template parts, templates, navigation menus).
 	 */
-	public const CREATED_TYPES = array( 'source_template', 'template_part', 'template' );
+	public const CREATED_TYPES = array( 'source_template', 'template_part', 'template', 'navigation' );
 
 	/**
 	 * Objects a convert or theme run created that are still in place.
@@ -85,7 +85,7 @@ final class ItemActions {
 	}
 
 	/**
-	 * Number of created objects per kind: patterns and templates (parts included).
+	 * Number of created objects per kind: patterns, and templates (template parts and navigation menus included).
 	 *
 	 * @param array<int, array<string, mixed>> $created Items from run_created().
 	 * @return array{patterns: int, templates: int}

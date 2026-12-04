@@ -418,6 +418,8 @@ final class AvadaAdapter implements SourceAdapter {
 				return $this->social_props( $atts );
 			case 'post_grid':
 				return $this->blog_props( $atts );
+			case 'theme_element':
+				return AvadaTheme::props( $tag, $atts );
 			case 'raw_html':
 				return array( 'html' => self::maybe_base64( $inner ) );
 			case 'global':

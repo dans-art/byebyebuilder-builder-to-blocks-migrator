@@ -18,6 +18,7 @@ use ByeByeBuilder\Patterns\PatternConverter;
 use ByeByeBuilder\Scan\Environment;
 use ByeByeBuilder\Scan\PostReport;
 use ByeByeBuilder\Scan\Scanner;
+use ByeByeBuilder\Theme\Menus;
 use ByeByeBuilder\Theme\ThemeConverter;
 use ByeByeBuilder\Write\Writer;
 
@@ -52,6 +53,13 @@ final class ConvertRun {
 	 * @var array<int, int>|null
 	 */
 	private ?array $patterns = null;
+
+	/**
+	 * Menu service.
+	 *
+	 * @var Menus|null
+	 */
+	private ?Menus $menus = null;
 
 	/**
 	 * Detector.
@@ -345,9 +353,17 @@ final class ConvertRun {
 		$id = $adapter->id();
 		if ( ! isset( $this->converters[ $id ] ) ) {
 			$patterns                = $this->patterns ?? PatternConverter::existing_map();
-			$this->converters[ $id ] = Converter::create( $adapter, (string) $this->options['target_theme'], $this->migrates_css(), $patterns, $this->options['target_wp'] );
+			$this->converters[ $id ] = Converter::create( $adapter, (string) $this->options['target_theme'], $this->migrates_css(), $patterns, $this->options['target_wp'], $this->menus() );
 		}
 		return $this->converters[ $id ];
+	}
+
+	/**
+	 * Menu service shared by this request's converters (writes nothing in dry runs).
+	 */
+	private function menus(): Menus {
+		$this->menus ??= new Menus( $this->run_id, ! $this->options['dry_run'] );
+		return $this->menus;
 	}
 
 	/**

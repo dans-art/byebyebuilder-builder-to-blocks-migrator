@@ -319,6 +319,11 @@ final class ElementorAdapter implements SourceAdapter {
 		}
 		$has_dynamic = ! empty( $settings['__dynamic__'] );
 		$is_layout   = in_array( $type, array( 'container', 'columns', 'column' ), true );
+		// Theme widgets read the current post by design; their dynamic tags are not frozen (D50).
+		$is_theme = 'theme_element' === $type;
+		if ( $is_theme ) {
+			$has_dynamic = false;
+		}
 		if ( $has_dynamic && ! $is_layout ) {
 			$props['element_type'] = $type;
 			$type                  = 'dynamic';
@@ -471,6 +476,8 @@ final class ElementorAdapter implements SourceAdapter {
 					'title'   => 'yes' === ( $settings['classic_show_title'] ?? 'yes' ),
 					'excerpt' => 'yes' === ( $settings['classic_show_excerpt'] ?? 'yes' ),
 				);
+			case 'theme_element':
+				return ElementorTheme::props( $widget, $settings );
 			case 'raw_html':
 				return array( 'html' => (string) ( $settings['html'] ?? '' ) );
 			case 'shortcode':

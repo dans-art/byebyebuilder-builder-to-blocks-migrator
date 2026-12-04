@@ -21,6 +21,7 @@ use ByeByeBuilder\Map\MapperRegistry;
 use ByeByeBuilder\Map\MapPlan;
 use ByeByeBuilder\Map\NodeReport;
 use ByeByeBuilder\Source\SourceAdapter;
+use ByeByeBuilder\Theme\Menus;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -67,6 +68,7 @@ final class Converter {
 	 * @param SourceAdapter|null $adapter     Adapter that renders fallbacks.
 	 * @param array<int, int>    $patterns    Source template ID → wp_block ID.
 	 * @param bool               $migrate_css Migrate page custom CSS (D48).
+	 * @param Menus|null         $menus       Classic menu → wp_navigation service (null: nothing is created).
 	 */
 	public function __construct(
 		private readonly MapperRegistry $registry,
@@ -75,6 +77,7 @@ final class Converter {
 		private readonly ?SourceAdapter $adapter = null,
 		private readonly array $patterns = array(),
 		private readonly bool $migrate_css = true,
+		private readonly ?Menus $menus = null,
 	) {
 		$this->factory = new Factory( $caps );
 	}
@@ -87,13 +90,14 @@ final class Converter {
 	 * @param bool               $migrate_css  Migrate custom CSS.
 	 * @param array<int, int>    $patterns     Source template ID → wp_block ID.
 	 * @param string|null        $target_wp    Target WordPress version (tests, dry runs).
+	 * @param Menus|null         $menus        Classic menu → wp_navigation service (null: nothing is created).
 	 */
-	public static function create( ?SourceAdapter $adapter, string $target_theme = '', bool $migrate_css = true, array $patterns = array(), ?string $target_wp = null ): self {
+	public static function create( ?SourceAdapter $adapter, string $target_theme = '', bool $migrate_css = true, array $patterns = array(), ?string $target_wp = null, ?Menus $menus = null ): self {
 		$caps    = Capabilities::for_site( $target_wp );
 		$theme   = '' !== $target_theme ? $target_theme : get_stylesheet();
 		$styles  = new StyleMapper( $caps, ThemePresets::for_theme( $theme ), $migrate_css );
 		$mappers = MapperRegistry::create();
-		return new self( $mappers, $caps, $styles, $adapter, $patterns, $migrate_css );
+		return new self( $mappers, $caps, $styles, $adapter, $patterns, $migrate_css, $menus );
 	}
 
 	/**
@@ -113,7 +117,9 @@ final class Converter {
 			\Closure::fromCallable( array( $this, 'node' ) ),
 			\Closure::fromCallable( array( $this, 'render_fallback' ) ),
 			$this->patterns,
-			$post
+			$post,
+			\Closure::fromCallable( array( $this, 'document_nodes' ) ),
+			$this->menus
 		);
 		$blocks     = array();
 		foreach ( $document->nodes as $node ) {
@@ -131,6 +137,24 @@ final class Converter {
 		$this->ctx        = null;
 		$this->post       = null;
 		return $result;
+	}
+
+	/**
+	 * Nodes of another document of the same builder (loop items, post cards).
+	 *
+	 * @param int $post_id Document post ID.
+	 * @return array<int, Node>|null
+	 */
+	public function document_nodes( int $post_id ): ?array {
+		$post = get_post( $post_id );
+		if ( null === $this->adapter || ! $post instanceof \WP_Post ) {
+			return null;
+		}
+		try {
+			return $this->adapter->parse( $post )->nodes;
+		} catch ( \Throwable $error ) {
+			return null;
+		}
 	}
 
 	/**

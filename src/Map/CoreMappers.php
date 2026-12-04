@@ -73,35 +73,36 @@ final class CoreMappers {
 	 * Theme elements with a core block (D50). Everything else falls back.
 	 */
 	private const THEME_BLOCKS = array(
-		'theme-site-logo'           => 'core/site-logo',
-		'theme-site-title'          => 'core/site-title',
-		'theme-site-tagline'        => 'core/site-tagline',
-		'theme-post-title'          => 'core/post-title',
-		'theme-post-content'        => 'core/post-content',
-		'theme-post-excerpt'        => 'core/post-excerpt',
-		'theme-post-featured-image' => 'core/post-featured-image',
-		'theme-archive-title'       => 'core/query-title',
-		'theme-page-title'          => 'core/post-title',
-		'nav-menu'                  => 'core/navigation',
-		'search-form'               => 'core/search',
-		'post-info'                 => 'core/group',
-		'post-navigation'           => 'core/post-navigation-link',
-		'post-comments'             => 'core/comments',
-		'author-box'                => 'core/group',
-		'loop-grid'                 => 'core/query',
-		'archive-posts'             => 'core/query',
-		'fusion_menu'               => 'core/navigation',
-		'fusion_search'             => 'core/search',
-		'fusion_tb_title'           => 'core/post-title',
-		'fusion_tb_content'         => 'core/post-content',
-		'fusion_tb_featured_slider' => 'core/post-featured-image',
-		'fusion_tb_meta'            => 'core/group',
-		'fusion_tb_pagination'      => 'core/post-navigation-link',
-		'fusion_tb_comments'        => 'core/comments',
-		'fusion_tb_author'          => 'core/group',
-		'fusion_tb_archives'        => 'core/query',
-		'fusion_post_cards'         => 'core/query',
-		'fusion_breadcrumbs'        => 'core/breadcrumbs',
+		'theme-site-logo'              => 'core/site-logo',
+		'theme-site-title'             => 'core/site-title',
+		'theme-site-tagline'           => 'core/site-tagline',
+		'theme-post-title'             => 'core/post-title',
+		'theme-post-content'           => 'core/post-content',
+		'theme-post-excerpt'           => 'core/post-excerpt',
+		'theme-post-featured-image'    => 'core/post-featured-image',
+		'theme-archive-title'          => 'core/query-title',
+		'theme-page-title'             => 'core/post-title',
+		'nav-menu'                     => 'core/navigation',
+		'search-form'                  => 'core/search',
+		'post-info'                    => 'core/group',
+		'post-navigation'              => 'core/post-navigation-link',
+		'post-comments'                => 'core/comments',
+		'author-box'                   => 'core/group',
+		'loop-grid'                    => 'core/query',
+		'archive-posts'                => 'core/query',
+		'fusion_menu'                  => 'core/navigation',
+		'fusion_search'                => 'core/search',
+		'fusion_tb_title'              => 'core/post-title',
+		'fusion_tb_content'            => 'core/post-content',
+		'fusion_tb_featured_slider'    => 'core/post-featured-image',
+		'fusion_tb_meta'               => 'core/group',
+		'fusion_tb_pagination'         => 'core/post-navigation-link',
+		'fusion_tb_comments'           => 'core/comments',
+		'fusion_tb_author'             => 'core/group',
+		'fusion_tb_archives'           => 'core/query',
+		'fusion_post_cards'            => 'core/query',
+		'fusion_tb_post_card_archives' => 'core/query',
+		'fusion_breadcrumbs'           => 'core/breadcrumbs',
 	);
 
 	/**
@@ -373,7 +374,7 @@ final class CoreMappers {
 		}
 		$is_buildable = in_array( $block, Factory::known_blocks(), true );
 		if ( ! $is_buildable ) {
-			return ( new MapPlan( MapPlan::HTML ) )->note( 'converted to ' . $block . ' from M3' );
+			return ( new MapPlan( MapPlan::HTML ) )->note( 'no block markup for ' . $block );
 		}
 		if ( ! $caps->has_block( $block ) ) {
 			return new MapPlan( MapPlan::HTML, null, 'block:' . $block );

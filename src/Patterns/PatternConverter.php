@@ -13,6 +13,7 @@ use ByeByeBuilder\Convert\Converter;
 use ByeByeBuilder\Data\Items;
 use ByeByeBuilder\IR\Node;
 use ByeByeBuilder\Log\Logger;
+use ByeByeBuilder\Theme\Menus;
 use ByeByeBuilder\Scan\GlobalItems;
 use ByeByeBuilder\Source\SourceAdapter;
 use ByeByeBuilder\Write\Writer;
@@ -152,7 +153,7 @@ final class PatternConverter {
 	 * @throws \RuntimeException When conversion or insert fails.
 	 */
 	private function convert_one( \WP_Post $post, bool $synced, bool $popup, array $map ): int {
-		$converter = Converter::create( $this->adapter, $this->target_theme, $this->migrate_css, $map );
+		$converter = Converter::create( $this->adapter, $this->target_theme, $this->migrate_css, $map, null, new Menus( $this->run_id, $this->run_id > 0 ) );
 		$result    = $converter->convert( $this->adapter->parse( $post ), $post );
 		if ( ! $result->is_valid() ) {
 			throw new \RuntimeException( 'Round-trip check failed: ' . esc_html( implode( '; ', array_slice( $result->errors, 0, 3 ) ) ) );

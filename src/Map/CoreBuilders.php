@@ -984,7 +984,7 @@ final class CoreBuilders {
 	}
 
 	/**
-	 * Theme element → simple core theme block (D50).
+	 * Theme element → core theme block or structure (D50, see ThemeBuilders).
 	 *
 	 * @param Node       $node Node.
 	 * @param MapContext $ctx  Context.
@@ -995,16 +995,7 @@ final class CoreBuilders {
 		if ( null === $block || ! $ctx->can_make( $block ) ) {
 			return $ctx->fallback( $node, 'no core equivalent' );
 		}
-		$attrs = match ( $block ) {
-			'core/post-title' => array( 'level' => 1 ),
-			'core/search'     => array(
-				'label'      => __( 'Search', 'byebyebuilder' ),
-				'buttonText' => __( 'Search', 'byebyebuilder' ),
-			),
-			default           => array(),
-		};
-		$attrs = $ctx->styled( $node, $block, $attrs );
-		return array( $ctx->make( $block, $attrs ) );
+		return ThemeBuilders::build( $node, $ctx, $block );
 	}
 
 	/**

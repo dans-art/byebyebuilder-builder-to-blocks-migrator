@@ -293,9 +293,9 @@ export default function Review( { runId, onRestart } ) {
 		setConfirm( {
 			title: __( 'Restore the whole run?', 'byebyebuilder' ),
 			text: sprintf(
-				/* translators: 1: number of posts, 2: number of templates and template parts, 3: number of patterns. */
+				/* translators: 1: number of posts, 2: number of templates, template parts and navigation menus, 3: number of patterns. */
 				__(
-					'%1$d posts get their builder content back. Up to %2$d templates and template parts and %3$d patterns this run created are deleted (edited ones, and patterns still in use, are kept).',
+					'%1$d posts get their builder content back. Up to %2$d templates, template parts and navigation menus and %3$d patterns this run created are deleted (edited ones, and ones still in use, are kept).',
 					'byebyebuilder'
 				),
 				restorable.length,
