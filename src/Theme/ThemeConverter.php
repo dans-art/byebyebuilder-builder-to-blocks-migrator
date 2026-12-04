@@ -1,0 +1,397 @@
+<?php
+/**
+ * Writes Theme Builder parts and Avada Layouts as block templates (§9, D50).
+ *
+ * @package ByeByeBuilder
+ */
+
+declare(strict_types=1);
+
+namespace ByeByeBuilder\Theme;
+
+use ByeByeBuilder\Blocks\Block;
+use ByeByeBuilder\Blocks\Factory;
+use ByeByeBuilder\Blocks\Serializer;
+use ByeByeBuilder\Capabilities\Capabilities;
+use ByeByeBuilder\Convert\Converter;
+use ByeByeBuilder\Data\Items;
+use ByeByeBuilder\Log\Logger;
+use ByeByeBuilder\Source\SourceAdapter;
+use ByeByeBuilder\Write\Writer;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Template parts and templates become `wp_template_part` / `wp_template`
+ * posts tagged with the target theme, exactly as the Site Editor saves them,
+ * so they are user customisations of that theme. Existing customisations are
+ * never overwritten.
+ */
+final class ThemeConverter {
+
+	/**
+	 * Converted blocks per source part.
+	 *
+	 * @var array<int, array<int, Block>>
+	 */
+	private array $converted = array();
+
+	/**
+	 * Conversion errors per source part.
+	 *
+	 * @var array<int, array<int, string>>
+	 */
+	private array $errors = array();
+
+	/**
+	 * Target theme files.
+	 *
+	 * @var ThemeFiles
+	 */
+	private readonly ThemeFiles $theme;
+
+	/**
+	 * Creates the converter.
+	 *
+	 * @param array<string, SourceAdapter> $adapters    Adapters by builder ID.
+	 * @param int                          $run_id      Run ID (0 = dry run).
+	 * @param string                       $stylesheet  Target theme.
+	 * @param bool                         $migrate_css Migrate custom CSS.
+	 * @param array<int, int>              $patterns    Source template ID → wp_block ID.
+	 * @param string|null                  $target_wp   Target WordPress version.
+	 */
+	public function __construct(
+		private readonly array $adapters,
+		private readonly int $run_id,
+		string $stylesheet,
+		private readonly bool $migrate_css = true,
+		private readonly array $patterns = array(),
+		private readonly ?string $target_wp = null,
+	) {
+		$this->theme = new ThemeFiles( $stylesheet );
+	}
+
+	/**
+	 * Target theme.
+	 */
+	public function theme(): ThemeFiles {
+		return $this->theme;
+	}
+
+	/**
+	 * Plans the templates from all builders' parts.
+	 */
+	public function plan(): TemplatePlan {
+		$parts = array();
+		foreach ( $this->adapters as $adapter ) {
+			$parts = array_merge( $parts, $adapter->theme_parts() );
+		}
+		return ( new TemplatePlanner( $this->theme->template_slugs(), self::static_front() ) )->plan( $parts );
+	}
+
+	/**
+	 * Markup of every planned part and template (nothing is written).
+	 *
+	 * @param TemplatePlan $plan Plan.
+	 * @return array{parts: array<string, array<string, mixed>>, templates: array<string, array<string, mixed>>}
+	 */
+	public function build( TemplatePlan $plan ): array {
+		$factory = new Factory( Capabilities::for_site( $this->target_wp ) );
+		$builder = new TemplateBuilder( $factory, $this->theme, self::static_front() );
+		$parts   = array();
+		foreach ( $plan->parts as $slug => $planned ) {
+			$part           = $planned['part'];
+			$blocks         = $this->blocks( $part );
+			$markup         = Serializer::serialize( $blocks );
+			$parts[ $slug ] = array(
+				'slug'   => $slug,
+				'title'  => $part->title,
+				'area'   => $planned['area'],
+				'source' => $part->id,
+				'markup' => $markup,
+				'errors' => array_merge( $this->errors[ $part->id ] ?? array(), Serializer::round_trip_errors( $markup, $blocks ) ),
+			);
+		}
+		$templates = array();
+		foreach ( $plan->templates as $slug => $template ) {
+			foreach ( array( $template['title_bar'], $template['body'] ) as $inline ) {
+				if ( null !== $inline ) {
+					$this->blocks( $inline );
+				}
+			}
+			$built              = $builder->build( $template, $this->converted );
+			$source             = self::source( $template, $plan );
+			$templates[ $slug ] = array(
+				'slug'   => $slug,
+				'title'  => self::title( $slug ),
+				'source' => $source,
+				'base'   => $built['base'],
+				'markup' => $built['markup'],
+				'errors' => array_merge( $built['errors'], null !== $template['body'] ? ( $this->errors[ $template['body']->id ] ?? array() ) : array() ),
+			);
+		}
+		return array(
+			'parts'     => $parts,
+			'templates' => $templates,
+		);
+	}
+
+	/**
+	 * Plans, builds and writes everything. Order: template parts, then templates.
+	 * A dry run counts what would be created without writing.
+	 *
+	 * @param bool $dry_run Count only.
+	 * @return array{created: int, skipped: int, failed: int, notes: array<int, string>}
+	 */
+	public function convert_all( bool $dry_run = false ): array {
+		$counts = array(
+			'created' => 0,
+			'skipped' => 0,
+			'failed'  => 0,
+			'notes'   => array(),
+		);
+		if ( ! $this->theme->is_block_theme() ) {
+			$counts['notes'][] = sprintf( 'Theme templates were not created: %s is not a block theme.', $this->theme->stylesheet );
+			return $counts;
+		}
+		$plan            = $this->plan();
+		$built           = $this->build( $plan );
+		$counts['notes'] = $plan->notes;
+		$objects         = array();
+		foreach ( $built['parts'] as $part ) {
+			$objects[] = array( 'wp_template_part', $part );
+		}
+		foreach ( $built['templates'] as $template ) {
+			$objects[] = array( 'wp_template', $template );
+		}
+		foreach ( $objects as [ $post_type, $object ] ) {
+			$outcome = $this->write( $post_type, $object, $dry_run );
+			++$counts[ $outcome['status'] ];
+			if ( '' !== $outcome['note'] ) {
+				$counts['notes'][] = $outcome['note'];
+			}
+		}
+		return $counts;
+	}
+
+	/**
+	 * Converted blocks of a part (cached).
+	 *
+	 * @param ThemePart $part Part.
+	 * @return array<int, Block>
+	 */
+	private function blocks( ThemePart $part ): array {
+		if ( isset( $this->converted[ $part->id ] ) ) {
+			return $this->converted[ $part->id ];
+		}
+		$blocks     = array();
+		$adapter    = $this->adapters[ $part->builder ] ?? null;
+		$post       = get_post( $part->id );
+		$has_source = null !== $adapter && $post instanceof \WP_Post;
+		if ( ! $has_source ) {
+			$this->errors[ $part->id ]    = array( 'source not found' );
+			$this->converted[ $part->id ] = array();
+			return array();
+		}
+		try {
+			$converter = Converter::create( $adapter, $this->theme->stylesheet, $this->migrate_css, $this->patterns, $this->target_wp );
+			$result    = $converter->convert( $adapter->parse( $post ), $post );
+			$blocks    = $result->blocks;
+			if ( ! $result->is_valid() ) {
+				$this->errors[ $part->id ] = $result->errors;
+			}
+		} catch ( \Throwable $error ) {
+			$this->errors[ $part->id ] = array( $error->getMessage() );
+		}
+		$this->converted[ $part->id ] = $blocks;
+		return $blocks;
+	}
+
+	/**
+	 * Writes one template or part unless it exists.
+	 *
+	 * @param string               $post_type wp_template or wp_template_part.
+	 * @param array<string, mixed> $built     Built object.
+	 * @param bool                 $dry_run   Check only.
+	 * @return array{status: string, note: string}
+	 */
+	private function write( string $post_type, array $built, bool $dry_run ): array {
+		$slug       = (string) $built['slug'];
+		$built_type = 'wp_template' === $post_type ? 'template' : 'template_part';
+		$has_errors = array() !== $built['errors'] || '' === $built['markup'];
+		if ( $has_errors ) {
+			Logger::warning(
+				'template.skip',
+				array(
+					'run_id'      => $this->run_id,
+					'object_type' => $built_type,
+					'details'     => array(
+						'slug'   => $slug,
+						'errors' => array_slice( (array) $built['errors'], 0, 3 ),
+					),
+				)
+			);
+			return array(
+				'status' => 'failed',
+				'note'   => sprintf( '%s "%s" was not created: %s', $built_type, $slug, implode( '; ', array_slice( (array) $built['errors'], 0, 2 ) ) ),
+			);
+		}
+		$existing = $this->existing( $post_type, $slug );
+		if ( null !== $existing ) {
+			// Created by an earlier run: nothing to report.
+			$is_ours = self::is_ours( $existing );
+			return array(
+				'status' => 'skipped',
+				'note'   => $is_ours ? '' : sprintf( '%s "%s" already exists for %s and was kept', $built_type, $slug, $this->theme->name() ),
+			);
+		}
+		if ( $dry_run ) {
+			return array(
+				'status' => 'created',
+				'note'   => '',
+			);
+		}
+		$id = wp_insert_post(
+			wp_slash(
+				array(
+					'post_type'    => $post_type,
+					'post_status'  => 'publish',
+					'post_name'    => $slug,
+					'post_title'   => (string) $built['title'],
+					'post_content' => (string) $built['markup'],
+				)
+			),
+			true
+		);
+		if ( is_wp_error( $id ) ) {
+			return array(
+				'status' => 'failed',
+				'note'   => sprintf( '%s "%s": %s', $built_type, $slug, $id->get_error_message() ),
+			);
+		}
+		wp_set_post_terms( $id, $this->theme->stylesheet, 'wp_theme' );
+		if ( 'wp_template_part' === $post_type ) {
+			wp_set_post_terms( $id, (string) $built['area'], 'wp_template_part_area' );
+		}
+		$item_id = Items::add(
+			$this->run_id,
+			$built_type,
+			(int) $built['source'],
+			'converted',
+			array(
+				'slug'  => $slug,
+				'theme' => $this->theme->stylesheet,
+				'base'  => (string) ( $built['base'] ?? '' ),
+			),
+			array(
+				'target_id'    => $id,
+				'written_hash' => Writer::hash( (string) get_post_field( 'post_content', $id, 'raw' ) ),
+			)
+		);
+		Logger::change(
+			'template.create',
+			array(
+				'run_id'      => $this->run_id,
+				'item_id'     => $item_id,
+				'object_type' => $built_type,
+				'object_id'   => $id,
+				'details'     => array(
+					'slug'   => $slug,
+					'theme'  => $this->theme->stylesheet,
+					'source' => (int) $built['source'],
+				),
+			)
+		);
+		return array(
+			'status' => 'created',
+			'note'   => '',
+		);
+	}
+
+	/**
+	 * Existing template or part of the target theme with this slug.
+	 *
+	 * @param string $post_type Post type.
+	 * @param string $slug      Slug.
+	 */
+	private function existing( string $post_type, string $slug ): ?int {
+		$ids = get_posts(
+			array(
+				'post_type'      => $post_type,
+				'post_status'    => array( 'publish', 'draft', 'private', 'pending', 'future' ),
+				'name'           => $slug,
+				'posts_per_page' => 1,
+				'fields'         => 'ids',
+				'no_found_rows'  => true,
+				'tax_query'      => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- One lookup per template.
+					array(
+						'taxonomy' => 'wp_theme',
+						'field'    => 'name',
+						'terms'    => $this->theme->stylesheet,
+					),
+				),
+			)
+		);
+		return array() !== $ids ? (int) $ids[0] : null;
+	}
+
+	/**
+	 * Whether a template post was created by one of our runs and not restored.
+	 *
+	 * @param int $post_id Template post ID.
+	 */
+	private static function is_ours( int $post_id ): bool {
+		$items = Items::query(
+			array(
+				'target_id' => $post_id,
+				'statuses'  => Items::ACTIVE,
+				'limit'     => 1,
+			)
+		);
+		return array() !== $items;
+	}
+
+	/**
+	 * Source part a template is recorded under (body first, then a changed part).
+	 *
+	 * @param array{slug: string, header: string, footer: string, title_bar: ThemePart|null, body: ThemePart|null} $template Template.
+	 * @param TemplatePlan                                                                                         $plan     Plan.
+	 */
+	private static function source( array $template, TemplatePlan $plan ): int {
+		if ( null !== $template['body'] ) {
+			return $template['body']->id;
+		}
+		foreach ( array( 'header', 'footer' ) as $role ) {
+			$slug = $template[ $role ];
+			if ( isset( $plan->parts[ $slug ] ) && $role !== $slug ) {
+				return $plan->parts[ $slug ]['part']->id;
+			}
+		}
+		return null !== $template['title_bar'] ? $template['title_bar']->id : 0;
+	}
+
+	/**
+	 * Template title as the Site Editor shows it.
+	 *
+	 * @param string $slug Slug.
+	 */
+	public static function title( string $slug ): string {
+		$types = get_default_block_template_types();
+		if ( isset( $types[ $slug ]['title'] ) ) {
+			return (string) $types[ $slug ]['title'];
+		}
+		$page = str_starts_with( $slug, 'page-' ) ? get_page_by_path( substr( $slug, strlen( 'page-' ) ) ) : null;
+		if ( $page instanceof \WP_Post ) {
+			/* translators: %s: page title. */
+			return sprintf( __( 'Page: %s', 'byebyebuilder' ), html_entity_decode( get_the_title( $page ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+		}
+		return ucwords( str_replace( '-', ' ', $slug ) );
+	}
+
+	/**
+	 * Whether the front page shows a static page.
+	 */
+	private static function static_front(): bool {
+		return 'page' === get_option( 'show_on_front' );
+	}
+}

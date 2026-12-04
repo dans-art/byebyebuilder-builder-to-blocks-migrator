@@ -918,4 +918,11 @@ final class ElementorAdapter implements SourceAdapter {
 		$data = get_file_data( $path, array( 'Version' => 'Version' ) );
 		return '' !== $data['Version'] ? $data['Version'] : null;
 	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function theme_parts(): array {
+		return ElementorThemeParts::collect();
+	}
 }

@@ -14,6 +14,7 @@
 
 use ByeByeBuilder\Convert\Converter;
 use ByeByeBuilder\Detect\Detector;
+use ByeByeBuilder\Theme\ThemeConverter;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -58,6 +59,17 @@ function byebyebuilder_build_corpus( array $branches ): void {
 					WP_CLI::warning( sprintf( '%d round trip: %s', $post->ID, implode( '; ', array_slice( $result->errors, 0, 3 ) ) ) );
 				}
 				$corpus[ $adapter->id() . '-' . $post->post_type . '-' . $post->ID ] = $result->markup;
+			}
+		}
+		$theme = new ThemeConverter( $adapters, 0, 'twentytwentyfive', true, array(), $branch );
+		$built = $theme->build( $theme->plan() );
+		foreach ( array( 'parts' => 'template-part', 'templates' => 'template' ) as $group => $label ) {
+			foreach ( $built[ $group ] as $slug => $object ) {
+				if ( array() !== $object['errors'] ) {
+					++$failed;
+					WP_CLI::warning( sprintf( '%s %s: %s', $label, $slug, implode( '; ', array_slice( $object['errors'], 0, 3 ) ) ) );
+				}
+				$corpus[ $label . '-' . $slug ] = $object['markup'];
 			}
 		}
 		$file = $root . '/' . $site . '-' . $branch . '.json';

@@ -109,10 +109,17 @@ export default function Run( { runId, onDone } ) {
 	const isFinished = Boolean( run ) && ! isRunning;
 	const counts = run ? postCounts( run.counts ) : {};
 	const problems = ( counts.failed || 0 ) + ( counts.skipped || 0 );
-	const stageText =
-		run && run.stage === 'patterns'
-			? __( 'Converting saved templates to patterns…', 'byebyebuilder' )
-			: '';
+	const stageTexts = {
+		patterns: __(
+			'Converting saved templates to patterns…',
+			'byebyebuilder'
+		),
+		theme: __(
+			'Creating theme templates and template parts…',
+			'byebyebuilder'
+		),
+	};
+	const stageText = ( run && stageTexts[ run.stage ] ) || '';
 	return (
 		<StepCard
 			number={ 6 }

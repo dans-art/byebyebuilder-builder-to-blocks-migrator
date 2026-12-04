@@ -95,4 +95,12 @@ interface SourceAdapter {
 	 * @param string $key Meta key.
 	 */
 	public function owns_meta( string $key ): bool;
+
+	/**
+	 * Theme Builder parts (headers, footers, title bars, bodies) with their
+	 * display conditions resolved to template slugs (D50).
+	 *
+	 * @return array<int, \ByeByeBuilder\Theme\ThemePart>
+	 */
+	public function theme_parts(): array;
 }

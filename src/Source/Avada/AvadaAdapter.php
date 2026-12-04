@@ -789,4 +789,11 @@ final class AvadaAdapter implements SourceAdapter {
 		$is_valid = false !== $decoded && mb_check_encoding( $decoded, 'UTF-8' );
 		return $is_valid ? $decoded : $content;
 	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function theme_parts(): array {
+		return AvadaThemeParts::collect();
+	}
 }

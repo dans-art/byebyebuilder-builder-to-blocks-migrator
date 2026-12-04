@@ -142,7 +142,7 @@ final class Items {
 	/**
 	 * Items matching filters, newest first.
 	 *
-	 * @param array<string, mixed> $filters run_id, object_type, object_ids (int[]), statuses (string[]), limit.
+	 * @param array<string, mixed> $filters run_id, object_type, object_ids (int[]), target_id, statuses (string[]), limit.
 	 * @return array<int, array<string, mixed>>
 	 */
 	public static function query( array $filters ): array {
@@ -162,6 +162,10 @@ final class Items {
 		if ( array() !== $ids ) {
 			$where[] = 'object_id IN (' . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ')';
 			$args    = array_merge( $args, $ids );
+		}
+		if ( ! empty( $filters['target_id'] ) ) {
+			$where[] = 'target_id = %d';
+			$args[]  = (int) $filters['target_id'];
 		}
 		$statuses = array_map( 'strval', (array) ( $filters['statuses'] ?? array() ) );
 		if ( array() !== $statuses ) {

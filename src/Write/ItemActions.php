@@ -16,6 +16,7 @@ use ByeByeBuilder\Detect\Detector;
 use ByeByeBuilder\Log\Logger;
 use ByeByeBuilder\Patterns\PatternCleanup;
 use ByeByeBuilder\Source\SourceAdapter;
+use ByeByeBuilder\Theme\TemplateCleanup;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -55,21 +56,45 @@ final class ItemActions {
 	}
 
 	/**
-	 * Patterns a convert run created that are still in place.
+	 * Object types a run creates (patterns, template parts, templates).
+	 */
+	public const CREATED_TYPES = array( 'source_template', 'template_part', 'template' );
+
+	/**
+	 * Objects a convert or theme run created that are still in place.
 	 *
-	 * @param int $run_id Convert run ID.
+	 * @param int $run_id Run ID.
 	 * @return array<int, array<string, mixed>>
 	 */
-	public static function run_patterns( int $run_id ): array {
+	public static function run_created( int $run_id ): array {
 		if ( $run_id <= 0 ) {
 			return array();
 		}
-		return Items::query(
-			array(
-				'run_id'      => $run_id,
-				'object_type' => 'source_template',
-				'statuses'    => array( 'converted' ),
-			)
+		$items = array();
+		foreach ( self::CREATED_TYPES as $object_type ) {
+			$found = Items::query(
+				array(
+					'run_id'      => $run_id,
+					'object_type' => $object_type,
+					'statuses'    => array( 'converted' ),
+				)
+			);
+			$items = array_merge( $items, $found );
+		}
+		return $items;
+	}
+
+	/**
+	 * Number of created objects per kind: patterns and templates (parts included).
+	 *
+	 * @param array<int, array<string, mixed>> $created Items from run_created().
+	 * @return array{patterns: int, templates: int}
+	 */
+	public static function created_counts( array $created ): array {
+		$patterns = count( array_filter( $created, static fn( array $item ): bool => 'source_template' === $item['object_type'] ) );
+		return array(
+			'patterns'  => $patterns,
+			'templates' => count( $created ) - $patterns,
 		);
 	}
 
@@ -99,16 +124,18 @@ final class ItemActions {
 	}
 
 	/**
-	 * Restores posts and, for a whole run, removes the patterns it created.
+	 * Restores posts and, for a whole run, removes the templates, template
+	 * parts and patterns it created (templates first: they may reference
+	 * patterns, which are only removed when nothing references them).
 	 *
 	 * @param array<int, array<string, mixed>> $items    Active items.
-	 * @param array<int, array<string, mixed>> $patterns Pattern items (run restore).
-	 * @param int                              $from_run Convert run being restored (0 = single posts).
+	 * @param array<int, array<string, mixed>> $created  Created objects (run restore, see run_created()).
+	 * @param int                              $from_run Run being restored (0 = single posts).
 	 * @param bool                             $force    Also restore posts edited after conversion.
 	 * @return array{run_id: int, counts: array<string, int>, rows: array<int, array<string, mixed>>, kept: array<int, string>}
 	 * @throws \RuntimeException When another run holds the lock.
 	 */
-	public static function restore( array $items, array $patterns, int $from_run, bool $force ): array {
+	public static function restore( array $items, array $created, int $from_run, bool $force ): array {
 		$run_id = self::start_run(
 			'restore',
 			array(
@@ -125,12 +152,20 @@ final class ItemActions {
 			$counts[ $status ] = ( $counts[ $status ] ?? 0 ) + 1;
 			$rows[]            = $row;
 		}
-		$kept = array();
+		$kept      = array();
+		$patterns  = array_filter( $created, static fn( array $item ): bool => 'source_template' === $item['object_type'] );
+		$templates = array_diff_key( $created, $patterns );
+		if ( array() !== $templates ) {
+			$removed                     = TemplateCleanup::remove( array_values( $templates ), $run_id );
+			$kept                       += $removed['kept'];
+			$counts['templates_removed'] = $removed['removed'];
+			$counts['templates_kept']    = count( $removed['kept'] );
+		}
 		if ( array() !== $patterns ) {
-			$removed                    = PatternCleanup::remove( $patterns, $run_id );
-			$kept                       = $removed['kept'];
+			$removed                    = PatternCleanup::remove( array_values( $patterns ), $run_id );
+			$kept                      += $removed['kept'];
 			$counts['patterns_removed'] = $removed['removed'];
-			$counts['patterns_kept']    = count( $kept );
+			$counts['patterns_kept']    = count( $removed['kept'] );
 		}
 		Runs::finish( $run_id, 'done', $counts );
 		return array(

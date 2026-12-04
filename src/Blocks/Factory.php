@@ -62,6 +62,17 @@ final class Factory {
 		'core/block'             => Markup\BlockReference::class,
 		'core/query'             => Markup\Query::class,
 		'core/post-template'     => Markup\PostTemplate::class,
+		'core/comments'          => Markup\Comments::class,
+	);
+
+	/**
+	 * Dynamic blocks that save only their inner blocks.
+	 */
+	private const INNER_ONLY = array(
+		'core/query-pagination',
+		'core/comment-template',
+		'core/comments-pagination',
+		'core/query-no-results',
 	);
 
 	/**
@@ -80,6 +91,26 @@ final class Factory {
 		'core/post-terms',
 		'core/search',
 		'core/query-title',
+		'core/template-part',
+		'core/navigation',
+		'core/term-description',
+		'core/post-navigation-link',
+		'core/avatar',
+		'core/post-author',
+		'core/post-author-biography',
+		'core/query-pagination-previous',
+		'core/query-pagination-numbers',
+		'core/query-pagination-next',
+		'core/comments-title',
+		'core/comment-author-name',
+		'core/comment-date',
+		'core/comment-content',
+		'core/comment-reply-link',
+		'core/comment-edit-link',
+		'core/comments-pagination-previous',
+		'core/comments-pagination-numbers',
+		'core/comments-pagination-next',
+		'core/post-comments-form',
 	);
 
 	/**
@@ -109,7 +140,10 @@ final class Factory {
 	 * @param string $name Block name.
 	 */
 	public function can_make( string $name ): bool {
-		$has_markup = isset( self::MARKUP[ $name ] ) || in_array( $name, self::DYNAMIC, true );
+		$is_static     = isset( self::MARKUP[ $name ] );
+		$is_dynamic    = in_array( $name, self::DYNAMIC, true );
+		$is_inner_only = in_array( $name, self::INNER_ONLY, true );
+		$has_markup    = $is_static || $is_dynamic || $is_inner_only;
 		return $has_markup && $this->caps->has_block( $name );
 	}
 
@@ -126,6 +160,7 @@ final class Factory {
 			throw new \InvalidArgumentException( esc_html( sprintf( 'Block %s is not available for WordPress %s.', $name, $this->caps->effective_version() ) ) );
 		}
 		$attrs = $this->apply_capabilities( $attrs );
+		$attrs = $this->bind_post_date( $name, $attrs );
 		if ( ! $this->caps->supports_anchor( $name ) ) {
 			unset( $attrs['anchor'] );
 		}
@@ -161,14 +196,43 @@ final class Factory {
 	}
 
 	/**
+	 * From 6.9 the editor binds core/post-date to the post's date and saves the
+	 * binding; add it so the saved markup matches.
+	 *
+	 * @param string               $name  Block name.
+	 * @param array<string, mixed> $attrs Attributes.
+	 * @return array<string, mixed>
+	 */
+	private function bind_post_date( string $name, array $attrs ): array {
+		$is_post_date = 'core/post-date' === $name;
+		$has_binding  = isset( $attrs['metadata']['bindings']['datetime'] );
+		$can_bind     = $this->caps->has_feature( 'post_date_binding' );
+		if ( ! $is_post_date || $has_binding || ! $can_bind ) {
+			return $attrs;
+		}
+		$attrs['metadata']['bindings']['datetime'] = array(
+			'source' => 'core/post-data',
+			'args'   => array( 'field' => 'date' ),
+		);
+		return $attrs;
+	}
+
+	/**
 	 * Lazily creates a markup instance.
 	 *
 	 * @param string $name Block name.
 	 */
 	private function markup( string $name ): Markup\BlockMarkup {
 		if ( ! isset( $this->instances[ $name ] ) ) {
-			$class                    = self::MARKUP[ $name ] ?? null;
-			$this->instances[ $name ] = null !== $class ? new $class() : new Markup\DynamicLeaf( $name );
+			$class         = self::MARKUP[ $name ] ?? null;
+			$is_inner_only = in_array( $name, self::INNER_ONLY, true );
+			$instance      = new Markup\DynamicLeaf( $name );
+			if ( null !== $class ) {
+				$instance = new $class();
+			} elseif ( $is_inner_only ) {
+				$instance = new Markup\InnerOnly( $name );
+			}
+			$this->instances[ $name ] = $instance;
 		}
 		return $this->instances[ $name ];
 	}
@@ -179,6 +243,6 @@ final class Factory {
 	 * @return array<int, string>
 	 */
 	public static function known_blocks(): array {
-		return array_merge( array_keys( self::MARKUP ), self::DYNAMIC );
+		return array_merge( array_keys( self::MARKUP ), self::DYNAMIC, self::INNER_ONLY );
 	}
 }

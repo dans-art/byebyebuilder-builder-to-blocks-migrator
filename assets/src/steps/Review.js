@@ -48,7 +48,10 @@ const FIELDS = [
 		id: 'status',
 		label: __( 'Status', 'byebyebuilder' ),
 		elements: Object.entries( STATUS_LABELS ).map(
-			( [ value, label ] ) => ( { value, label } )
+			( [ value, label ] ) => ( {
+				value,
+				label,
+			} )
 		),
 		filterBy: { operators: [ 'isAny' ] },
 	},
@@ -283,17 +286,21 @@ export default function Review( { runId, onRestart } ) {
 
 	const items = data ? data.items : [];
 	const restorable = items.filter( isRestorable );
+	const created = ( data && data.created ) || { patterns: 0, templates: 0 };
+	const hasCreated = created.patterns + created.templates > 0;
+	const theme = data ? data.run.counts.theme : null;
 	const restoreRun = () =>
 		setConfirm( {
 			title: __( 'Restore the whole run?', 'byebyebuilder' ),
 			text: sprintf(
-				/* translators: 1: number of posts, 2: number of patterns. */
+				/* translators: 1: number of posts, 2: number of templates and template parts, 3: number of patterns. */
 				__(
-					'%1$d posts get their builder content back, and up to %2$d patterns this run created are deleted (edited or still used patterns are kept).',
+					'%1$d posts get their builder content back. Up to %2$d templates and template parts and %3$d patterns this run created are deleted (edited ones, and patterns still in use, are kept).',
 					'byebyebuilder'
 				),
 				restorable.length,
-				data.patterns
+				created.templates,
+				created.patterns
 			),
 			label: __( 'Restore run', 'byebyebuilder' ),
 			run: () => perform( '/restore', { run: runId } ),
@@ -306,7 +313,7 @@ export default function Review( { runId, onRestart } ) {
 			onNext={ onRestart }
 			nextLabel={ __( 'Start a new conversion', 'byebyebuilder' ) }
 			extraActions={
-				( restorable.length > 0 || ( data && data.patterns > 0 ) ) && (
+				( restorable.length > 0 || hasCreated ) && (
 					<Button
 						variant="secondary"
 						isDestructive
@@ -349,6 +356,32 @@ export default function Review( { runId, onRestart } ) {
 							: __( 'overwrite', 'byebyebuilder' )
 					) }
 				</p>
+			) }
+			{ theme && theme.created + theme.skipped + theme.failed > 0 && (
+				<p>
+					{ sprintf(
+						/* translators: 1: created, 2: kept, 3: failed templates and template parts. */
+						__(
+							'Theme templates and parts: %1$d created, %2$d kept, %3$d failed. Edit them in Appearance → Editor after you switch the theme.',
+							'byebyebuilder'
+						),
+						theme.created,
+						theme.skipped,
+						theme.failed
+					) }
+				</p>
+			) }
+			{ theme && theme.notes && theme.notes.length > 0 && (
+				<details>
+					<summary>
+						{ __( 'Theme template notes', 'byebyebuilder' ) }
+					</summary>
+					<ul>
+						{ theme.notes.map( ( note, index ) => (
+							<li key={ index }>{ note }</li>
+						) ) }
+					</ul>
+				</details>
 			) }
 			<Table
 				data={ items }

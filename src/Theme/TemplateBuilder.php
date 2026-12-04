@@ -1,0 +1,345 @@
+<?php
+/**
+ * Composes template markup from planned parts (D50).
+ *
+ * @package ByeByeBuilder
+ */
+
+declare(strict_types=1);
+
+namespace ByeByeBuilder\Theme;
+
+use ByeByeBuilder\Blocks\Block;
+use ByeByeBuilder\Blocks\Factory;
+use ByeByeBuilder\Blocks\Serializer;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * A template with a converted body is header part + `main` group + footer
+ * part. Without a body, the theme's own template (or the next one in the
+ * hierarchy) is reused and only its header/footer parts are swapped, so the
+ * theme's design stays.
+ */
+final class TemplateBuilder {
+
+	/**
+	 * Creates the builder.
+	 *
+	 * @param Factory    $factory      Block factory for the target version.
+	 * @param ThemeFiles $theme        Target theme.
+	 * @param bool       $static_front Whether the front page shows a static page.
+	 */
+	public function __construct(
+		private readonly Factory $factory,
+		private readonly ThemeFiles $theme,
+		private readonly bool $static_front = true,
+	) {}
+
+	/**
+	 * Template markup.
+	 *
+	 * @param array{slug: string, header: string, footer: string, title_bar: ThemePart|null, body: ThemePart|null} $template  Planned template.
+	 * @param array<int, array<int, Block>>                                                                        $converted Source part ID → converted blocks.
+	 * @return array{markup: string, base: string, errors: array<int, string>}
+	 */
+	public function build( array $template, array $converted ): array {
+		$title_bar = null !== $template['title_bar'] ? ( $converted[ $template['title_bar']->id ] ?? array() ) : array();
+		if ( null !== $template['body'] ) {
+			return $this->with_body( $template, $title_bar, $converted[ $template['body']->id ] ?? array() );
+		}
+		$base = $this->base( $template['slug'] );
+		if ( null === $base ) {
+			return array(
+				'markup' => '',
+				'base'   => '',
+				'errors' => array( 'the target theme has no template to start from' ),
+			);
+		}
+		return array(
+			'markup' => $this->swap_parts( (string) $this->theme->template( $base ), $template, $title_bar ),
+			'base'   => $base,
+			'errors' => array(),
+		);
+	}
+
+	/**
+	 * Header part + main (title bar + body) + footer part.
+	 *
+	 * @param array{slug: string, header: string, footer: string, title_bar: ThemePart|null, body: ThemePart|null} $template  Template.
+	 * @param array<int, Block>                                                                                    $title_bar Title bar blocks.
+	 * @param array<int, Block>                                                                                    $body      Body blocks.
+	 * @return array{markup: string, base: string, errors: array<int, string>}
+	 */
+	private function with_body( array $template, array $title_bar, array $body ): array {
+		$blocks = array();
+		if ( '' !== $template['header'] ) {
+			$blocks[] = $this->part_block( $template['header'], 'header' );
+		}
+		$blocks[] = $this->factory->make(
+			'core/group',
+			array(
+				'tagName' => 'main',
+				'layout'  => array( 'type' => 'default' ),
+			),
+			array_merge( $title_bar, $body )
+		);
+		if ( '' !== $template['footer'] ) {
+			$blocks[] = $this->part_block( $template['footer'], 'footer' );
+		}
+		$markup = Serializer::serialize( $blocks );
+		return array(
+			'markup' => $markup,
+			'base'   => '',
+			'errors' => Serializer::round_trip_errors( $markup, $blocks ),
+		);
+	}
+
+	/**
+	 * Template part block.
+	 *
+	 * @param string $slug Part slug.
+	 * @param string $area header or footer.
+	 */
+	private function part_block( string $slug, string $area ): Block {
+		return $this->factory->make(
+			'core/template-part',
+			array(
+				'slug'    => $slug,
+				'tagName' => $area,
+			)
+		);
+	}
+
+	/**
+	 * First theme template for a slug or its fallbacks.
+	 *
+	 * @param string $slug Slug.
+	 */
+	public function base( string $slug ): ?string {
+		$available = $this->theme->template_slugs();
+		foreach ( array_merge( array( $slug ), Hierarchy::fallbacks( $slug, $this->static_front ) ) as $candidate ) {
+			if ( in_array( $candidate, $available, true ) ) {
+				return $candidate;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Theme template with header/footer parts replaced or removed, and the
+	 * title bar placed at the start of `main`.
+	 *
+	 * @param string                                                                                               $markup    Theme template.
+	 * @param array{slug: string, header: string, footer: string, title_bar: ThemePart|null, body: ThemePart|null} $template  Template.
+	 * @param array<int, Block>                                                                                    $title_bar Title bar blocks.
+	 */
+	private function swap_parts( string $markup, array $template, array $title_bar ): string {
+		$blocks = self::drop_removed( $this->replace_parts( parse_blocks( $markup ), $template ) );
+		if ( array() !== $title_bar ) {
+			$extra  = parse_blocks( Serializer::serialize( $title_bar ) );
+			$extra  = array_values( array_filter( $extra, static fn( array $block ): bool => null !== $block['blockName'] ) );
+			$placed = false;
+			$blocks = $this->prepend_to_main( $blocks, $extra, $placed );
+			if ( ! $placed ) {
+				$blocks = array_merge( $extra, $blocks );
+			}
+		}
+		return self::serialize( $blocks );
+	}
+
+	/**
+	 * Serializes parsed blocks with the editor's spacing: no whitespace inside
+	 * wrappers around inner blocks, a blank line between blocks. Theme files
+	 * are often indented; this keeps the Site Editor from re-saving them.
+	 *
+	 * @param array<int, array<string, mixed>> $blocks Parsed blocks.
+	 */
+	private static function serialize( array $blocks ): string {
+		$blocks = array_filter( $blocks, static fn( array $block ): bool => ! self::is_whitespace( $block ) );
+		$out    = array();
+		foreach ( $blocks as $block ) {
+			$out[] = serialize_block( self::tidy( $block ) );
+		}
+		return implode( "\n\n", $out );
+	}
+
+	/**
+	 * Normalizes whitespace in a block's innerContent, recursively: the
+	 * wrapper starts and ends on its own line, inner blocks touch the
+	 * wrapper and are separated by a blank line.
+	 *
+	 * @param array<string, mixed> $block Parsed block.
+	 * @return array<string, mixed>
+	 */
+	private static function tidy( array $block ): array {
+		$block['innerBlocks'] = array_map( array( self::class, 'tidy' ), $block['innerBlocks'] );
+		$content              = $block['innerContent'];
+		$count                = count( $content );
+		$has_html             = '' !== trim( (string) ( $block['innerHTML'] ?? '' ) );
+		if ( ! $has_html ) {
+			return $block;
+		}
+		foreach ( $content as $index => $chunk ) {
+			if ( null === $chunk ) {
+				continue;
+			}
+			$before_block = $index + 1 < $count && null === $content[ $index + 1 ];
+			$after_block  = $index > 0 && null === $content[ $index - 1 ];
+			$is_blank     = '' === trim( $chunk );
+			if ( $is_blank && $before_block && $after_block ) {
+				$content[ $index ] = "\n\n";
+				continue;
+			}
+			if ( $before_block ) {
+				$chunk = rtrim( $chunk );
+			}
+			if ( $after_block ) {
+				$chunk = ltrim( $chunk );
+			}
+			$content[ $index ] = $chunk;
+		}
+		// The editor puts the wrapper on its own lines: "-->\n<div>…</div>\n<!--".
+		$last = $count - 1;
+		if ( null !== $content[0] ) {
+			$content[0] = "\n" . ltrim( $content[0] );
+		}
+		if ( null !== $content[ $last ] ) {
+			$content[ $last ] = rtrim( $content[ $last ] ) . "\n";
+		}
+		$block['innerContent'] = $content;
+		return $block;
+	}
+
+	/**
+	 * Whether a parsed block is whitespace between blocks.
+	 *
+	 * @param array<string, mixed> $block Parsed block.
+	 */
+	private static function is_whitespace( array $block ): bool {
+		return null === $block['blockName'] && '' === trim( (string) $block['innerHTML'] );
+	}
+
+	/**
+	 * Replaces header/footer template parts; '' marks them for removal (the
+	 * caller drops the markers).
+	 *
+	 * @param array<int, array<string, mixed>>                                                                     $blocks   Parsed blocks.
+	 * @param array{slug: string, header: string, footer: string, title_bar: ThemePart|null, body: ThemePart|null} $template Template.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function replace_parts( array $blocks, array $template ): array {
+		$out = array();
+		foreach ( $blocks as $block ) {
+			$is_part = 'core/template-part' === $block['blockName'];
+			$role    = $is_part ? self::part_role( (array) $block['attrs'] ) : null;
+			if ( null !== $role ) {
+				$slug = $template[ $role ];
+				if ( '' === $slug ) {
+					$out[] = self::removed();
+					continue;
+				}
+				$block['attrs']['slug'] = $slug;
+				unset( $block['attrs']['theme'] );
+			}
+			if ( array() !== $block['innerBlocks'] ) {
+				$block = self::without_removed( $block, $this->replace_parts( $block['innerBlocks'], $template ) );
+			}
+			$out[] = $block;
+		}
+		return $out;
+	}
+
+	/**
+	 * Sets a block's inner blocks, dropping removed ones and their placeholders.
+	 *
+	 * @param array<string, mixed>             $block    Parent block.
+	 * @param array<int, array<string, mixed>> $children Children with removal markers.
+	 * @return array<string, mixed>
+	 */
+	private static function without_removed( array $block, array $children ): array {
+		$content = array();
+		$index   = 0;
+		foreach ( $block['innerContent'] as $chunk ) {
+			if ( null !== $chunk ) {
+				$content[] = $chunk;
+				continue;
+			}
+			$is_removed = '__removed' === ( $children[ $index ]['blockName'] ?? '' );
+			if ( ! $is_removed ) {
+				$content[] = null;
+			}
+			++$index;
+		}
+		$block['innerContent'] = $content;
+		$block['innerBlocks']  = self::drop_removed( $children );
+		return $block;
+	}
+
+	/**
+	 * Which role a theme template part plays: by area, else by slug.
+	 *
+	 * @param array<string, mixed> $attrs Attributes.
+	 */
+	private static function part_role( array $attrs ): ?string {
+		$area = (string) ( $attrs['area'] ?? '' );
+		$slug = (string) ( $attrs['slug'] ?? '' );
+		foreach ( array( ThemePart::HEADER, ThemePart::FOOTER ) as $role ) {
+			$by_area = $role === $area;
+			$by_slug = '' === $area && ( $role === $slug || str_starts_with( $slug, $role . '-' ) );
+			if ( $by_area || $by_slug ) {
+				return $role;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Inserts blocks at the start of the first `main` group.
+	 *
+	 * @param array<int, array<string, mixed>> $blocks Parsed blocks.
+	 * @param array<int, array<string, mixed>> $extra  Blocks to insert.
+	 * @param bool                             $placed Set once inserted.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function prepend_to_main( array $blocks, array $extra, bool &$placed ): array {
+		foreach ( $blocks as $index => $block ) {
+			if ( $placed ) {
+				break;
+			}
+			$is_main = 'main' === ( $block['attrs']['tagName'] ?? '' );
+			if ( $is_main ) {
+				$block['innerBlocks']  = array_merge( $extra, $block['innerBlocks'] );
+				$opening               = array_shift( $block['innerContent'] );
+				$block['innerContent'] = array_merge( array( $opening ), array_fill( 0, count( $extra ), null ), $block['innerContent'] );
+				$blocks[ $index ]      = $block;
+				$placed                = true;
+				break;
+			}
+			if ( array() !== $block['innerBlocks'] ) {
+				$block['innerBlocks'] = $this->prepend_to_main( $block['innerBlocks'], $extra, $placed );
+				$blocks[ $index ]     = $block;
+			}
+		}
+		return $blocks;
+	}
+
+	/**
+	 * Marker for a removed block.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function removed(): array {
+		return array( 'blockName' => '__removed' );
+	}
+
+	/**
+	 * Drops removal markers from a block list and from parents' innerContent.
+	 *
+	 * @param array<int, array<string, mixed>> $blocks Blocks.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function drop_removed( array $blocks ): array {
+		return array_values( array_filter( $blocks, static fn( array $block ): bool => '__removed' !== $block['blockName'] ) );
+	}
+}

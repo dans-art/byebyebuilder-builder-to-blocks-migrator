@@ -17,8 +17,8 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * A run is a chain of actions in group `byebyebuilder`: the first converts the
- * patterns, each next one converts posts until its time budget is used and then
- * queues the following step. The chain keeps one run strictly sequential.
+ * patterns, the second the theme templates (D50), each next one converts posts
+ * until its time budget is used and then queues the following step. The chain keeps one run strictly sequential.
  */
 final class JobRunner {
 
@@ -167,9 +167,17 @@ final class JobRunner {
 		$options = (array) $run['options'];
 		$handler = new ConvertRun( $run_id, $options );
 		try {
-			if ( 'patterns' === ( $counts['stage'] ?? 'patterns' ) ) {
+			$stage = (string) ( $counts['stage'] ?? 'patterns' );
+			if ( 'patterns' === $stage ) {
 				$counts['patterns'] = $handler->patterns();
-				$counts['stage']    = 'posts';
+				$counts['stage']    = 'theme';
+				Runs::progress( $run_id, $counts );
+				self::enqueue( $run_id );
+				return;
+			}
+			if ( 'theme' === $stage ) {
+				$counts['theme'] = $handler->theme();
+				$counts['stage'] = 'posts';
 				Runs::progress( $run_id, $counts );
 				self::enqueue( $run_id );
 				return;

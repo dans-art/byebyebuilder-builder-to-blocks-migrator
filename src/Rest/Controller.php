@@ -401,10 +401,10 @@ final class Controller {
 		);
 		return new WP_REST_Response(
 			array(
-				'run'      => self::run_summary( $run ),
-				'items'    => self::run_items( (int) $run['id'] ),
-				'patterns' => count( ItemActions::run_patterns( (int) $run['id'] ) ),
-				'log'      => array_map( array( self::class, 'log_row' ), $log ),
+				'run'     => self::run_summary( $run ),
+				'items'   => self::run_items( (int) $run['id'] ),
+				'created' => ItemActions::created_counts( ItemActions::run_created( (int) $run['id'] ) ),
+				'log'     => array_map( array( self::class, 'log_row' ), $log ),
 			)
 		);
 	}
@@ -481,13 +481,13 @@ final class Controller {
 		if ( array() === $post_ids && 0 === $from_run ) {
 			return new WP_Error( 'byebyebuilder_selection', __( 'Give post IDs or a run.', 'byebyebuilder' ), array( 'status' => 400 ) );
 		}
-		$items    = ItemActions::select( $post_ids, $from_run, Items::ACTIVE );
-		$patterns = array() === $post_ids ? ItemActions::run_patterns( $from_run ) : array();
-		if ( array() === $items && array() === $patterns ) {
+		$items   = ItemActions::select( $post_ids, $from_run, Items::ACTIVE );
+		$created = array() === $post_ids ? ItemActions::run_created( $from_run ) : array();
+		if ( array() === $items && array() === $created ) {
 			return new WP_Error( 'byebyebuilder_nothing', __( 'Nothing to restore.', 'byebyebuilder' ), array( 'status' => 400 ) );
 		}
 		try {
-			$result = ItemActions::restore( $items, $patterns, $from_run, (bool) $request['force'] );
+			$result = ItemActions::restore( $items, $created, $from_run, (bool) $request['force'] );
 		} catch ( \RuntimeException $error ) {
 			return new WP_Error( 'byebyebuilder_busy', $error->getMessage(), array( 'status' => 409 ) );
 		}

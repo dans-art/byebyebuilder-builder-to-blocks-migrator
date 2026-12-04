@@ -1,6 +1,6 @@
 <?php
 /**
- * One convert run: patterns first, then one post at a time (§9, §13).
+ * One convert run: patterns, then theme templates, then one post at a time (§9, §13).
  *
  * @package ByeByeBuilder
  */
@@ -18,6 +18,7 @@ use ByeByeBuilder\Patterns\PatternConverter;
 use ByeByeBuilder\Scan\Environment;
 use ByeByeBuilder\Scan\PostReport;
 use ByeByeBuilder\Scan\Scanner;
+use ByeByeBuilder\Theme\ThemeConverter;
 use ByeByeBuilder\Write\Writer;
 
 defined( 'ABSPATH' ) || exit;
@@ -31,7 +32,7 @@ final class ConvertRun {
 	/**
 	 * Run types that hold the site lock (one at a time, §13).
 	 */
-	public const LOCKING_TYPES = array( 'convert', 'apply', 'restore', 'freeze', 'cleanup' );
+	public const LOCKING_TYPES = array( 'convert', 'theme', 'apply', 'restore', 'freeze', 'cleanup' );
 
 	/**
 	 * Scan statuses that may be converted.
@@ -244,6 +245,38 @@ final class ConvertRun {
 			'created' => $created,
 			'failed'  => $failed,
 		);
+	}
+
+	/**
+	 * Converts Theme Builder parts and Avada Layouts into template parts and
+	 * templates of the target theme (D50), after the patterns and before any
+	 * page. A failure here is reported and never stops the posts.
+	 *
+	 * @return array{created: int, skipped: int, failed: int, notes: array<int, string>}
+	 */
+	public function theme(): array {
+		$patterns  = $this->patterns ?? PatternConverter::existing_map();
+		$converter = new ThemeConverter(
+			$this->detector->adapters(),
+			$this->run_id,
+			(string) $this->options['target_theme'],
+			$this->migrates_css(),
+			$patterns,
+			$this->options['target_wp']
+		);
+		try {
+			return $converter->convert_all( (bool) $this->options['dry_run'] );
+		} catch ( \Throwable $error ) {
+			Logger::error( 'theme.convert', $error, array( 'run_id' => $this->run_id ) );
+			return array(
+				'created' => 0,
+				'skipped' => 0,
+				'failed'  => 1,
+				'notes'   => array( 'Theme templates: ' . $error->getMessage() ),
+			);
+		} finally {
+			wp_cache_flush_runtime();
+		}
 	}
 
 	/**

@@ -1,0 +1,64 @@
+<?php
+/**
+ * Removes templates and template parts created by a run (§9 Snapshots and rollback).
+ *
+ * @package ByeByeBuilder
+ */
+
+declare(strict_types=1);
+
+namespace ByeByeBuilder\Theme;
+
+use ByeByeBuilder\Data\Items;
+use ByeByeBuilder\Log\Logger;
+use ByeByeBuilder\Write\Writer;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Deletes a created template or part unless it was edited after conversion.
+ */
+final class TemplateCleanup {
+
+	/**
+	 * Removes the posts of template / template_part items.
+	 *
+	 * @param array<int, array<string, mixed>> $items  Items with status converted.
+	 * @param int                              $run_id Restore run.
+	 * @return array{removed: int, kept: array<int, string>}
+	 */
+	public static function remove( array $items, int $run_id ): array {
+		$removed = 0;
+		$kept    = array();
+		foreach ( $items as $item ) {
+			$post_id = (int) $item['target_id'];
+			$post    = get_post( $post_id );
+			if ( ! $post instanceof \WP_Post ) {
+				Items::update( (int) $item['id'], array( 'status' => 'restored' ) );
+				continue;
+			}
+			$edited = Writer::hash( (string) $post->post_content ) !== (string) $item['written_hash'];
+			if ( $edited ) {
+				$kept[ $post_id ] = sprintf( '%s "%s" edited after conversion', $item['object_type'], $post->post_name );
+				continue;
+			}
+			wp_delete_post( $post_id, true );
+			Items::update( (int) $item['id'], array( 'status' => 'restored' ) );
+			Logger::change(
+				'template.delete',
+				array(
+					'run_id'      => $run_id,
+					'item_id'     => (int) $item['id'],
+					'object_type' => (string) $item['object_type'],
+					'object_id'   => $post_id,
+					'details'     => array( 'slug' => $post->post_name ),
+				)
+			);
+			++$removed;
+		}
+		return array(
+			'removed' => $removed,
+			'kept'    => $kept,
+		);
+	}
+}
