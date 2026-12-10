@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Source\Elementor;
 
+use ByeByeBuilder\Cleanup\Inventory;
 use ByeByeBuilder\Convert\HtmlTree;
 use ByeByeBuilder\Detect\DetectResult;
 use ByeByeBuilder\IR\Document;
@@ -960,6 +961,44 @@ final class ElementorAdapter implements SourceAdapter {
 		}
 		$data = get_file_data( $path, array( 'Version' => 'Version' ) );
 		return '' !== $data['Version'] ? $data['Version'] : null;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * Spec list (§5) checked with `inventory elementor --discover` on Elementor
+	 * + Pro 4.4 (adds e_editor_counter and __elementor_* meta).
+	 */
+	public function inventory(): Inventory {
+		return new Inventory(
+			'elementor',
+			array(
+				Inventory::POST_META  => array( 'prefixes' => array( '_elementor_', '__elementor_' ) ),
+				Inventory::OPTIONS    => array(
+					'exact'    => array( 'e_editor_counter' ),
+					'prefixes' => array( 'elementor_', 'elementor-', '_elementor_' ),
+				),
+				Inventory::USER_META  => array( 'prefixes' => array( 'elementor_', '_elementor_' ) ),
+				Inventory::CRON       => array( 'prefixes' => array( 'elementor' ) ),
+				Inventory::POST_TYPES => array( 'exact' => array( 'elementor_library', 'elementor_snippet', 'elementor_font', 'elementor_icons', 'e-floating-buttons' ) ),
+				Inventory::TAXONOMIES => array( 'exact' => array( 'elementor_library_type', 'elementor_library_category', 'elementor_font_type' ) ),
+				Inventory::TABLES     => array( 'exact' => array( 'e_events', 'e_submissions', 'e_submissions_values', 'e_submissions_actions_log', 'e_notes', 'e_notes_users_relations' ) ),
+				Inventory::FILES      => array( 'exact' => array( 'elementor' ) ),
+			),
+			array(
+				Inventory::POST_META  => array( 'elementor', '_elementor', '__elementor' ),
+				Inventory::OPTIONS    => array( 'elementor', '_elementor', 'e_editor' ),
+				Inventory::USER_META  => array( 'elementor', '_elementor' ),
+				Inventory::CRON       => array( 'elementor' ),
+				Inventory::POST_TYPES => array( 'elementor', 'e-' ),
+				Inventory::TAXONOMIES => array( 'elementor' ),
+				Inventory::TABLES     => array( 'e_', 'elementor' ),
+				Inventory::FILES      => array( 'elementor' ),
+			),
+			array(),
+			array( 'e-landing-page' ),
+			array( 'e_submissions', 'e_submissions_values', 'e_submissions_actions_log' )
+		);
 	}
 
 	/**

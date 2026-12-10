@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Source;
 
+use ByeByeBuilder\Cleanup\Inventory;
 use ByeByeBuilder\Detect\DetectResult;
 use ByeByeBuilder\IR\Document;
 use ByeByeBuilder\IR\Node;
@@ -103,4 +104,9 @@ interface SourceAdapter {
 	 * @return array<int, \ByeByeBuilder\Theme\ThemePart>
 	 */
 	public function theme_parts(): array;
+
+	/**
+	 * What the builder leaves behind, for Remove Dependency (§4, §5, §10).
+	 */
+	public function inventory(): Inventory;
 }

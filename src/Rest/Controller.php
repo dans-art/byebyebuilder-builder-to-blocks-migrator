@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace ByeByeBuilder\Rest;
 
 use ByeByeBuilder\Capabilities\Capabilities;
+use ByeByeBuilder\Cleanup\InventoryScanner;
 use ByeByeBuilder\Convert\ConvertRun;
 use ByeByeBuilder\Data\Items;
 use ByeByeBuilder\Data\Runs;
@@ -61,6 +62,17 @@ final class Controller {
 		);
 		self::route( '/status', $read, 'status' );
 		self::route( '/themes', $read, 'themes' );
+		self::route(
+			'/inventory/(?P<builder>[a-z_-]+)',
+			$read,
+			'inventory',
+			array(
+				'builder' => array(
+					'type'     => 'string',
+					'required' => true,
+				),
+			)
+		);
 		self::route(
 			'/deactivate',
 			$write,
@@ -223,6 +235,21 @@ final class Controller {
 	public static function deactivate( WP_REST_Request $request ): WP_REST_Response {
 		$ids = array_map( 'strval', (array) $request['items'] );
 		return new WP_REST_Response( Deactivation::run( $ids ) );
+	}
+
+	/**
+	 * What a builder left on this site (read-only, §10).
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function inventory( WP_REST_Request $request ) {
+		$adapter = ( new Detector() )->adapter( (string) $request['builder'] );
+		if ( null === $adapter ) {
+			return new WP_Error( 'byebyebuilder_builder', __( 'Unknown builder.', 'byebyebuilder' ), array( 'status' => 404 ) );
+		}
+		$rows = ( new InventoryScanner() )->rows( InventoryScanner::inventory( $adapter ) );
+		return new WP_REST_Response( array( 'items' => $rows ) );
 	}
 
 	/**

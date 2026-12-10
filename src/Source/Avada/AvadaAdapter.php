@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Source\Avada;
 
+use ByeByeBuilder\Cleanup\Inventory;
 use ByeByeBuilder\Detect\DetectResult;
 use ByeByeBuilder\IR\Document;
 use ByeByeBuilder\IR\Node;
@@ -790,6 +791,44 @@ final class AvadaAdapter implements SourceAdapter {
 		$decoded  = base64_decode( $trimmed, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Avada stores fusion_code as base64.
 		$is_valid = false !== $decoded && mb_check_encoding( $decoded, 'UTF-8' );
 		return $is_valid ? $decoded : $content;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * Spec list (§4) checked with `inventory avada --discover` on Avada 7.17
+	 * (adds awb_critical_css, fusion_tb_category and fusionredux).
+	 */
+	public function inventory(): Inventory {
+		return new Inventory(
+			'avada',
+			array(
+				Inventory::POST_META  => array( 'prefixes' => array( '_fusion', 'fusion_', 'avada_', '_avada', 'awb_', '_awb', 'pyre_', 'sbg_selected_sidebar' ) ),
+				Inventory::OPTIONS    => array( 'prefixes' => array( 'fusion_', 'fusion-', '_fusion', 'avada_', 'avada-', '_avada', 'awb_', '_awb' ) ),
+				Inventory::USER_META  => array( 'prefixes' => array( 'fusion_', '_fusion', 'avada_', '_avada', 'awb_', '_awb' ) ),
+				Inventory::CRON       => array( 'prefixes' => array( 'fusion_', 'avada_', 'awb_' ) ),
+				Inventory::POST_TYPES => array( 'exact' => array( 'fusion_template', 'fusion_element', 'fusion_tb_layout', 'fusion_tb_section', 'fusion_form', 'awb_off_canvas', 'slide', 'fusion_icons' ) ),
+				Inventory::TAXONOMIES => array( 'exact' => array( 'element_category', 'template_category', 'slide-page', 'fusion_tb_category' ) ),
+				Inventory::TABLES     => array( 'exact' => array( 'fusion_forms', 'fusion_form_submissions', 'fusion_form_entries', 'fusion_form_fields', 'awb_critical_css' ) ),
+				Inventory::FILES      => array( 'exact' => array( 'fusion-styles', 'fusion-scripts', 'fusion-icons', 'fusion-gfonts', 'fusionredux' ) ),
+			),
+			array(
+				Inventory::POST_META  => array( 'fusion', 'avada', 'awb', 'pyre', 'sbg_' ),
+				Inventory::OPTIONS    => array( 'fusion', 'avada', 'awb', '_fusion', '_avada', '_awb' ),
+				Inventory::USER_META  => array( 'fusion', 'avada', 'awb' ),
+				Inventory::CRON       => array( 'fusion', 'avada', 'awb' ),
+				Inventory::POST_TYPES => array( 'fusion', 'avada', 'awb' ),
+				Inventory::TAXONOMIES => array( 'fusion', 'avada', 'awb', 'portfolio_', 'faq_' ),
+				Inventory::TABLES     => array( 'fusion', 'avada', 'awb' ),
+				Inventory::FILES      => array( 'fusion', 'avada', 'awb' ),
+			),
+			array(
+				Inventory::POST_TYPES => array( 'avada_portfolio', 'avada_faq' ),
+				Inventory::TAXONOMIES => array( 'portfolio_category', 'portfolio_skills', 'portfolio_tags', 'faq_category' ),
+			),
+			array(),
+			array( 'fusion_forms', 'fusion_form_submissions', 'fusion_form_entries', 'fusion_form_fields' )
+		);
 	}
 
 	/**
