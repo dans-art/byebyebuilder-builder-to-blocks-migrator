@@ -14,6 +14,7 @@ use ByeByeBuilder\Convert\ConvertRun;
 use ByeByeBuilder\Data\Items;
 use ByeByeBuilder\Data\Runs;
 use ByeByeBuilder\Detect\Detector;
+use ByeByeBuilder\Finalise\Deactivation;
 use ByeByeBuilder\Jobs\JobRunner;
 use ByeByeBuilder\Log\Logger;
 use ByeByeBuilder\Scan\Environment;
@@ -60,6 +61,19 @@ final class Controller {
 		);
 		self::route( '/status', $read, 'status' );
 		self::route( '/themes', $read, 'themes' );
+		self::route(
+			'/deactivate',
+			$write,
+			'deactivate',
+			array(
+				'items' => array(
+					'type'     => 'array',
+					'items'    => array( 'type' => 'string' ),
+					'required' => true,
+					'minItems' => 1,
+				),
+			)
+		);
 		self::route( '/scans', $write, 'create_scan', self::scan_args() );
 		self::route(
 			'/scans/(?P<id>\d+)',
@@ -172,6 +186,7 @@ final class Controller {
 				'target_version'  => $caps->effective_version(),
 				'builders'        => self::builders_with_icons( $detector->builders() ),
 				'builder_theme'   => Environment::builder_theme(),
+				'deactivatable'   => Deactivation::items(),
 				'capabilities'    => self::capability_rows( $caps ),
 				'multilingual'    => Environment::multilingual(),
 				'unfiltered_html' => current_user_can( 'unfiltered_html' ),
@@ -197,6 +212,17 @@ final class Controller {
 			$builders[ $id ]['icon'] = Environment::builder_icon( (string) $id );
 		}
 		return $builders;
+	}
+
+	/**
+	 * Deactivates builder plugins and switches away from the builder theme (Cleanup, D59, §11).
+	 * The changes take effect on the next request, so the wizard reloads /status afterwards.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public static function deactivate( WP_REST_Request $request ): WP_REST_Response {
+		$ids = array_map( 'strval', (array) $request['items'] );
+		return new WP_REST_Response( Deactivation::run( $ids ) );
 	}
 
 	/**

@@ -160,12 +160,8 @@ final class Page {
 			'restNonce'  => wp_create_nonce( 'wp_rest' ),
 			'homeUrl'    => home_url( '/' ),
 			'logoUrl'    => plugin_dir_url( self::$plugin_file ) . 'assets/images/logo.svg',
-			/**
-			 * Filters the link of the Pro teaser in the mode step (D59). Empty: no link.
-			 *
-			 * @param string $url URL.
-			 */
-			'proUrl'     => (string) apply_filters( 'byebyebuilder_pro_url', '' ),
+			'proUrl'     => \ByeByeBuilder\Pro::url(),
+			'proActive'  => \ByeByeBuilder\Pro::is_active(),
 		);
 		wp_add_inline_script( self::HANDLE, 'window.byebyebuilderSettings = ' . wp_json_encode( $settings ) . ';', 'before' );
 	}

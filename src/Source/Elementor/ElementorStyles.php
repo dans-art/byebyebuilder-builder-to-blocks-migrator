@@ -106,10 +106,7 @@ final class ElementorStyles {
 		self::typography( $settings, $styles );
 		self::background( $settings, $styles );
 		self::effects( $settings, $styles );
-		$css = (string) ( $settings['custom_css'] ?? '' );
-		if ( '' !== trim( $css ) ) {
-			$styles->set_custom_css( $css );
-		}
+		// Element custom CSS is an Elementor Pro feature, added by ByeByeBuilder Pro (D64).
 		return $styles;
 	}
 

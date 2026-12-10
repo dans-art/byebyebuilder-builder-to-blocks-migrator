@@ -1,6 +1,7 @@
 <?php
 /**
- * Elementor and Avada display conditions → template slugs (D50).
+ * Avada display conditions → template slugs (D50). Elementor Pro conditions
+ * are tested in ByeByeBuilder Pro (D64).
  *
  * @package ByeByeBuilder
  */
@@ -10,7 +11,6 @@ declare(strict_types=1);
 namespace ByeByeBuilder\Tests;
 
 use ByeByeBuilder\Source\Avada\AvadaThemeParts;
-use ByeByeBuilder\Source\Elementor\ElementorThemeParts;
 use ByeByeBuilder\Theme\Condition;
 use PHPUnit\Framework\TestCase;
 
@@ -60,47 +60,6 @@ final class ConditionParsersTest extends TestCase {
 		$this->page     = $pages[0];
 		$this->category = $category;
 		$this->user     = $users[0];
-	}
-
-	/**
-	 * Elementor condition strings.
-	 */
-	public function test_elementor_conditions(): void {
-		$page = $this->page;
-		$cat  = $this->category;
-		$user = $this->user;
-		$map  = array(
-			'include/general'                         => array( 'site', null ),
-			'include/singular'                        => array( 'singular', 'singular' ),
-			'include/singular/page'                   => array( 'singular:page', 'page' ),
-			'include/singular/post'                   => array( 'singular:post', 'single-post' ),
-			'include/singular/page/' . $page->ID      => array( 'singular:page:' . $page->ID, 'page-' . $page->post_name ),
-			'include/singular/front_page'             => array( 'front_page', 'front-page' ),
-			'include/singular/not_found404'           => array( '404', '404' ),
-			'include/archive'                         => array( 'archive', 'archive' ),
-			'include/archive/post_archive'            => array( 'home', 'home' ),
-			'include/archive/category'                => array( 'tax:category', 'category' ),
-			'include/archive/category/' . $cat->term_id => array( 'tax:category:' . $cat->term_id, 'category-' . $cat->slug ),
-			'include/archive/post_tag'                => array( 'tax:post_tag', 'tag' ),
-			'include/archive/author'                  => array( 'author', 'author' ),
-			'include/archive/author/' . $user->ID     => array( 'author:' . $user->ID, 'author-' . $user->user_nicename ),
-			'include/archive/date'                    => array( 'date', 'date' ),
-			'include/archive/search'                  => array( 'search', 'search' ),
-			'include/singular/in_category/3'          => array( Condition::UNSUPPORTED, null ),
-			'include/singular/by_author/1'            => array( Condition::UNSUPPORTED, null ),
-			'include/singular/no_such_type'           => array( Condition::UNSUPPORTED, null ),
-			'include/user_role/editor'                => array( Condition::UNSUPPORTED, null ),
-		);
-		foreach ( $map as $raw => [ $scope, $slug ] ) {
-			$condition = ElementorThemeParts::condition( $raw );
-			$this->assertSame( $scope, $condition->scope, $raw );
-			$this->assertSame( $slug, $condition->slug, $raw );
-			$this->assertTrue( $condition->is_include, $raw );
-		}
-		$this->assertTrue( ElementorThemeParts::condition( 'include/general' )->is_site() );
-		$exclude = ElementorThemeParts::condition( 'exclude/singular/page/' . $page->ID );
-		$this->assertFalse( $exclude->is_include );
-		$this->assertSame( 'page-' . $page->post_name, $exclude->slug );
 	}
 
 	/**
@@ -158,10 +117,26 @@ final class ConditionParsersTest extends TestCase {
 		$rename = static fn( $slug, string $scope ): ?string => 'search' === $scope ? 'search-results-custom' : $slug;
 		add_filter( 'byebyebuilder_template_slug_for_condition', $rename, 10, 2 );
 		try {
-			$this->assertSame( 'search-results-custom', ElementorThemeParts::condition( 'include/archive/search' )->slug );
-			$this->assertSame( 'date', ElementorThemeParts::condition( 'include/archive/date' )->slug );
+			$this->assertSame( 'search-results-custom', self::avada( 'search_results' )->slug );
+			$this->assertSame( 'date', self::avada( 'date_archive' )->slug );
 		} finally {
 			remove_filter( 'byebyebuilder_template_slug_for_condition', $rename, 10 );
 		}
+	}
+
+	/**
+	 * One included Avada archive condition.
+	 *
+	 * @param string $value Condition value.
+	 */
+	private static function avada( string $value ): Condition {
+		return AvadaThemeParts::condition(
+			$value,
+			array(
+				'type'     => 'archives',
+				'mode'     => 'include',
+				'archives' => $value,
+			)
+		);
 	}
 }

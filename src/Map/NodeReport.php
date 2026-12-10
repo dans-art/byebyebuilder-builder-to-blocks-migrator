@@ -133,6 +133,7 @@ final class NodeReport {
 			'notes'        => $this->notes,
 			'needs_js'     => ! empty( $node->props['needs_js'] ) && MapPlan::HTML === $result,
 			'requires_pro' => ! empty( $node->props['requires_pro'] ),
+			'needs_pro'    => ! empty( $node->props['needs_bbb_pro'] ),
 			'custom_css'   => '' !== $node->styles->custom_css(),
 			'css_reported' => $this->css_reported,
 			'shortcode'    => 'shortcode' === $node->type ? (string) ( $node->props['tag'] ?? '' ) : '',

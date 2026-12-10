@@ -132,6 +132,12 @@ export default function App() {
 			.catch( ( failure ) => setError( errorMessage( failure ) ) );
 	}, [] );
 
+	// After deactivating the builder (Cleanup), the new state shows on the next request.
+	const reloadStatus = () =>
+		get( '/status' )
+			.then( setStatus )
+			.catch( ( failure ) => setError( errorMessage( failure ) ) );
+
 	const steps = useMemo( () => stepsFor( wizardMode ), [ wizardMode ] );
 	const context = useMemo(
 		() => ( { steps, current: step } ),
@@ -191,6 +197,7 @@ export default function App() {
 					status={ status }
 					mode={ wizardMode }
 					setMode={ setWizardMode }
+					onStatusChange={ reloadStatus }
 					onBack={ back }
 					onNext={ next }
 				/>

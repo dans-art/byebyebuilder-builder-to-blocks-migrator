@@ -10,6 +10,8 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Scan;
 
+use ByeByeBuilder\Pro;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -18,25 +20,19 @@ defined( 'ABSPATH' ) || exit;
 final class GlobalItems {
 
 	/**
-	 * Elementor template type → planned result.
+	 * Free Elementor template type → planned result.
 	 */
 	private const ELEMENTOR_TYPES = array(
-		'page'           => 'unsynced pattern',
-		'section'        => 'unsynced pattern',
-		'container'      => 'unsynced pattern',
-		'widget'         => 'unsynced pattern',
-		'popup'          => 'unsynced pattern (Popups)',
-		'header'         => 'template part',
-		'footer'         => 'template part',
-		'single'         => 'template',
-		'single-post'    => 'template',
-		'single-page'    => 'template',
-		'archive'        => 'template',
-		'search-results' => 'template',
-		'error-404'      => 'template',
-		'loop-item'      => 'post template',
-		'kit'            => 'not converted (colors and fonts resolved)',
+		'page'      => 'unsynced pattern',
+		'section'   => 'unsynced pattern',
+		'container' => 'unsynced pattern',
+		'kit'       => 'not converted (colors and fonts resolved)',
 	);
+
+	/**
+	 * Elementor Pro template types: converted by ByeByeBuilder Pro only (D64).
+	 */
+	public const ELEMENTOR_PRO_TYPES = array( 'widget', 'popup', 'header', 'footer', 'single', 'single-post', 'single-page', 'archive', 'search-results', 'error-404', 'loop-item' );
 
 	/**
 	 * Avada post type → planned result.
@@ -65,7 +61,7 @@ final class GlobalItems {
 		$becomes       = self::AVADA_TYPES[ $post->post_type ] ?? '';
 		if ( 'elementor_library' === $post->post_type ) {
 			$kind    = (string) get_post_meta( $post->ID, '_elementor_template_type', true );
-			$becomes = self::ELEMENTOR_TYPES[ $kind ] ?? 'unsynced pattern';
+			$becomes = self::elementor_result( $kind );
 		}
 		$is_pattern = str_starts_with( $becomes, 'unsynced pattern' );
 		if ( $is_pattern && $is_referenced ) {
@@ -91,6 +87,25 @@ final class GlobalItems {
 			$item = array_merge( $item, array_intersect_key( $theme, array_flip( array( 'becomes', 'templates', 'conditions', 'lost' ) ) ) );
 		}
 		return $item;
+	}
+
+	/**
+	 * Planned result of an Elementor library post by template type.
+	 *
+	 * @param string $kind Template type (_elementor_template_type).
+	 */
+	private static function elementor_result( string $kind ): string {
+		$is_pro_type = in_array( $kind, self::ELEMENTOR_PRO_TYPES, true );
+		$default     = $is_pro_type ? 'not converted (' . Pro::NOTE . ')' : 'unsynced pattern';
+		$becomes     = self::ELEMENTOR_TYPES[ $kind ] ?? $default;
+		/**
+		 * Filters what an Elementor library post becomes. ByeByeBuilder Pro
+		 * returns the results of the Elementor Pro template types (D64).
+		 *
+		 * @param string $becomes Planned result.
+		 * @param string $kind    Template type.
+		 */
+		return (string) apply_filters( 'byebyebuilder_elementor_template_result', $becomes, $kind );
 	}
 
 	/**

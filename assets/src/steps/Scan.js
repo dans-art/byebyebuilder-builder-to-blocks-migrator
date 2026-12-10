@@ -123,7 +123,56 @@ const ELEMENT_FIELDS = [
 	},
 	{ id: 'blocks', label: __( 'Target block', 'byebyebuilder' ) },
 	{ id: 'needs_js', label: __( 'Needs JS', 'byebyebuilder' ) },
+	{
+		id: 'degraded',
+		label: __( 'Why degraded', 'byebyebuilder' ),
+		enableSorting: false,
+		getValue: ( { item } ) => item.degraded || '',
+	},
 ];
+
+const RESULT_HELP = [
+	[
+		'mapped',
+		__(
+			'converted to a native block with all its settings.',
+			'byebyebuilder'
+		),
+	],
+	[
+		'degraded',
+		__(
+			'converted to a native block, but something is simplified or lost. “Why degraded” lists what, with the number of uses.',
+			'byebyebuilder'
+		),
+	],
+	[
+		'html',
+		__(
+			'not converted; the builder output is kept as an HTML block.',
+			'byebyebuilder'
+		),
+	],
+	[
+		'placeholder',
+		__(
+			'replaced by a placeholder that you rebuild by hand (forms).',
+			'byebyebuilder'
+		),
+	],
+];
+
+function ResultHelp() {
+	return (
+		<ul>
+			{ RESULT_HELP.map( ( [ result, text ] ) => (
+				<li key={ result }>
+					<strong>{ result }</strong>: { text }
+				</li>
+			) ) }
+		</ul>
+	);
+}
 
 const GLOBAL_FIELDS = [
 	{
@@ -288,8 +337,37 @@ function SummaryNotices( { scan } ) {
 	);
 	const multilingual = env.multilingual || [];
 	const code = summary.custom_code || [];
+	const proUrl = ( window.byebyebuilderSettings || {} ).proUrl;
+	const needsPro = summary.needs_pro || {};
+	const proItems = ( needsPro.items || 0 ) + ( needsPro.globals || 0 );
+	const showProLimit = proItems > 0 && ! needsPro.active;
 	return (
 		<VStack spacing={ 2 }>
+			{ showProLimit && (
+				<Notice status="warning" isDismissible={ false }>
+					{ sprintf(
+						/* translators: 1: number of elements, 2: number of posts, 3: number of library items. */
+						__(
+							'Limited conversion: %1$d Elementor Pro elements in %2$d posts and %3$d Elementor Pro library items (Theme Builder templates, popups, global widgets, loop items) need ByeByeBuilder Pro. Without it, the elements stay HTML and the library items are not converted.',
+							'byebyebuilder'
+						),
+						needsPro.items || 0,
+						needsPro.posts || 0,
+						needsPro.globals || 0
+					) }
+					{ proUrl && (
+						<>
+							{ ' ' }
+							<ExternalLink href={ proUrl }>
+								{ __(
+									'Get ByeByeBuilder Pro',
+									'byebyebuilder'
+								) }
+							</ExternalLink>
+						</>
+					) }
+				</Notice>
+			) }
 			{ gains.map( ( [ version, gain ] ) => {
 				const elements = Object.entries( gain.elements || {} );
 				const total = elements.reduce(
@@ -647,6 +725,7 @@ export default function Scan( {
 					<Heading level={ 3 }>
 						{ __( 'Site-wide summary', 'byebyebuilder' ) }
 					</Heading>
+					<ResultHelp />
 					<Table
 						data={ scan.elements }
 						fields={ ELEMENT_FIELDS }
@@ -662,6 +741,7 @@ export default function Scan( {
 								'result',
 								'blocks',
 								'needs_js',
+								'degraded',
 							],
 							sort: { field: 'uses', direction: 'desc' },
 						} }

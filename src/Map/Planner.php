@@ -75,6 +75,7 @@ final class Planner {
 			'notes'        => array_values( array_unique( array_merge( $node->notes(), $plan->notes ) ) ),
 			'needs_js'     => ! empty( $node->props['needs_js'] ) && MapPlan::HTML === $result,
 			'requires_pro' => ! empty( $node->props['requires_pro'] ),
+			'needs_pro'    => ! empty( $node->props['needs_bbb_pro'] ),
 			'custom_css'   => '' !== $node->styles->custom_css(),
 			'shortcode'    => 'shortcode' === $node->type ? (string) ( $node->props['tag'] ?? '' ) : '',
 			'text'         => in_array( $node->type, array( 'text', 'raw_html' ), true ) ? (string) ( $node->props['html'] ?? '' ) : '',

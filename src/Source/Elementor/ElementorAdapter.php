@@ -15,6 +15,7 @@ use ByeByeBuilder\Detect\DetectResult;
 use ByeByeBuilder\IR\Document;
 use ByeByeBuilder\IR\Node;
 use ByeByeBuilder\IR\SourceInfo;
+use ByeByeBuilder\Pro;
 use ByeByeBuilder\Source\ParseException;
 use ByeByeBuilder\Source\Avada\AvadaAdapter;
 use ByeByeBuilder\Source\SourceAdapter;
@@ -314,9 +315,17 @@ final class ElementorAdapter implements SourceAdapter {
 
 		$type  = $this->type( $el_type, $widget );
 		$props = $this->props( $type, $widget, $settings );
-		if ( 'global' === $widget ) {
-			$props['ref'] = (int) ( $element['templateID'] ?? 0 );
-		}
+		/**
+		 * Filters the normalized props of a classic Elementor element.
+		 * ByeByeBuilder Pro fills in the props of the Elementor Pro widgets (D64).
+		 *
+		 * @param array<string, mixed> $props    Props.
+		 * @param string               $type     IR type.
+		 * @param string               $widget   Widget type ('' for layout elements).
+		 * @param array<string, mixed> $settings Settings with globals resolved.
+		 * @param array<string, mixed> $element  Raw element.
+		 */
+		$props = (array) apply_filters( 'byebyebuilder_elementor_props', $props, $type, $widget, $settings, $element );
 		$this->user_attributes( $settings, $props );
 
 		if ( in_array( $widget, ElementorElements::NEEDS_JS, true ) ) {
@@ -324,6 +333,11 @@ final class ElementorAdapter implements SourceAdapter {
 		}
 		if ( in_array( $widget, ElementorElements::PRO_WIDGETS, true ) ) {
 			$props['requires_pro'] = true;
+		}
+		$is_unmapped   = 'unknown' === $type;
+		$needs_bbb_pro = $is_unmapped && ElementorElements::is_pro_converted( $widget );
+		if ( $needs_bbb_pro ) {
+			$props['needs_bbb_pro'] = true;
 		}
 		$has_dynamic = ! empty( $settings['__dynamic__'] );
 		$is_layout   = in_array( $type, array( 'container', 'columns', 'column' ), true );
@@ -341,6 +355,14 @@ final class ElementorAdapter implements SourceAdapter {
 		$node        = new Node( $type, $source, $props, $styles, $vis, $child_nodes, $element, $path );
 		if ( $has_dynamic ) {
 			$node->add_note( $is_layout ? 'dynamic setting dropped' : 'dynamic content frozen' );
+		}
+		if ( $needs_bbb_pro ) {
+			$node->add_note( Pro::NOTE );
+		}
+		$has_custom_css = '' !== trim( (string) ( $settings['custom_css'] ?? '' ) );
+		$pro_is_active  = Pro::is_active();
+		if ( $has_custom_css && ! $pro_is_active ) {
+			$node->add_note( 'Elementor Pro custom CSS: ' . Pro::NOTE );
 		}
 		if ( 'unknown' === $type && '' !== $widget ) {
 			$plugin = $this->widget_plugin( $widget );
@@ -483,17 +505,6 @@ final class ElementorAdapter implements SourceAdapter {
 				return $this->feature_props( $settings );
 			case 'social_links':
 				return $this->social_props( $settings );
-			case 'post_grid':
-				$query = array_intersect_key( $settings, array_flip( array( 'posts_post_type', 'posts_posts_per_page', 'posts_include', 'posts_exclude', 'posts_orderby', 'posts_order', 'posts_offset' ) ) );
-				return array(
-					'query'   => array_filter( $query ),
-					'columns' => (int) ( $settings['columns'] ?? 3 ),
-					'image'   => 'none' !== ( $settings['classic_thumbnail'] ?? '' ),
-					'title'   => 'yes' === ( $settings['classic_show_title'] ?? 'yes' ),
-					'excerpt' => 'yes' === ( $settings['classic_show_excerpt'] ?? 'yes' ),
-				);
-			case 'theme_element':
-				return ElementorTheme::props( $widget, $settings );
 			case 'raw_html':
 				return array( 'html' => (string) ( $settings['html'] ?? '' ) );
 			case 'shortcode':
@@ -502,8 +513,6 @@ final class ElementorAdapter implements SourceAdapter {
 					'text' => $text,
 					'tag'  => preg_match( '/^\[([a-zA-Z0-9_\-]+)/', $text, $m ) ? $m[1] : '',
 				);
-			case 'global':
-				return array( 'ref' => (int) ( $settings['template_id'] ?? 0 ) );
 			case 'form':
 				return array(
 					'label'      => (string) ( $settings['form_name'] ?? '' ),
@@ -892,8 +901,7 @@ final class ElementorAdapter implements SourceAdapter {
 	private function page_settings( \WP_Post $post ): array {
 		$settings = (array) get_post_meta( $post->ID, '_elementor_page_settings', true );
 		$page     = array(
-			'template'   => (string) get_post_meta( $post->ID, '_wp_page_template', true ),
-			'custom_css' => trim( (string) ( $settings['custom_css'] ?? '' ) ),
+			'template' => (string) get_post_meta( $post->ID, '_wp_page_template', true ),
 		);
 		if ( 'yes' === ( $settings['hide_title'] ?? '' ) ) {
 			$page['hide_title'] = true;
@@ -902,7 +910,19 @@ final class ElementorAdapter implements SourceAdapter {
 		if ( $has_background ) {
 			$page['other']['page_background'] = (string) $settings['background_background'];
 		}
-		return $page;
+		$has_page_css = '' !== trim( (string) ( $settings['custom_css'] ?? '' ) );
+		if ( $has_page_css && ! Pro::is_active() ) {
+			$page['needs_bbb_pro'] = array( 'page custom CSS' );
+		}
+		/**
+		 * Filters the normalized page settings of an Elementor post. ByeByeBuilder
+		 * Pro adds the Elementor Pro page custom CSS here (D64).
+		 *
+		 * @param array<string, mixed> $page     Page settings.
+		 * @param array<string, mixed> $settings Raw _elementor_page_settings.
+		 * @param \WP_Post             $post     Post.
+		 */
+		return (array) apply_filters( 'byebyebuilder_elementor_page_settings', $page, $settings, $post );
 	}
 
 	/**
@@ -946,6 +966,12 @@ final class ElementorAdapter implements SourceAdapter {
 	 * {@inheritDoc}
 	 */
 	public function theme_parts(): array {
-		return ElementorThemeParts::collect();
+		/**
+		 * Filters the Elementor Theme Builder parts. Theme Builder is an Elementor
+		 * Pro feature, so ByeByeBuilder Pro supplies them (D64).
+		 *
+		 * @param array<int, \ByeByeBuilder\Theme\ThemePart> $parts Parts.
+		 */
+		return (array) apply_filters( 'byebyebuilder_elementor_theme_parts', array() );
 	}
 }

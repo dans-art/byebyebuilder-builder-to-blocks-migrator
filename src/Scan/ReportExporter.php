@@ -87,9 +87,24 @@ final class ReportExporter {
 				'result'   => $element['result'],
 				'blocks'   => implode( ' ', $element['blocks'] ),
 				'needs_js' => $element['needs_js'] ? 'yes' : '',
+				'degraded' => self::degraded_text( (array) ( $element['degraded'] ?? array() ) ),
 			);
 		}
 		return $rows;
+	}
+
+	/**
+	 * Degraded reasons as one line, most frequent first: "tabs shown as accordion (3); lost: tablet padding (12)".
+	 *
+	 * @param array<string, int> $reasons Reason => uses.
+	 */
+	private static function degraded_text( array $reasons ): string {
+		arsort( $reasons );
+		$parts = array();
+		foreach ( $reasons as $reason => $count ) {
+			$parts[] = sprintf( '%s (%d)', $reason, $count );
+		}
+		return implode( '; ', $parts );
 	}
 
 	/**

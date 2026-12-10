@@ -12,6 +12,7 @@ namespace ByeByeBuilder\Scan;
 use ByeByeBuilder\Capabilities\Capabilities;
 use ByeByeBuilder\IR\Document;
 use ByeByeBuilder\Map\MapPlan;
+use ByeByeBuilder\Pro;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -48,6 +49,7 @@ final class PostReport {
 			MapPlan::PLACEHOLDER => 0,
 			'dropped'            => 0,
 			'needs_js'           => 0,
+			'needs_pro'          => 0,
 		);
 		$fallbacks            = array();
 		$dropped              = array();
@@ -61,6 +63,9 @@ final class PostReport {
 			}
 			if ( $row['needs_js'] ) {
 				++$counts['needs_js'];
+			}
+			if ( ! empty( $row['needs_pro'] ) ) {
+				++$counts['needs_pro'];
 			}
 			if ( MapPlan::HTML === $row['result'] ) {
 				$fallbacks[] = array(
@@ -79,7 +84,8 @@ final class PostReport {
 				$forms[] = '' !== $row['form'] ? $row['form'] : $row['label'];
 			}
 		}
-		$page = self::page_settings( $document->page_settings, $caps );
+		$page                 = self::page_settings( $document->page_settings, $caps );
+		$counts['needs_pro'] += count( (array) ( $document->page_settings['needs_bbb_pro'] ?? array() ) );
 		foreach ( $page['dropped'] as $item ) {
 			$dropped[ $item['label'] ] = ( $dropped[ $item['label'] ] ?? 0 ) + 1;
 		}
@@ -172,6 +178,12 @@ final class PostReport {
 		if ( ! empty( $settings['hide_title'] ) ) {
 			$notes[] = 'hidden page title mapped to a no-title template if the target theme has one';
 		}
+		foreach ( (array) ( $settings['needs_bbb_pro'] ?? array() ) as $label ) {
+			$dropped[] = array(
+				'label'  => $label . ' (' . Pro::NOTE . ')',
+				'unlock' => null,
+			);
+		}
 		foreach ( array_keys( (array) ( $settings['other'] ?? array() ) ) as $key ) {
 			$dropped[] = array(
 				'label'  => 'page setting: ' . str_replace( '_', ' ', (string) $key ),
@@ -247,10 +259,16 @@ final class PostReport {
 					'results'  => array(),
 					'blocks'   => array(),
 					'needs_js' => false,
+					'degraded' => array(),
 				);
 			}
 			++$usage[ $key ]['uses'];
 			$usage[ $key ]['results'][ $row['result'] ] = ( $usage[ $key ]['results'][ $row['result'] ] ?? 0 ) + 1;
+			if ( MapPlan::DEGRADED === $row['result'] ) {
+				foreach ( self::degraded_reasons( $row ) as $reason ) {
+					$usage[ $key ]['degraded'][ $reason ] = ( $usage[ $key ]['degraded'][ $reason ] ?? 0 ) + 1;
+				}
+			}
 			if ( null !== $row['block'] ) {
 				$usage[ $key ]['blocks'][ $row['block'] ] = true;
 			}
@@ -262,6 +280,19 @@ final class PostReport {
 			$entry['blocks'] = array_keys( $entry['blocks'] );
 		}
 		return $usage;
+	}
+
+	/**
+	 * Why a node is degraded: the mapper's notes ("tabs shown as accordion")
+	 * and the settings the target block cannot keep ("tablet padding").
+	 *
+	 * @param array<string, mixed> $row Node plan.
+	 * @return array<int, string>
+	 */
+	private static function degraded_reasons( array $row ): array {
+		$notes   = array_map( 'strval', (array) $row['notes'] );
+		$dropped = array_map( static fn( array $item ): string => 'lost: ' . $item['label'], (array) $row['dropped'] );
+		return array_values( array_unique( array_merge( $notes, $dropped ) ) );
 	}
 
 	/**

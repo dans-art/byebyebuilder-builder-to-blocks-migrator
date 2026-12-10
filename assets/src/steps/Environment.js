@@ -74,6 +74,11 @@ export default function Environment( { status, onBack, onNext } ) {
 	);
 	const hasActiveBuilder = builders.some( ( builder ) => builder.active );
 	const hasMultilingual = status.multilingual.length > 0;
+	const elementor = ( status.builders || {} ).elementor || {};
+	const usesElementorPro = Boolean(
+		elementor.pro_active || elementor.pro_version
+	);
+	const showProLimit = usesElementorPro && ! settings.proActive;
 	const missing = ( status.capabilities || [] ).filter(
 		( capability ) => ! capability.available
 	);
@@ -149,6 +154,25 @@ export default function Environment( { status, onBack, onNext } ) {
 					{ __(
 						'Action Scheduler is missing, so conversions cannot run in the background. Reinstall the plugin.',
 						'byebyebuilder'
+					) }
+				</Notice>
+			) }
+			{ showProLimit && (
+				<Notice status="warning" isDismissible={ false }>
+					{ __(
+						'Elementor Pro is in use. The free ByeByeBuilder converts free Elementor elements only: Elementor Pro widgets stay HTML, and Theme Builder templates, popups and Pro custom CSS are not converted. ByeByeBuilder Pro converts them too.',
+						'byebyebuilder'
+					) }
+					{ settings.proUrl && (
+						<>
+							{ ' ' }
+							<ExternalLink href={ settings.proUrl }>
+								{ __(
+									'Get ByeByeBuilder Pro',
+									'byebyebuilder'
+								) }
+							</ExternalLink>
+						</>
 					) }
 				</Notice>
 			) }

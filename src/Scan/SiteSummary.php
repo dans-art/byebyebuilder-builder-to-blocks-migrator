@@ -12,6 +12,7 @@ namespace ByeByeBuilder\Scan;
 use ByeByeBuilder\Capabilities\Capabilities;
 use ByeByeBuilder\Detect\Detector;
 use ByeByeBuilder\Map\MapPlan;
+use ByeByeBuilder\Pro;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -77,6 +78,16 @@ final class SiteSummary {
 	private int $forms = 0;
 
 	/**
+	 * Items only ByeByeBuilder Pro converts, and the posts holding them (D64).
+	 *
+	 * @var array{items: int, posts: int}
+	 */
+	private array $needs_pro = array(
+		'items' => 0,
+		'posts' => 0,
+	);
+
+	/**
 	 * Adds one post report.
 	 *
 	 * @param array<string, mixed> $report Post report.
@@ -86,6 +97,11 @@ final class SiteSummary {
 		$this->statuses[ $status ] = ( $this->statuses[ $status ] ?? 0 ) + 1;
 		$this->needs_js           += (int) ( $report['counts']['needs_js'] ?? 0 );
 		$this->forms              += count( (array) ( $report['forms'] ?? array() ) );
+		$needs_pro                 = (int) ( $report['counts']['needs_pro'] ?? 0 );
+		if ( $needs_pro > 0 ) {
+			$this->needs_pro['items'] += $needs_pro;
+			++$this->needs_pro['posts'];
+		}
 		foreach ( (array) ( $report['elements'] ?? array() ) as $key => $usage ) {
 			if ( ! isset( $this->elements[ $key ] ) ) {
 				$this->elements[ $key ] = array(
@@ -96,6 +112,7 @@ final class SiteSummary {
 					'results'  => array(),
 					'blocks'   => array(),
 					'needs_js' => false,
+					'degraded' => array(),
 				);
 			}
 			$entry          = &$this->elements[ $key ];
@@ -106,6 +123,9 @@ final class SiteSummary {
 			}
 			$entry['blocks']   = array_values( array_unique( array_merge( $entry['blocks'], $usage['blocks'] ) ) );
 			$entry['needs_js'] = $entry['needs_js'] || $usage['needs_js'];
+			foreach ( (array) ( $usage['degraded'] ?? array() ) as $reason => $count ) {
+				$entry['degraded'][ $reason ] = ( $entry['degraded'][ $reason ] ?? 0 ) + $count;
+			}
 			unset( $entry );
 		}
 		foreach ( (array) ( $report['upgrade'] ?? array() ) as $version => $gain ) {
@@ -156,8 +176,26 @@ final class SiteSummary {
 			'statuses'   => $this->statuses,
 			'needs_js'   => $this->needs_js,
 			'forms'      => $this->forms,
+			'needs_pro'  => $this->needs_pro['items'],
 			'globals'    => count( $this->globals ),
 			'seconds'    => round( $seconds, 2 ),
+		);
+	}
+
+	/**
+	 * What only ByeByeBuilder Pro converts on this site (D64): elements and
+	 * page CSS in posts, plus Elementor Pro library items (Theme Builder
+	 * parts, popups, global widgets, loop items).
+	 *
+	 * @return array{items: int, posts: int, globals: int, active: bool}
+	 */
+	private function needs_pro_summary(): array {
+		$globals = array_filter( $this->globals, static fn( array $item ): bool => str_contains( (string) $item['becomes'], Pro::NOTE ) );
+		return array(
+			'items'   => $this->needs_pro['items'],
+			'posts'   => $this->needs_pro['posts'],
+			'globals' => count( $globals ),
+			'active'  => Pro::is_active(),
 		);
 	}
 
@@ -198,6 +236,7 @@ final class SiteSummary {
 			'elements'      => $elements,
 			'needs_js'      => $this->needs_js,
 			'forms'         => $this->forms,
+			'needs_pro'     => $this->needs_pro_summary(),
 			'upgrade'       => array(
 				'current' => $caps->effective_version(),
 				'gains'   => $upgrade,
