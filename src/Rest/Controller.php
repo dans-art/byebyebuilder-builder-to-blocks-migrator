@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace ByeByeBuilder\Rest;
 
 use ByeByeBuilder\Capabilities\Capabilities;
+use ByeByeBuilder\Cleanup\CleanupPlan;
 use ByeByeBuilder\Cleanup\InventoryScanner;
 use ByeByeBuilder\Convert\ConvertRun;
 use ByeByeBuilder\Data\Items;
@@ -62,6 +63,25 @@ final class Controller {
 		);
 		self::route( '/status', $read, 'status' );
 		self::route( '/themes', $read, 'themes' );
+		self::route(
+			'/cleanup/dry-run',
+			$write,
+			'cleanup_dry_run',
+			array(
+				'categories'        => array(
+					'type'    => 'array',
+					'items'   => array(
+						'type' => 'string',
+						'enum' => array_keys( CleanupPlan::CATEGORIES ),
+					),
+					'default' => array(),
+				),
+				'custom_code_moved' => array(
+					'type'    => 'boolean',
+					'default' => false,
+				),
+			)
+		);
 		self::route(
 			'/inventory/(?P<builder>[a-z_-]+)',
 			$read,
@@ -250,6 +270,16 @@ final class Controller {
 		}
 		$rows = ( new InventoryScanner() )->rows( InventoryScanner::inventory( $adapter ) );
 		return new WP_REST_Response( array( 'items' => $rows ) );
+	}
+
+	/**
+	 * Cleanup dry run: rows, category summary and pre-flight checks (§10). Changes nothing.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public static function cleanup_dry_run( WP_REST_Request $request ): WP_REST_Response {
+		$plan = ( new CleanupPlan() )->build( (array) $request['categories'], (bool) $request['custom_code_moved'] );
+		return new WP_REST_Response( $plan );
 	}
 
 	/**

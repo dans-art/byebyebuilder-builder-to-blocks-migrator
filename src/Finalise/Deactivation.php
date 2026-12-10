@@ -113,7 +113,7 @@ final class Deactivation {
 		}
 		if ( $has_plugins && $can_deactivate ) {
 			deactivate_plugins( $files );
-			Logger::change( 'plugins.deactivate', array( 'plugins' => $files ) );
+			Logger::change( 'plugins.deactivate', array( 'details' => array( 'plugins' => $files ) ) );
 		}
 
 		$wants_theme = in_array( self::THEME_ID, $ids, true ) && isset( $known[ self::THEME_ID ] );
@@ -208,8 +208,10 @@ final class Deactivation {
 		Logger::change(
 			'theme.switch',
 			array(
-				'from' => $previous,
-				'to'   => $target,
+				'details' => array(
+					'from' => $previous,
+					'to'   => $target,
+				),
 			)
 		);
 		return '';
