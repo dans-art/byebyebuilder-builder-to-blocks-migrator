@@ -10,7 +10,10 @@ declare(strict_types=1);
 namespace ByeByeBuilder\Cli;
 
 use ByeByeBuilder\Cleanup\CleanupPlan;
+use ByeByeBuilder\Cleanup\CleanupRun;
 use ByeByeBuilder\Cleanup\InventoryScanner;
+use ByeByeBuilder\Data\Runs;
+use ByeByeBuilder\Jobs\JobRunner;
 use ByeByeBuilder\Detect\Detector;
 use WP_CLI;
 use WP_CLI\Utils;
@@ -116,7 +119,10 @@ final class CleanupCommands {
 	 * Deletes the builder's leftover data (Phase C of Remove Dependency).
 	 *
 	 * Use --dry-run first: it lists every item that would be deleted and the
-	 * pre-flight checks. Only the listed items are ever deleted.
+	 * pre-flight checks. Only the listed items are ever deleted. Without
+	 * --dry-run this is irreversible and needs --confirm=<host>.
+	 *
+	 * Exit codes: 0 done, 1 error or blocked, 2 finished with failed items.
 	 *
 	 * ## OPTIONS
 	 *
@@ -130,6 +136,12 @@ final class CleanupCommands {
 	 *
 	 * [--custom-code-moved]
 	 * : Confirms that Elementor Pro Custom Code was copied elsewhere (needed when snippets exist and posttypes is selected).
+	 *
+	 * [--confirm=<host>]
+	 * : The site's host name (as in home_url()); required without --dry-run.
+	 *
+	 * [--async]
+	 * : Queue the run in Action Scheduler instead of running it now.
 	 *
 	 * [--format=<format>]
 	 * : Output format of the dry-run list.
@@ -145,6 +157,7 @@ final class CleanupCommands {
 	 *
 	 *     wp byebyebuilder cleanup --dry-run
 	 *     wp byebyebuilder cleanup --dry-run --categories=meta,options --format=csv > cleanup.csv
+	 *     wp byebyebuilder cleanup --confirm=example.com
 	 *
 	 * @param array<int, string>    $args       Positional arguments.
 	 * @param array<string, string> $assoc_args Options.
@@ -152,13 +165,14 @@ final class CleanupCommands {
 	public function cleanup( array $args, array $assoc_args ): void {
 		unset( $args );
 		$is_dry_run = (bool) Utils\get_flag_value( $assoc_args, 'dry-run', false );
-		if ( ! $is_dry_run ) {
-			WP_CLI::error( 'Only --dry-run is available in this version.' );
-		}
 		$categories = array_filter( array_map( 'trim', explode( ',', (string) ( $assoc_args['categories'] ?? '' ) ) ) );
 		$moved      = (bool) Utils\get_flag_value( $assoc_args, 'custom-code-moved', false );
-		$plan       = ( new CleanupPlan() )->build( $categories, $moved );
-		$format     = (string) ( $assoc_args['format'] ?? 'table' );
+		if ( ! $is_dry_run ) {
+			$this->run_cleanup( $categories, $moved, (string) ( $assoc_args['confirm'] ?? '' ), (bool) Utils\get_flag_value( $assoc_args, 'async', false ) );
+			return;
+		}
+		$plan   = ( new CleanupPlan() )->build( $categories, $moved );
+		$format = (string) ( $assoc_args['format'] ?? 'table' );
 
 		$items = array();
 		foreach ( $plan['rows'] as $row ) {
@@ -182,5 +196,53 @@ final class CleanupCommands {
 		foreach ( $plan['checks'] as $check ) {
 			WP_CLI::log( ( $check['ok'] ? '[ok]      ' : '[BLOCKED] ' ) . $check['message'] );
 		}
+	}
+
+	/**
+	 * Starts the cleanup run and works through it (or queues it with --async).
+	 *
+	 * @param array<int, string> $categories Categories.
+	 * @param bool               $moved      Custom code moved.
+	 * @param string             $confirm    Typed host.
+	 * @param bool               $is_async   Queue instead of running now.
+	 */
+	private function run_cleanup( array $categories, bool $moved, string $confirm, bool $is_async ): void {
+		if ( '' === $confirm ) {
+			WP_CLI::error( sprintf( 'This deletes builder data for good. Run --dry-run first, then add --confirm=%s.', CleanupRun::confirm_host() ) );
+		}
+		// Typing the host on the command line is the backup confirmation of the CLI.
+		$run_id = CleanupRun::start( $categories, $moved, $confirm, true );
+		if ( is_wp_error( $run_id ) ) {
+			WP_CLI::error( $run_id->get_error_message() );
+		}
+		WP_CLI::log( sprintf( 'Cleanup run %d started.', $run_id ) );
+		if ( $is_async ) {
+			JobRunner::queue_cleanup( $run_id );
+			WP_CLI::success( 'Queued. Follow it with: wp byebyebuilder log --run=' . $run_id );
+			return;
+		}
+
+		$run     = (array) Runs::get( $run_id );
+		$handler = new CleanupRun( $run_id, (array) $run['options'] );
+		$counts  = array();
+		do {
+			$result = $handler->step( $counts, 20.0 );
+			$counts = $result['counts'];
+			WP_CLI::log( sprintf( '  %d / %d rows', (int) $counts['offset'], count( (array) $run['options']['rows'] ) ) );
+		} while ( ! $result['finished'] );
+		$handler->finish( $counts );
+
+		foreach ( (array) $counts['deleted'] as $category => $count ) {
+			WP_CLI::log( sprintf( '  %-11s %d', $category, (int) $count ) );
+		}
+		WP_CLI::log( 'Clear your page cache and CDN cache so visitors see the current pages.' );
+		$failed = (array) $counts['failed'];
+		if ( array() !== $failed ) {
+			foreach ( $failed as $line ) {
+				WP_CLI::warning( (string) $line );
+			}
+			WP_CLI::halt( 2 );
+		}
+		WP_CLI::success( sprintf( 'Cleanup run %d finished.', $run_id ) );
 	}
 }

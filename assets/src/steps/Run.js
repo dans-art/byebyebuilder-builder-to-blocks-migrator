@@ -3,6 +3,7 @@
  */
 import {
 	Button,
+	ExternalLink,
 	Icon,
 	Modal,
 	Notice,
@@ -17,6 +18,7 @@ import { check } from '@wordpress/icons';
 import { errorMessage, get, post } from '../api.js';
 import StepCard from '../components/StepCard.js';
 import Table from '../components/Table.js';
+import { CATEGORY_LABELS } from './CleanupPreview.js';
 
 const POLL_MS = 3000;
 
@@ -79,19 +81,55 @@ const STAGES = [
 ];
 
 /**
+ * Cleanup categories in the order CleanupRun deletes them.
+ */
+const CLEANUP_ORDER = [
+	'posttypes',
+	'content',
+	'revisions',
+	'taxonomies',
+	'meta',
+	'usermeta',
+	'options',
+	'cron',
+	'tables',
+	'files',
+	'snapshots',
+];
+
+const isCleanup = ( run ) => run.type === 'cleanup';
+
+/**
+ * Stages of a run: the convert stages, or the selected cleanup categories.
+ *
+ * @param {Object} run Run summary.
+ * @return {Array<Object>} Stages.
+ */
+const stagesOf = ( run ) => {
+	if ( ! isCleanup( run ) ) {
+		return STAGES;
+	}
+	const selected = run.options.categories || [];
+	return CLEANUP_ORDER.filter( ( id ) => selected.includes( id ) ).map(
+		( id ) => ( { id, label: CATEGORY_LABELS[ id ] || id } )
+	);
+};
+
+/**
  * State of a stage: done, running or waiting.
  *
- * @param {Object} run   Run summary.
- * @param {number} index Stage index.
+ * @param {Object}        run    Run summary.
+ * @param {Array<Object>} stages Stages.
+ * @param {number}        index  Stage index.
  * @return {string} State.
  */
-const stageState = ( run, index ) => {
+const stageState = ( run, stages, index ) => {
 	if ( run.status !== 'running' ) {
 		return 'done';
 	}
 	const current = Math.max(
 		0,
-		STAGES.findIndex( ( stage ) => stage.id === run.stage )
+		stages.findIndex( ( stage ) => stage.id === run.stage )
 	);
 	if ( index < current ) {
 		return 'done';
@@ -99,20 +137,41 @@ const stageState = ( run, index ) => {
 	return index === current ? 'running' : 'waiting';
 };
 
+/**
+ * Count shown after a stage.
+ *
+ * @param {Object} run   Run summary.
+ * @param {Object} stage Stage.
+ * @return {string} Text.
+ */
+const stageCount = ( run, stage ) => {
+	if ( isCleanup( run ) ) {
+		const deleted = ( run.counts.deleted || {} )[ stage.id ];
+		return deleted === undefined
+			? ''
+			: sprintf(
+					/* translators: %s: number of deleted rows, posts or files. */
+					__( '%s deleted', 'byebyebuilder' ),
+					deleted.toLocaleString()
+				);
+	}
+	return stage.id === 'posts'
+		? sprintf(
+				/* translators: 1: posts done, 2: total posts. */
+				__( '%1$s of %2$s posts', 'byebyebuilder' ),
+				run.done.toLocaleString(),
+				run.total.toLocaleString()
+			)
+		: '';
+};
+
 function Checklist( { run } ) {
+	const stages = stagesOf( run );
 	return (
 		<VStack as="ul" spacing={ 3 } className="byebyebuilder-checklist">
-			{ STAGES.map( ( stage, index ) => {
-				const state = stageState( run, index );
-				const isPosts = stage.id === 'posts';
-				const count = isPosts
-					? sprintf(
-							/* translators: 1: posts done, 2: total posts. */
-							__( '%1$s of %2$s posts', 'byebyebuilder' ),
-							run.done.toLocaleString(),
-							run.total.toLocaleString()
-						)
-					: '';
+			{ stages.map( ( stage, index ) => {
+				const state = stageState( run, stages, index );
+				const count = stageCount( run, stage );
 				return (
 					<HStack
 						as="li"
@@ -138,7 +197,16 @@ function Checklist( { run } ) {
 	);
 }
 
-export default function Run( { runId, onDone } ) {
+/**
+ * Run screen. A convert run continues to the review step; a cleanup run ends
+ * here, so its finished screen leads back to the start.
+ *
+ * @param {Object}   props           Props.
+ * @param {number}   props.runId     Run ID.
+ * @param {Function} props.onDone    Opens the review step (convert runs).
+ * @param {Function} props.onRestart Back to the start (cleanup runs).
+ */
+export default function Run( { runId, onDone, onRestart } ) {
 	const [ data, setData ] = useState( null );
 	const [ error, setError ] = useState( '' );
 	const [ confirmCancel, setConfirmCancel ] = useState( false );
@@ -188,11 +256,21 @@ export default function Run( { runId, onDone } ) {
 	const isRunning = Boolean( run ) && run.status === 'running';
 	const isFinished = Boolean( run ) && ! isRunning;
 	const counts = run ? postCounts( run.counts ) : {};
-	const problems = ( counts.failed || 0 ) + ( counts.skipped || 0 );
+	const failedRows = run && isCleanup( run ) ? run.counts.failed || [] : [];
+	const problems =
+		( counts.failed || 0 ) + ( counts.skipped || 0 ) + failedRows.length;
+	const isCleanupRun = Boolean( run ) && isCleanup( run );
+	const isCleanupDone =
+		isFinished && isCleanupRun && run.status === 'done' && problems === 0;
+	const finishAction = isCleanupRun ? onRestart : onDone;
+	const finishLabel = isCleanupRun
+		? __( 'Back to the start', 'byebyebuilder' )
+		: __( 'To the review', 'byebyebuilder' );
+	const settings = window.byebyebuilderSettings || {};
 	return (
 		<StepCard
-			onNext={ isFinished ? onDone : undefined }
-			nextLabel={ __( 'To the review', 'byebyebuilder' ) }
+			onNext={ isFinished ? finishAction : undefined }
+			nextLabel={ finishLabel }
 			extraActions={
 				isRunning && (
 					<Button
@@ -236,7 +314,11 @@ export default function Run( { runId, onDone } ) {
 							__( 'Run %1$d %2$s: %3$s.', 'byebyebuilder' ),
 							run.id,
 							run.status,
-							Object.entries( counts )
+							Object.entries(
+								isCleanup( run )
+									? run.counts.deleted || {}
+									: counts
+							)
 								.map(
 									( [ key, value ] ) =>
 										`${ value } ${ key.replace( /_/g, ' ' ) }`
@@ -245,9 +327,37 @@ export default function Run( { runId, onDone } ) {
 								__( 'nothing converted', 'byebyebuilder' )
 						) }
 					</Notice>
+					{ failedRows.length > 0 && (
+						<Notice status="error" isDismissible={ false }>
+							<p>
+								{ __(
+									'These items could not be deleted (see the log):',
+									'byebyebuilder'
+								) }
+							</p>
+							<ul>
+								{ failedRows.map( ( line ) => (
+									<li key={ line }>{ line }</li>
+								) ) }
+							</ul>
+						</Notice>
+					) }
 					<Notice status="warning" isDismissible={ false }>
 						{ CACHE_NOTICE }
 					</Notice>
+					{ isCleanupDone && (
+						<p>
+							{ __(
+								'ByeByeBuilder is not needed any more. You can deactivate and delete it; the converted pages keep working.',
+								'byebyebuilder'
+							) }{ ' ' }
+							{ settings.pluginsUrl && (
+								<ExternalLink href={ settings.pluginsUrl }>
+									{ __( 'Plugins', 'byebyebuilder' ) }
+								</ExternalLink>
+							) }
+						</p>
+					) }
 				</VStack>
 			) }
 			{ data && (
@@ -274,10 +384,15 @@ export default function Run( { runId, onDone } ) {
 				>
 					<VStack spacing={ 4 }>
 						<p>
-							{ __(
-								'Posts converted so far stay converted. You can restore them from the review step.',
-								'byebyebuilder'
-							) }
+							{ run && isCleanup( run )
+								? __(
+										'Items deleted so far stay deleted. The remaining items are kept.',
+										'byebyebuilder'
+									)
+								: __(
+										'Posts converted so far stay converted. You can restore them from the review step.',
+										'byebyebuilder'
+									) }
 						</p>
 						<HStack justify="flex-end">
 							<Button

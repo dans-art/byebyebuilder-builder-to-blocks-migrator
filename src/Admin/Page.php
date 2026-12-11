@@ -155,6 +155,7 @@ final class Page {
 		$settings = array(
 			'pageUrl'    => admin_url( 'tools.php?page=' . self::SLUG ),
 			'updatesUrl' => admin_url( 'update-core.php' ),
+			'pluginsUrl' => admin_url( 'plugins.php' ),
 			'siteName'   => (string) get_bloginfo( 'name' ),
 			'exportBase' => rest_url( 'byebyebuilder/v1/scans/' ),
 			'restNonce'  => wp_create_nonce( 'wp_rest' ),

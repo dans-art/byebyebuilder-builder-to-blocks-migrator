@@ -276,7 +276,7 @@ final class InventoryScanner {
 	 * @param string $dir Folder.
 	 * @return array{count: int, size: int}
 	 */
-	private static function folder_size( string $dir ): array {
+	public static function folder_size( string $dir ): array {
 		$count = 0;
 		$size  = 0;
 		try {

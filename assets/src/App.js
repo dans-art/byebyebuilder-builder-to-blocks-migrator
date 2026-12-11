@@ -7,6 +7,7 @@ import { __ } from '@wordpress/i18n';
 import { addQueryArgs, getQueryArg, removeQueryArgs } from '@wordpress/url';
 import { errorMessage, get } from './api.js';
 import { WizardContext } from './components/wizard.js';
+import CleanupPreview from './steps/CleanupPreview.js';
 import { defaultBuilder } from './steps/Content.js';
 import Environment from './steps/Environment.js';
 import Mode from './steps/Mode.js';
@@ -44,7 +45,8 @@ const stepsFor = ( mode ) => {
 			id: 'preview',
 			label: __( 'Preview', 'byebyebuilder' ),
 		};
-		return [ status, choose, preview, run, review ];
+		// The cleanup ends on the run screen; a review would repeat it.
+		return [ status, choose, preview, run ];
 	}
 	const theme = {
 		id: 'theme',
@@ -119,11 +121,16 @@ export default function App() {
 				const active = response.active_run;
 				const isActiveConvert =
 					Boolean( active ) && active.type === 'convert';
+				const isActiveCleanup =
+					Boolean( active ) && active.type === 'cleanup';
 				// A run in progress (or one opened by link) skips the welcome screen (D62).
 				if ( fromUrl > 0 ) {
 					setRunId( fromUrl );
 					setStep( 'run' );
-				} else if ( isActiveConvert ) {
+				} else if ( isActiveConvert || isActiveCleanup ) {
+					if ( isActiveCleanup ) {
+						setWizardMode( 'cleanup' );
+					}
 					setRunId( active.id );
 					rememberRun( active.id );
 					setStep( 'run' );
@@ -215,6 +222,20 @@ export default function App() {
 			);
 			break;
 		case 'preview':
+			if ( wizardMode === 'cleanup' ) {
+				screen = (
+					<CleanupPreview
+						status={ status }
+						onBack={ back }
+						onStarted={ ( id ) => {
+							setRunId( id );
+							rememberRun( id );
+							setStep( 'run' );
+						} }
+					/>
+				);
+				break;
+			}
 			screen = (
 				<Scan
 					status={ status }
@@ -250,7 +271,11 @@ export default function App() {
 			break;
 		case 'run':
 			screen = (
-				<Run runId={ runId } onDone={ () => setStep( 'review' ) } />
+				<Run
+					runId={ runId }
+					onDone={ () => setStep( 'review' ) }
+					onRestart={ restart }
+				/>
 			);
 			break;
 		case 'review':

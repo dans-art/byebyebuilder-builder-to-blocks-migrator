@@ -162,7 +162,7 @@ function Deactivate( { blocker, status, onStatusChange } ) {
 						{ hasTheme && (
 							<p>
 								{ __(
-									'Switching the theme changes how the whole site looks. The old theme’s settings stay saved, so you can switch back under Appearance → Themes.',
+									'Switching the theme changes how the whole site looks. Until you run the cleanup, the old theme’s settings stay saved and you can switch back under Appearance → Themes. The cleanup deletes them.',
 									'byebyebuilder'
 								) }
 							</p>
@@ -266,11 +266,10 @@ export default function Mode( {
 	onNext,
 } ) {
 	const blocker = mode === 'cleanup' ? cleanupBlocker( status ) : '';
-	// Cleanup and the removal half of Complete removal arrive with Remove Dependency (M4).
-	const isCleanupPending = mode === 'cleanup';
+	// The removal half of Complete removal follows later in M4.
 	const isRemovalPartial = mode === 'removal';
 	const isPro = mode === 'takeover';
-	const canContinue = ! blocker && ! isCleanupPending && ! isPro;
+	const canContinue = ! blocker && ! isPro;
 	return (
 		<StepCard
 			onBack={ onBack }
@@ -307,14 +306,6 @@ export default function Mode( {
 					status={ status }
 					onStatusChange={ onStatusChange }
 				/>
-			) }
-			{ isCleanupPending && ! blocker && (
-				<Notice status="info" isDismissible={ false }>
-					{ __(
-						'Cleanup is not included in this version yet.',
-						'byebyebuilder'
-					) }
-				</Notice>
 			) }
 			{ isRemovalPartial && (
 				<Notice status="info" isDismissible={ false }>

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Jobs;
 
+use ByeByeBuilder\Cleanup\CleanupRun;
 use ByeByeBuilder\Convert\ConvertRun;
 use ByeByeBuilder\Data\Runs;
 use ByeByeBuilder\Log\Logger;
@@ -83,6 +84,15 @@ final class JobRunner {
 		);
 		self::enqueue( $run->run_id );
 		return $run->run_id;
+	}
+
+	/**
+	 * Queues the first step of a cleanup run (started by CleanupRun::start()).
+	 *
+	 * @param int $run_id Run ID.
+	 */
+	public static function queue_cleanup( int $run_id ): void {
+		self::enqueue( $run_id );
 	}
 
 	/**
@@ -165,6 +175,10 @@ final class JobRunner {
 		wp_set_current_user( (int) $run['user_id'] );
 		$counts  = (array) $run['counts'];
 		$options = (array) $run['options'];
+		if ( CleanupRun::TYPE === $run['type'] ) {
+			self::cleanup_step( new CleanupRun( $run_id, $options ), $counts );
+			return;
+		}
 		$handler = new ConvertRun( $run_id, $options );
 		try {
 			$stage = (string) ( $counts['stage'] ?? 'patterns' );
@@ -197,6 +211,28 @@ final class JobRunner {
 		}
 		Runs::progress( $run_id, $counts );
 		self::enqueue( $run_id );
+	}
+
+	/**
+	 * One cleanup step; a step that throws outside a row fails the run.
+	 *
+	 * @param CleanupRun           $handler Run handler.
+	 * @param array<string, mixed> $counts  Progress counts.
+	 */
+	private static function cleanup_step( CleanupRun $handler, array $counts ): void {
+		try {
+			$result = $handler->step( $counts, self::BUDGET );
+		} catch ( \Throwable $error ) {
+			Logger::error( 'run.step', $error, array( 'run_id' => $handler->run_id ) );
+			Runs::finish( $handler->run_id, 'failed', $counts + array( 'error' => $error->getMessage() ) );
+			return;
+		}
+		if ( $result['finished'] ) {
+			$handler->finish( $result['counts'] );
+			as_unschedule_all_actions( self::HOOK, array( $handler->run_id ), self::GROUP );
+			return;
+		}
+		self::enqueue( $handler->run_id );
 	}
 
 	/**

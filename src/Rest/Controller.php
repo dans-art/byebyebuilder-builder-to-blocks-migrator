@@ -11,6 +11,7 @@ namespace ByeByeBuilder\Rest;
 
 use ByeByeBuilder\Capabilities\Capabilities;
 use ByeByeBuilder\Cleanup\CleanupPlan;
+use ByeByeBuilder\Cleanup\CleanupRun;
 use ByeByeBuilder\Cleanup\InventoryScanner;
 use ByeByeBuilder\Convert\ConvertRun;
 use ByeByeBuilder\Data\Items;
@@ -63,6 +64,33 @@ final class Controller {
 		);
 		self::route( '/status', $read, 'status' );
 		self::route( '/themes', $read, 'themes' );
+		self::route(
+			'/cleanup',
+			$write,
+			'cleanup',
+			array(
+				'categories'        => array(
+					'type'    => 'array',
+					'items'   => array(
+						'type' => 'string',
+						'enum' => array_keys( CleanupPlan::CATEGORIES ),
+					),
+					'default' => array(),
+				),
+				'custom_code_moved' => array(
+					'type'    => 'boolean',
+					'default' => false,
+				),
+				'confirm'           => array(
+					'type'     => 'string',
+					'required' => true,
+				),
+				'backup'            => array(
+					'type'     => 'boolean',
+					'required' => true,
+				),
+			)
+		);
 		self::route(
 			'/cleanup/dry-run',
 			$write,
@@ -219,6 +247,7 @@ final class Controller {
 				'builders'        => self::builders_with_icons( $detector->builders() ),
 				'builder_theme'   => Environment::builder_theme(),
 				'deactivatable'   => Deactivation::items(),
+				'site_host'       => CleanupRun::confirm_host(),
 				'capabilities'    => self::capability_rows( $caps ),
 				'multilingual'    => Environment::multilingual(),
 				'unfiltered_html' => current_user_can( 'unfiltered_html' ),
@@ -280,6 +309,30 @@ final class Controller {
 	public static function cleanup_dry_run( WP_REST_Request $request ): WP_REST_Response {
 		$plan = ( new CleanupPlan() )->build( (array) $request['categories'], (bool) $request['custom_code_moved'] );
 		return new WP_REST_Response( $plan );
+	}
+
+	/**
+	 * Starts the irreversible cleanup run (Phase C, D15). Needs the typed host,
+	 * the backup confirmation and passing pre-flight checks.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function cleanup( WP_REST_Request $request ) {
+		if ( ! JobRunner::is_available() ) {
+			return new WP_Error( 'byebyebuilder_jobs', __( 'Action Scheduler is not available, so runs cannot be queued.', 'byebyebuilder' ), array( 'status' => 500 ) );
+		}
+		$run_id = CleanupRun::start(
+			(array) $request['categories'],
+			(bool) $request['custom_code_moved'],
+			(string) $request['confirm'],
+			(bool) $request['backup']
+		);
+		if ( is_wp_error( $run_id ) ) {
+			return $run_id;
+		}
+		JobRunner::queue_cleanup( $run_id );
+		return new WP_REST_Response( array( 'run' => self::run_summary( (array) Runs::get( $run_id ) ) ), 201 );
 	}
 
 	/**
@@ -520,8 +573,8 @@ final class Controller {
 		if ( null === $run ) {
 			return self::not_found();
 		}
-		$is_convert = 'convert' === $run['type'];
-		if ( $is_convert ) {
+		$is_background = in_array( $run['type'], array( 'convert', CleanupRun::TYPE ), true );
+		if ( $is_background ) {
 			JobRunner::tick( (int) $run['id'] );
 		}
 		return new WP_REST_Response( array( 'run' => self::run_summary( (array) Runs::get( (int) $run['id'] ) ) ) );
@@ -762,19 +815,33 @@ final class Controller {
 	 * @return array<string, mixed>
 	 */
 	private static function run_summary( array $run ): array {
-		$counts  = (array) ( $run['counts'] ?? array() );
-		$options = (array) ( $run['options'] ?? array() );
-		$posts   = (array) ( $options['posts'] ?? array() );
-		$is_scan = 'scan' === ( $run['type'] ?? '' );
+		$counts     = (array) ( $run['counts'] ?? array() );
+		$options    = (array) ( $run['options'] ?? array() );
+		$is_scan    = 'scan' === ( $run['type'] ?? '' );
+		$is_cleanup = CleanupRun::TYPE === ( $run['type'] ?? '' );
+		// A cleanup run's units are its dry-run rows, a convert run's its posts.
+		$posts = (array) ( $is_cleanup ? ( $options['rows'] ?? array() ) : ( $options['posts'] ?? array() ) );
+		$stage = (string) ( $counts['stage'] ?? '' );
+		if ( $is_cleanup ) {
+			// The category of the row being worked on.
+			$current = (array) ( $posts[ (int) ( $counts['offset'] ?? 0 ) ] ?? array() );
+			$stage   = (string) ( $current['category'] ?? '' );
+		}
 		return array(
 			'id'          => (int) $run['id'],
 			'type'        => (string) $run['type'],
 			'status'      => (string) $run['status'],
-			'stage'       => (string) ( $counts['stage'] ?? '' ),
+			'stage'       => $stage,
 			'done'        => $is_scan ? (int) ( $counts['posts'] ?? 0 ) : (int) ( $counts['offset'] ?? count( $posts ) ),
 			'total'       => $is_scan ? (int) ( $counts['posts'] ?? 0 ) : count( $posts ),
 			'counts'      => $counts,
-			'options'     => array_diff_key( $options, array( 'posts' => true ) ),
+			'options'     => array_diff_key(
+				$options,
+				array(
+					'posts' => true,
+					'rows'  => true,
+				)
+			),
 			'created_at'  => (string) $run['created_at'],
 			'finished_at' => (string) ( $run['finished_at'] ?? '' ),
 			'heartbeat'   => (string) ( $run['heartbeat_at'] ?? '' ),
