@@ -1,0 +1,24 @@
+# Files and folders that never ship (D53). Used by tools/release.sh.
+/.git
+/.gitignore
+/.distignore
+/.cache
+/.phpunit.cache
+/.phpunit.result.cache
+/node_modules
+/vendor
+/tests
+/tools
+/dist
+/assets/src
+/TODO.md
+/ByeByeBuilder – Technical Specification.md
+/composer.json
+/composer.lock
+/package.json
+/package-lock.json
+/eslint.config.cjs
+/webpack.config.cjs
+/phpcs.xml.dist
+/phpstan.neon.dist
+/phpunit.xml.dist

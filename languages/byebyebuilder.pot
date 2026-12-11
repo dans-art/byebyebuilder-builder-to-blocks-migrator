@@ -1,0 +1,1687 @@
+# Copyright (C) 2026 Dan's Art
+# This file is distributed under the GPL-2.0-or-later.
+msgid ""
+msgstr ""
+"Project-Id-Version: ByeByeBuilder – Builder to Blocks Migrator 0.1.0\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/byebyebuilder\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"POT-Creation-Date: 2026-12-11T17:06:58+01:00\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"X-Generator: WP-CLI 2.12.0\n"
+"X-Domain: byebyebuilder\n"
+
+#. Plugin Name of the plugin
+#: byebyebuilder.php
+msgid "ByeByeBuilder – Builder to Blocks Migrator"
+msgstr ""
+
+#. Description of the plugin
+#: byebyebuilder.php
+msgid "Converts Avada and Elementor content into native core blocks, then removes the builder's leftover data."
+msgstr ""
+
+#. Author of the plugin
+#: byebyebuilder.php
+msgid "Dan's Art"
+msgstr ""
+
+#: src/Admin/Page.php:71
+#: src/Admin/Page.php:72
+#: src/Admin/Page.php:90
+msgid "ByeByeBuilder"
+msgstr ""
+
+#: src/Admin/Page.php:96
+#: assets/src/steps/Finalise.js:96
+msgid "Loading…"
+msgstr ""
+
+#: src/Admin/Page.php:99
+msgid "The ByeByeBuilder wizard needs JavaScript."
+msgstr ""
+
+#: src/Admin/Page.php:122
+#: assets/src/steps/Welcome.js:26
+msgid "Let’s make a change"
+msgstr ""
+
+#: src/Admin/Page.php:123
+#: assets/src/App.js:335
+#: assets/src/App.js:353
+#: assets/src/components/StepCard.js:66
+#: assets/src/steps/Finalise.js:82
+#: assets/src/steps/Freeze.js:81
+#: assets/src/steps/Welcome.js:29
+msgid "Continue"
+msgstr ""
+
+#: src/Admin/Page.php:142
+msgid "The wizard is not built. Run npm run build in the plugin folder."
+msgstr ""
+
+#: src/Admin/Page.php:180
+msgid "Convert to blocks"
+msgstr ""
+
+#. translators: 1: run ID, 2: link to the review step.
+#: src/Admin/Page.php:210
+#, php-format
+msgid "ByeByeBuilder run %1$d finished. <a href=\"%2$s\">Review the converted posts</a>. Clear your page cache and CDN cache so visitors see the converted pages."
+msgstr ""
+
+#. translators: %s: plugin and theme names.
+#: src/Cleanup/CleanupPlan.php:233
+msgid "The builder and its theme are inactive."
+msgstr ""
+
+#. translators: %s: plugin and theme names.
+#: src/Cleanup/CleanupPlan.php:233
+#, php-format
+msgid "Deactivate %s first. An active builder recreates some of its data on the next page load."
+msgstr ""
+
+#. translators: %d: run ID.
+#: src/Cleanup/CleanupPlan.php:241
+#: src/Freeze/FreezeRun.php:333
+msgid "No other run is in progress."
+msgstr ""
+
+#. translators: %d: run ID.
+#: src/Cleanup/CleanupPlan.php:241
+#: src/Finalise/FinaliseRun.php:148
+#: src/Freeze/FreezeRun.php:333
+#, php-format
+msgid "Run %d is still in progress. Wait for it to finish."
+msgstr ""
+
+#. translators: %d: number of landing pages.
+#: src/Cleanup/CleanupPlan.php:249
+msgid "No unconverted Elementor landing pages."
+msgstr ""
+
+#. translators: %d: number of landing pages.
+#: src/Cleanup/CleanupPlan.php:249
+#, php-format
+msgid "%d Elementor landing pages are not converted yet. Convert or freeze them first; they are never deleted."
+msgstr ""
+
+#. translators: %d: number of patterns.
+#: src/Cleanup/CleanupPlan.php:257
+msgid "Every pattern made from a builder template exists."
+msgstr ""
+
+#. translators: %d: number of patterns.
+#: src/Cleanup/CleanupPlan.php:257
+#, php-format
+msgid "%d patterns made from builder templates are missing. Restore or rebuild them first."
+msgstr ""
+
+#. translators: %d: number of snippets.
+#: src/Cleanup/CleanupPlan.php:268
+msgid "No Elementor Custom Code to move, or it was moved."
+msgstr ""
+
+#. translators: %d: number of snippets.
+#: src/Cleanup/CleanupPlan.php:268
+#, php-format
+msgid "%d Elementor Custom Code snippets will be deleted. Copy them from the scan export, then confirm that you moved your custom code."
+msgstr ""
+
+#: src/Cleanup/CleanupRun.php:84
+#: src/Freeze/FreezeRun.php:84
+msgid "Confirm that you have a current backup."
+msgstr ""
+
+#. translators: %s: site host name.
+#: src/Cleanup/CleanupRun.php:88
+#, php-format
+msgid "Type %s to confirm."
+msgstr ""
+
+#: src/Cleanup/CleanupRun.php:95
+msgid "There is nothing to delete."
+msgstr ""
+
+#: src/Finalise/Deactivation.php:111
+#: src/Finalise/FinaliseRun.php:140
+msgid "You are not allowed to deactivate plugins."
+msgstr ""
+
+#: src/Finalise/Deactivation.php:200
+#: src/Finalise/FinaliseRun.php:135
+msgid "You are not allowed to switch themes."
+msgstr ""
+
+#: src/Finalise/Deactivation.php:204
+msgid "No other theme is installed to switch to. Install a block theme first."
+msgstr ""
+
+#: src/Finalise/FinaliseRun.php:80
+msgid "The builder theme becomes inactive, and so does its child theme. Customizer and theme-option settings do not carry over."
+msgstr ""
+
+#: src/Finalise/FinaliseRun.php:81
+msgid "Classic widget areas may not appear in a block theme."
+msgstr ""
+
+#: src/Finalise/FinaliseRun.php:82
+msgid "Classic menus may need to be assigned again. Block themes fall back to them through the Navigation block."
+msgstr ""
+
+#: src/Finalise/FinaliseRun.php:83
+msgid "Until the cleanup runs, you can switch back under Appearance → Themes."
+msgstr ""
+
+#. translators: %s: theme stylesheet.
+#: src/Finalise/FinaliseRun.php:109
+#, php-format
+msgid "Theme \"%s\" is not installed."
+msgstr ""
+
+#. translators: %s: theme name.
+#: src/Finalise/FinaliseRun.php:115
+#, php-format
+msgid "%s is made for a page builder. Choose another theme."
+msgstr ""
+
+#: src/Finalise/FinaliseRun.php:143
+msgid "Choose a theme to switch to or plugins to deactivate."
+msgstr ""
+
+#: src/Freeze/FreezeRun.php:92
+msgid "There is nothing to freeze."
+msgstr ""
+
+#. translators: %s: builder names.
+#: src/Freeze/FreezeRun.php:347
+msgid "The builders that render these posts are active."
+msgstr ""
+
+#. translators: %s: builder names.
+#: src/Freeze/FreezeRun.php:347
+#, php-format
+msgid "Activate %s first: freezing needs the builder to render the pages."
+msgstr ""
+
+#. translators: 1: form name, 2: builder name.
+#: src/Map/CoreBuilders.php:1014
+#, php-format
+msgid "Form ‘%1$s’ (%2$s) was removed during migration. Replace this block with your form plugin."
+msgstr ""
+
+#: src/Map/CoreBuilders.php:1015
+msgid "untitled"
+msgstr ""
+
+#: src/Map/ThemeBuilders.php:424
+#: src/Map/ThemeBuilders.php:425
+#: src/Map/ThemeBuilders.php:468
+#: src/Map/ThemeBuilders.php:469
+msgid "Search"
+msgstr ""
+
+#: src/Patterns/PatternConverter.php:219
+msgid "Popups"
+msgstr ""
+
+#: src/Rest/Controller.php:338
+msgid "Unknown builder."
+msgstr ""
+
+#: src/Rest/Controller.php:363
+#: src/Rest/Controller.php:395
+#: src/Rest/Controller.php:420
+#: src/Rest/Controller.php:585
+msgid "Action Scheduler is not available, so runs cannot be queued."
+msgstr ""
+
+#: src/Rest/Controller.php:468
+msgid "A scan is already running. Wait for it to finish."
+msgstr ""
+
+#: src/Rest/Controller.php:472
+msgid "The target theme is not installed."
+msgstr ""
+
+#: src/Rest/Controller.php:606
+msgid "None of the selected posts can be converted."
+msgstr ""
+
+#: src/Rest/Controller.php:684
+msgid "This run is not running."
+msgstr ""
+
+#: src/Rest/Controller.php:703
+msgid "You cannot edit this post."
+msgstr ""
+
+#: src/Rest/Controller.php:727
+#: src/Rest/Controller.php:752
+msgid "Give post IDs or a run."
+msgstr ""
+
+#: src/Rest/Controller.php:732
+msgid "Nothing to restore."
+msgstr ""
+
+#: src/Rest/Controller.php:756
+msgid "No block copies to apply."
+msgstr ""
+
+#: src/Rest/Controller.php:1114
+msgid "Not found."
+msgstr ""
+
+#: src/Source/Avada/AvadaTheme.php:43
+msgid "Previous"
+msgstr ""
+
+#: src/Source/Avada/AvadaTheme.php:44
+msgid "Next"
+msgstr ""
+
+#: src/Theme/PlanSummary.php:78
+msgid "whole site"
+msgstr ""
+
+#. translators: %s: condition.
+#: src/Theme/PlanSummary.php:80
+#, php-format
+msgid "except %s"
+msgstr ""
+
+#. translators: %s: page title.
+#: src/Theme/ThemeConverter.php:402
+#, php-format
+msgid "Page: %s"
+msgstr ""
+
+#. translators: %s: original title.
+#: src/Write/Writer.php:382
+#, php-format
+msgid "%s (Blocks)"
+msgstr ""
+
+#: assets/src/App.js:41
+msgid "Status check"
+msgstr ""
+
+#: assets/src/App.js:43
+msgid "Select mode"
+msgstr ""
+
+#: assets/src/App.js:44
+msgid "Run"
+msgstr ""
+
+#: assets/src/App.js:45
+msgid "Review"
+msgstr ""
+
+#: assets/src/App.js:49
+#: assets/src/steps/Scan.js:661
+msgid "Preview"
+msgstr ""
+
+#: assets/src/App.js:58
+msgid "New theme"
+msgstr ""
+
+#: assets/src/App.js:59
+#: assets/src/steps/Theme.js:81
+msgid "Target theme"
+msgstr ""
+
+#: assets/src/App.js:65
+msgid "Content & preview"
+msgstr ""
+
+#: assets/src/App.js:66
+msgid "Write mode"
+msgstr ""
+
+#: assets/src/App.js:76
+msgid "Freeze"
+msgstr ""
+
+#: assets/src/App.js:77
+msgid "Switch theme"
+msgstr ""
+
+#: assets/src/App.js:78
+msgid "Delete builder data"
+msgstr ""
+
+#: assets/src/components/ColorScheme.js:64
+msgid "Dark mode"
+msgstr ""
+
+#: assets/src/components/StepCard.js:50
+msgid "Back"
+msgstr ""
+
+#: assets/src/components/StepIntro.js:22
+msgid "First, a look at this site: the WordPress version, the builders and themes, and how much builder content there is."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:27
+msgid "Nothing is changed in this step."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:28
+msgid "Warnings tell you what would work better after an update. You can still go on."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:36
+msgid "Choose how far to go. You can start small: convert first, and remove the builder later."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:41
+msgid "Convert only and Complete removal keep a snapshot of every page, so you can restore it."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:45
+msgid "Cleanup is for sites that no longer use the builder: it only deletes what the builder left behind."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:54
+msgid "The block theme your site will use after the builder is gone. It is activated later, in the “Switch theme” step."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:58
+msgid "The block theme the converted pages are made for. It is not activated; you switch themes yourself when you are ready."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:63
+msgid "The builder’s colors and fonts are matched to the colors and fonts of this theme."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:67
+msgid "Headers, footers and other builder templates become templates of this theme."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:76
+msgid "A list of everything the builder left behind, before anything is deleted."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:81
+msgid "Settings, post data, templates, database tables and files in the uploads folder."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:85
+msgid "Deleting is permanent: afterwards, pages can no longer be restored to the builder version. Make a backup first."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:93
+msgid "Pick the content to convert, then scan it to see the result before anything is saved."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:98
+msgid "The scan only converts in memory. Your pages do not change yet."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:102
+msgid "Each page shows how well it converts and why something is only partly converted. Open the preview to compare."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:106
+msgid "Untick pages you want to leave as they are."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:114
+msgid "Choose how the new blocks are saved."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:119
+msgid "Overwrite: the page keeps its address and links. The builder version is kept as a snapshot."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:123
+msgid "Second page: a draft copy gets the blocks and the original stays as it is, until you apply the copy."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:132
+msgid "The builder data from the list is deleted now, in small batches in the background."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:137
+#: assets/src/components/StepIntro.js:150
+msgid "You can close this tab. The run goes on, and this screen opens again when you come back."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:145
+msgid "The pages are converted now, in small batches in the background."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:154
+msgid "A snapshot of each page is saved before it changes."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:162
+msgid "Check the converted pages before you go on."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:167
+msgid "Open each page and compare it with how it looked before."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:171
+msgid "Something wrong? Restore one page or the whole run, and the builder version comes back."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:177
+msgid "When you are happy with the result, continue to remove the builder."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:187
+msgid "Anything that is still built with the builder is saved as plain HTML, so it keeps working when the builder is switched off."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:192
+msgid "Why: without the builder, pages that were not converted show a broken layout or raw codes like [fusion_builder_container]."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:196
+msgid "Pages still built with the builder become one “Custom HTML” block. They look the same, but you can no longer edit them visually."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:200
+msgid "Builder codes inside other content are replaced by their HTML. Everything else stays as it is, and codes of other plugins (forms, events) keep working."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:204
+msgid "This needs the builder to be active, so it comes before the theme switch. Each page gets a snapshot first."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:212
+msgid "The new theme is activated and the builder plugins are switched off."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:217
+msgid "Nothing is deleted yet: you can switch the plugins back on under Plugins."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:221
+msgid "Afterwards, converted pages are checked for builder codes that would show as plain text."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:229
+msgid "The last step: everything the builder left in the database and the uploads folder is deleted."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:234
+msgid "You see the full list first. Deleting starts only after you type the domain name."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:238
+msgid "Afterwards the snapshots of builder pages and the builder theme’s settings are gone, so nothing can be restored."
+msgstr ""
+
+#: assets/src/components/StepIntro.js:242
+msgid "Then ByeByeBuilder is not needed any more either. You can delete it."
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:23
+msgid "Post meta"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:24
+msgid "Options & transients"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:25
+msgid "Scheduled tasks"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:26
+msgid "Builder post types"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:27
+msgid "Taxonomies"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:28
+msgid "Database tables"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:29
+msgid "Files in uploads"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:30
+msgid "User preferences"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:31
+msgid "Portfolio / FAQ content (opt-in)"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:32
+msgid "Old revisions (opt-in)"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:33
+msgid "ByeByeBuilder snapshots"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:53
+msgid "Item"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:59
+msgid "Category"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:67
+#: assets/src/steps/Environment.js:30
+#: assets/src/steps/Scan.js:58
+#: assets/src/steps/Scan.js:115
+msgid "Builder"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:68
+msgid "Count"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:71
+msgid "Size"
+msgstr ""
+
+#. translators: %s: number of items.
+#: assets/src/steps/CleanupPreview.js:87
+#, js-format
+msgid "%s items"
+msgstr ""
+
+#. translators: %s: number of rows, posts or files.
+#: assets/src/steps/CleanupPreview.js:95
+#, js-format
+msgid "%s rows"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:158
+msgid "Congrats, everything is removed."
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:160
+msgid "Checked"
+msgstr ""
+
+#. translators: %s: cleanup category.
+#: assets/src/steps/CleanupPreview.js:166
+#, js-format
+msgid "%s – nothing left"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:173
+#: assets/src/steps/Run.js:468
+msgid "ByeByeBuilder is not needed any more. You can deactivate and delete it; the converted pages keep working."
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:179
+#: assets/src/steps/Run.js:474
+msgid "Plugins"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:288
+msgid "Delete permanently"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:296
+msgid "This cannot be undone. Only the items listed above are deleted. Afterwards the builder pages and the builder theme’s settings can no longer be restored."
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:303
+#: assets/src/steps/Freeze.js:112
+msgid "I have a current backup of the database and the uploads folder."
+msgstr ""
+
+#. translators: %s: site host name.
+#: assets/src/steps/CleanupPreview.js:315
+#, js-format
+msgid "Type %s to confirm"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:336
+msgid "Running pre-flight checks…"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:354
+msgid "All pre-flight checks passed."
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:363
+msgid "I have moved my custom code."
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:372
+msgid "What should be deleted?"
+msgstr ""
+
+#. translators: %s: table names.
+#: assets/src/steps/CleanupPreview.js:396
+#, js-format
+msgid "These tables hold form submissions and are deleted with them: %s. Export the submissions first if you need them."
+msgstr ""
+
+#. translators: %d: number of items.
+#: assets/src/steps/CleanupPreview.js:408
+#, js-format
+msgid "Dry run: %d items"
+msgstr ""
+
+#: assets/src/steps/CleanupPreview.js:418
+msgid "Download CSV"
+msgstr ""
+
+#. translators: %s: version.
+#: assets/src/steps/Content.js:77
+#, js-format
+msgid "Version %s installed"
+msgstr ""
+
+#: assets/src/steps/Content.js:80
+#: assets/src/steps/Environment.js:38
+msgid "Not installed"
+msgstr ""
+
+#: assets/src/steps/Content.js:89
+msgid "Post types"
+msgstr ""
+
+#: assets/src/steps/Content.js:96
+msgid "Statuses"
+msgstr ""
+
+#: assets/src/steps/Content.js:107
+msgid "Published from"
+msgstr ""
+
+#: assets/src/steps/Content.js:115
+msgid "Published until"
+msgstr ""
+
+#: assets/src/steps/Content.js:121
+msgid "Builder to convert"
+msgstr ""
+
+#: assets/src/steps/Environment.js:13
+msgid "Icon"
+msgstr ""
+
+#: assets/src/steps/Environment.js:35
+msgid "Version"
+msgstr ""
+
+#. translators: 1: installed version, 2: minimum version.
+#: assets/src/steps/Environment.js:43
+#, js-format
+msgid "%1$s (needs %2$s)"
+msgstr ""
+
+#: assets/src/steps/Environment.js:52
+#: assets/src/steps/Environment.js:62
+msgid "Active"
+msgstr ""
+
+#: assets/src/steps/Environment.js:55
+msgid "Yes"
+msgstr ""
+
+#: assets/src/steps/Environment.js:56
+msgid "No"
+msgstr ""
+
+#: assets/src/steps/Environment.js:63
+msgid "Not active"
+msgstr ""
+
+#: assets/src/steps/Environment.js:87
+msgid "Block"
+msgstr ""
+
+#: assets/src/steps/Environment.js:88
+msgid "Feature"
+msgstr ""
+
+#. translators: %s: WordPress version.
+#: assets/src/steps/Environment.js:106
+#, js-format
+msgid "WordPress %s does not have all of the newest blocks. Update WordPress to use these blocks and features in the conversion:"
+msgstr ""
+
+#. translators: 1: Block or Feature, 2: name, 3: WordPress version.
+#: assets/src/steps/Environment.js:118
+#, js-format
+msgid "%1$s: %2$s (WordPress %3$s)"
+msgstr ""
+
+#: assets/src/steps/Environment.js:131
+msgid "WordPress updates"
+msgstr ""
+
+#: assets/src/steps/Environment.js:138
+msgid "No page builder is active. Elements that need the builder to render cannot be converted until it is active again."
+msgstr ""
+
+#: assets/src/steps/Environment.js:146
+msgid "Your account cannot post unfiltered HTML. Builder output that falls back to HTML is filtered, so iframes and embeds in it are removed."
+msgstr ""
+
+#: assets/src/steps/Environment.js:154
+msgid "Action Scheduler is missing, so conversions cannot run in the background. Reinstall the plugin."
+msgstr ""
+
+#: assets/src/steps/Environment.js:162
+msgid "Elementor Pro is in use. The free ByeByeBuilder converts free Elementor elements only: Elementor Pro widgets stay HTML, and Theme Builder templates, popups and Pro custom CSS are not converted. ByeByeBuilder Pro converts them too."
+msgstr ""
+
+#: assets/src/steps/Environment.js:170
+#: assets/src/steps/Scan.js:362
+msgid "Get ByeByeBuilder Pro"
+msgstr ""
+
+#. translators: %s: plugin names.
+#: assets/src/steps/Environment.js:183
+#, js-format
+msgid "Multilingual plugin active: %s. See the preview for what this means for translations."
+msgstr ""
+
+#. translators: 1: WordPress version, 2: block markup version, 3: PHP version.
+#: assets/src/steps/Environment.js:194
+#, js-format
+msgid "WordPress %1$s (block markup for %2$s) · PHP %3$s"
+msgstr ""
+
+#: assets/src/steps/Finalise.js:83
+msgid "Switch theme and deactivate"
+msgstr ""
+
+#: assets/src/steps/Finalise.js:101
+msgid "The new theme is active and the builder plugins are off already."
+msgstr ""
+
+#. translators: %s: theme name
+#: assets/src/steps/Finalise.js:113
+#, js-format
+msgid "Activates the theme %s, chosen in the “New theme” step."
+msgstr ""
+
+#. translators: %s: theme name
+#: assets/src/steps/Finalise.js:121
+#, js-format
+msgid "The theme %s is active already."
+msgstr ""
+
+#: assets/src/steps/Finalise.js:131
+msgid "Plugins to deactivate"
+msgstr ""
+
+#: assets/src/steps/Finalise.js:143
+msgid "needs the builder"
+msgstr ""
+
+#: assets/src/steps/Freeze.js:20
+msgid "Builder page, not converted"
+msgstr ""
+
+#: assets/src/steps/Freeze.js:21
+msgid "Builder shortcodes in the content"
+msgstr ""
+
+#: assets/src/steps/Freeze.js:27
+#: assets/src/steps/Review.js:177
+#: assets/src/steps/Scan.js:45
+#: assets/src/steps/Scan.js:180
+msgid "Title"
+msgstr ""
+
+#: assets/src/steps/Freeze.js:31
+#: assets/src/steps/Review.js:181
+#: assets/src/steps/Scan.js:52
+msgid "Type"
+msgstr ""
+
+#: assets/src/steps/Freeze.js:32
+#: assets/src/steps/Review.js:184
+#: assets/src/steps/Scan.js:64
+msgid "Status"
+msgstr ""
+
+#: assets/src/steps/Freeze.js:35
+msgid "Why"
+msgstr ""
+
+#. translators: %d: number of posts.
+#: assets/src/steps/Freeze.js:84
+#, js-format
+msgid "Freeze %d post"
+msgid_plural "Freeze %d posts"
+msgstr[0] ""
+msgstr[1] ""
+
+#: assets/src/steps/Freeze.js:105
+msgid "Each post is saved first, so it can be restored until the builder data is deleted."
+msgstr ""
+
+#: assets/src/steps/Freeze.js:133
+msgid "Looking for builder content…"
+msgstr ""
+
+#: assets/src/steps/Freeze.js:147
+msgid "Nothing left to freeze. Every page is converted."
+msgstr ""
+
+#: assets/src/steps/Freeze.js:156
+msgid "These widgets and settings contain builder shortcodes. They are not changed; edit them by hand:"
+msgstr ""
+
+#. translators: %d: number of posts.
+#: assets/src/steps/Freeze.js:173
+#, js-format
+msgid "To freeze: %d post"
+msgid_plural "To freeze: %d posts"
+msgstr[0] ""
+msgstr[1] ""
+
+#: assets/src/steps/Mode.js:20
+msgid "Cleanup"
+msgstr ""
+
+#: assets/src/steps/Mode.js:21
+msgid "Convert only"
+msgstr ""
+
+#: assets/src/steps/Mode.js:22
+msgid "Complete removal"
+msgstr ""
+
+#: assets/src/steps/Mode.js:23
+msgid "Complete takeover (Pro)"
+msgstr ""
+
+#: assets/src/steps/Mode.js:36
+msgid "the page builder"
+msgstr ""
+
+#. translators: %s: plugin and theme names.
+#: assets/src/steps/Mode.js:56
+#, js-format
+msgid "This option is not available while the builder and its theme are active. Deactivate %s first."
+msgstr ""
+
+#. translators: %s: theme name.
+#: assets/src/steps/Mode.js:76
+#, js-format
+msgid "%s (no other theme installed to switch to)"
+msgstr ""
+
+#. translators: 1: builder theme, 2: theme that replaces it.
+#: assets/src/steps/Mode.js:85
+#, js-format
+msgid "%1$s → switches to %2$s"
+msgstr ""
+
+#. translators: %s: plugin name.
+#: assets/src/steps/Mode.js:93
+#, js-format
+msgid "%s (needs the builder)"
+msgstr ""
+
+#: assets/src/steps/Mode.js:164
+msgid "Switching the theme changes how the whole site looks. Until you run the cleanup, the old theme’s settings stay saved and you can switch back under Appearance → Themes. The cleanup deletes them."
+msgstr ""
+
+#: assets/src/steps/Mode.js:179
+msgid "Deactivate selected"
+msgstr ""
+
+#: assets/src/steps/Mode.js:201
+msgid "This removes the leftovers of the page builder:"
+msgstr ""
+
+#: assets/src/steps/Mode.js:207
+msgid "Options"
+msgstr ""
+
+#: assets/src/steps/Mode.js:208
+msgid "Custom post types"
+msgstr ""
+
+#: assets/src/steps/Mode.js:210
+msgid "Custom tables made by the plugin"
+msgstr ""
+
+#. translators: %s: builder names.
+#: assets/src/steps/Mode.js:223
+#, js-format
+msgid "This converts the selected pages and posts into native blocks, changes the theme, and removes %s completely."
+msgstr ""
+
+#: assets/src/steps/Mode.js:234
+msgid "This converts the selected pages and posts into native blocks and tries to keep every function working by keeping the JavaScript of the builder elements. It needs ByeByeBuilder Pro."
+msgstr ""
+
+#: assets/src/steps/Mode.js:240
+msgid "More about ByeByeBuilder Pro"
+msgstr ""
+
+#: assets/src/steps/Mode.js:251
+msgid "This converts the selected pages and posts into native blocks. Nothing else changes."
+msgstr ""
+
+#: assets/src/steps/Mode.js:281
+msgid "What should happen?"
+msgstr ""
+
+#. translators: 1: post type name, 2: number of posts.
+#: assets/src/steps/Review.js:42
+#, js-format
+msgid "%1$s: %2$d converted"
+msgstr ""
+
+#. translators: %s: menu name.
+#: assets/src/steps/Review.js:52
+#, js-format
+msgid "Menu “%s” rebuilt"
+msgstr ""
+
+#. translators: %s: template part name, e.g. Header.
+#: assets/src/steps/Review.js:58
+#, js-format
+msgid "“%s” converted"
+msgstr ""
+
+#. translators: %s: template name.
+#: assets/src/steps/Review.js:64
+#, js-format
+msgid "Template “%s” created"
+msgstr ""
+
+#. translators: %d: number of patterns.
+#: assets/src/steps/Review.js:85
+#, js-format
+msgid "%d pattern created"
+msgid_plural "%d patterns created"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: mode name.
+#: assets/src/steps/Review.js:118
+#, js-format
+msgid "%s was successful"
+msgstr ""
+
+#. translators: 1: mode name, 2: number of posts with problems.
+#: assets/src/steps/Review.js:123
+#, js-format
+msgid "%1$s finished; %2$d posts were skipped or failed (see the list below)."
+msgstr ""
+
+#: assets/src/steps/Review.js:147
+msgid "Check out your website"
+msgstr ""
+
+#: assets/src/steps/Review.js:156
+msgid "Converted"
+msgstr ""
+
+#: assets/src/steps/Review.js:157
+msgid "Copy created"
+msgstr ""
+
+#: assets/src/steps/Review.js:158
+msgid "Applied to original"
+msgstr ""
+
+#: assets/src/steps/Review.js:159
+msgid "Restored"
+msgstr ""
+
+#: assets/src/steps/Review.js:160
+msgid "Failed"
+msgstr ""
+
+#: assets/src/steps/Review.js:161
+msgid "Skipped"
+msgstr ""
+
+#: assets/src/steps/Review.js:162
+msgid "Converting"
+msgstr ""
+
+#: assets/src/steps/Review.js:195
+msgid "Elements"
+msgstr ""
+
+#: assets/src/steps/Review.js:200
+msgid "Notes"
+msgstr ""
+
+#. translators: %s: post title.
+#: assets/src/steps/Review.js:220
+#, js-format
+msgid "Original of “%s”"
+msgstr ""
+
+#: assets/src/steps/Review.js:238
+msgid "This snapshot was purged."
+msgstr ""
+
+#. translators: %s: date.
+#: assets/src/steps/Review.js:245
+#, js-format
+msgid "Builder content as saved on %s UTC"
+msgstr ""
+
+#: assets/src/steps/Review.js:269
+msgid "Cancel"
+msgstr ""
+
+#: assets/src/steps/Review.js:343
+#: assets/src/steps/Scan.js:315
+msgid "View"
+msgstr ""
+
+#: assets/src/steps/Review.js:352
+#: assets/src/steps/Scan.js:320
+msgid "Edit"
+msgstr ""
+
+#: assets/src/steps/Review.js:360
+msgid "Original"
+msgstr ""
+
+#: assets/src/steps/Review.js:374
+msgid "Apply to original"
+msgstr ""
+
+#: assets/src/steps/Review.js:379
+msgid "Apply to original?"
+msgstr ""
+
+#. translators: %d: number of posts.
+#: assets/src/steps/Review.js:382
+#, js-format
+msgid "The reviewed copy replaces the content of %d original post, and the copy is moved to the trash. A snapshot of the original is kept."
+msgid_plural "The reviewed copies replace the content of %d original posts, and the copies are moved to the trash. Snapshots of the originals are kept."
+msgstr[0] ""
+msgstr[1] ""
+
+#: assets/src/steps/Review.js:390
+msgid "Apply"
+msgstr ""
+
+#: assets/src/steps/Review.js:396
+#: assets/src/steps/Review.js:413
+msgid "Restore"
+msgstr ""
+
+#: assets/src/steps/Review.js:402
+msgid "Restore?"
+msgstr ""
+
+#. translators: %d: number of posts.
+#: assets/src/steps/Review.js:405
+#, js-format
+msgid "%d post gets its builder content back from the snapshot (block copies are deleted)."
+msgid_plural "%d posts get their builder content back from the snapshots (block copies are deleted)."
+msgstr[0] ""
+msgstr[1] ""
+
+#: assets/src/steps/Review.js:429
+msgid "Restore the whole run?"
+msgstr ""
+
+#. translators: 1: number of posts, 2: number of templates, template parts and navigation menus, 3: number of patterns.
+#: assets/src/steps/Review.js:432
+#, js-format
+msgid "%1$d posts get their builder content back. Up to %2$d templates, template parts and navigation menus and %3$d patterns this run created are deleted (edited ones, and ones still in use, are kept)."
+msgstr ""
+
+#: assets/src/steps/Review.js:440
+msgid "Restore run"
+msgstr ""
+
+#: assets/src/steps/Review.js:447
+msgid "Continue: remove the builder"
+msgstr ""
+
+#: assets/src/steps/Review.js:460
+msgid "Restore whole run"
+msgstr ""
+
+#: assets/src/steps/Review.js:468
+msgid "Start a new conversion"
+msgstr ""
+
+#. translators: 1: run ID, 2: write mode.
+#: assets/src/steps/Review.js:503
+#, js-format
+msgid "Run %1$d · mode: %2$s"
+msgstr ""
+
+#: assets/src/steps/Review.js:506
+msgid "second page"
+msgstr ""
+
+#: assets/src/steps/Review.js:507
+msgid "overwrite"
+msgstr ""
+
+#. translators: 1: created, 2: kept, 3: failed templates and template parts.
+#: assets/src/steps/Review.js:515
+#, js-format
+msgid "Theme templates and parts: %1$d created, %2$d kept, %3$d failed. Edit them in Appearance → Editor after you switch the theme."
+msgstr ""
+
+#: assets/src/steps/Review.js:528
+msgid "Theme template notes"
+msgstr ""
+
+#: assets/src/steps/Review.js:565
+msgid "Edited after conversion"
+msgstr ""
+
+#: assets/src/steps/Review.js:566
+msgid "Restore anyway"
+msgstr ""
+
+#: assets/src/steps/Review.js:571
+msgid "These posts were edited after they were converted. Restoring them loses those edits."
+msgstr ""
+
+#: assets/src/steps/Run.js:28
+msgid "Time (UTC)"
+msgstr ""
+
+#: assets/src/steps/Run.js:33
+msgid "Level"
+msgstr ""
+
+#: assets/src/steps/Run.js:42
+msgid "Action"
+msgstr ""
+
+#: assets/src/steps/Run.js:47
+msgid "Object"
+msgstr ""
+
+#: assets/src/steps/Run.js:53
+#: assets/src/steps/Scan.js:547
+msgid "Details"
+msgstr ""
+
+#: assets/src/steps/Run.js:58
+msgid "Clear your page cache and CDN cache so visitors see the converted pages."
+msgstr ""
+
+#: assets/src/steps/Run.js:71
+msgid "Convert saved templates to patterns"
+msgstr ""
+
+#: assets/src/steps/Run.js:75
+msgid "Build header, footer, templates and navigation"
+msgstr ""
+
+#: assets/src/steps/Run.js:80
+msgid "Convert content"
+msgstr ""
+
+#: assets/src/steps/Run.js:104
+msgid "Freeze content to HTML"
+msgstr ""
+
+#: assets/src/steps/Run.js:109
+msgid "Activate the theme and deactivate the builder"
+msgstr ""
+
+#: assets/src/steps/Run.js:116
+msgid "Check pages for leftover builder shortcodes"
+msgstr ""
+
+#. translators: %s: number of deleted rows, posts or files.
+#: assets/src/steps/Run.js:186
+#, js-format
+msgid "%s deleted"
+msgstr ""
+
+#. translators: 1: posts done, 2: total posts.
+#: assets/src/steps/Run.js:194
+#, js-format
+msgid "%1$s of %2$s posts"
+msgstr ""
+
+#: assets/src/steps/Run.js:224
+msgid "waiting"
+msgstr ""
+
+#. translators: %s: theme stylesheet.
+#: assets/src/steps/Run.js:255
+#, js-format
+msgid "Theme activated: %s"
+msgstr ""
+
+#. translators: %s: plugin names.
+#: assets/src/steps/Run.js:264
+#, js-format
+msgid "Deactivated: %s"
+msgstr ""
+
+#: assets/src/steps/Run.js:277
+msgid "These pages still show builder shortcodes as plain text. Freeze or edit them before deleting the builder data:"
+msgstr ""
+
+#: assets/src/steps/Run.js:292
+msgid "Self-check: no page shows builder shortcodes as plain text."
+msgstr ""
+
+#: assets/src/steps/Run.js:376
+msgid "Back to the start"
+msgstr ""
+
+#: assets/src/steps/Run.js:377
+msgid "To the review"
+msgstr ""
+
+#: assets/src/steps/Run.js:379
+msgid "These posts could not be frozen (see the log):"
+msgstr ""
+
+#: assets/src/steps/Run.js:383
+msgid "These items could not be deleted (see the log):"
+msgstr ""
+
+#: assets/src/steps/Run.js:400
+#: assets/src/steps/Run.js:527
+msgid "Cancel run"
+msgstr ""
+
+#: assets/src/steps/Run.js:414
+msgid "The run continues in the background. You can close this tab and come back later."
+msgstr ""
+
+#. translators: 1: run ID, 2: run status, 3: per-status counts.
+#: assets/src/steps/Run.js:437
+#, js-format
+msgid "Run %1$d %2$s: %3$s."
+msgstr ""
+
+#: assets/src/steps/Run.js:450
+msgid "nothing converted"
+msgstr ""
+
+#: assets/src/steps/Run.js:483
+msgid "Log"
+msgstr ""
+
+#: assets/src/steps/Run.js:499
+msgid "Cancel this run?"
+msgstr ""
+
+#: assets/src/steps/Run.js:506
+msgid "Items deleted so far stay deleted. The remaining items are kept."
+msgstr ""
+
+#: assets/src/steps/Run.js:510
+msgid "Posts converted so far stay converted. You can restore them from the review step."
+msgstr ""
+
+#: assets/src/steps/Run.js:520
+msgid "Keep running"
+msgstr ""
+
+#: assets/src/steps/Scan.js:24
+msgid "Ready"
+msgstr ""
+
+#: assets/src/steps/Scan.js:25
+msgid "Partial"
+msgstr ""
+
+#: assets/src/steps/Scan.js:26
+msgid "Has form"
+msgstr ""
+
+#: assets/src/steps/Scan.js:27
+msgid "Needs builder"
+msgstr ""
+
+#: assets/src/steps/Scan.js:28
+#: assets/src/steps/Scan.js:206
+msgid "Error"
+msgstr ""
+
+#: assets/src/steps/Scan.js:29
+msgid "Stale"
+msgstr ""
+
+#. translators: %s: scan status.
+#: assets/src/steps/Scan.js:78
+#, js-format
+msgid "%s · already converted"
+msgstr ""
+
+#: assets/src/steps/Scan.js:87
+msgid "Mapped"
+msgstr ""
+
+#: assets/src/steps/Scan.js:92
+msgid "HTML fallback"
+msgstr ""
+
+#: assets/src/steps/Scan.js:97
+#: assets/src/steps/Scan.js:290
+msgid "Dropped settings"
+msgstr ""
+
+#: assets/src/steps/Scan.js:102
+#: assets/src/steps/Scan.js:125
+msgid "Needs JS"
+msgstr ""
+
+#: assets/src/steps/Scan.js:111
+msgid "Element"
+msgstr ""
+
+#: assets/src/steps/Scan.js:116
+msgid "Uses"
+msgstr ""
+
+#: assets/src/steps/Scan.js:117
+#: assets/src/steps/Scan.js:685
+msgid "Posts"
+msgstr ""
+
+#: assets/src/steps/Scan.js:120
+msgid "Result"
+msgstr ""
+
+#: assets/src/steps/Scan.js:124
+msgid "Target block"
+msgstr ""
+
+#: assets/src/steps/Scan.js:128
+msgid "Why degraded"
+msgstr ""
+
+#: assets/src/steps/Scan.js:137
+msgid "converted to a native block with all its settings."
+msgstr ""
+
+#: assets/src/steps/Scan.js:144
+msgid "converted to a native block, but something is simplified or lost. “Why degraded” lists what, with the number of uses."
+msgstr ""
+
+#: assets/src/steps/Scan.js:151
+msgid "not converted; the builder output is kept as an HTML block."
+msgstr ""
+
+#: assets/src/steps/Scan.js:158
+msgid "replaced by a placeholder that you rebuild by hand (forms)."
+msgstr ""
+
+#: assets/src/steps/Scan.js:184
+msgid "Kind"
+msgstr ""
+
+#: assets/src/steps/Scan.js:185
+msgid "Becomes"
+msgstr ""
+
+#: assets/src/steps/Scan.js:188
+msgid "Used in posts"
+msgstr ""
+
+#: assets/src/steps/Scan.js:193
+msgid "Display conditions"
+msgstr ""
+
+#: assets/src/steps/Scan.js:198
+msgid "Templates"
+msgstr ""
+
+#: assets/src/steps/Scan.js:203
+msgid "Lost conditions"
+msgstr ""
+
+#: assets/src/steps/Scan.js:237
+msgid "needs JS – will not work"
+msgstr ""
+
+#. translators: 1: WordPress version, 2: element count, 3: settings count.
+#: assets/src/steps/Scan.js:251
+#, js-format
+msgid "WordPress %1$s: %2$d more native blocks, %3$d more settings kept"
+msgstr ""
+
+#: assets/src/steps/Scan.js:283
+msgid "Becomes HTML (builder output)"
+msgstr ""
+
+#: assets/src/steps/Scan.js:294
+msgid "Forms (replaced by a placeholder)"
+msgstr ""
+
+#: assets/src/steps/Scan.js:301
+msgid "Page settings"
+msgstr ""
+
+#: assets/src/steps/Scan.js:305
+msgid "Warnings"
+msgstr ""
+
+#: assets/src/steps/Scan.js:309
+msgid "Upgrade gain"
+msgstr ""
+
+#. translators: 1: number of elements, 2: number of posts, 3: number of library items.
+#: assets/src/steps/Scan.js:350
+#, js-format
+msgid "Limited conversion: %1$d Elementor Pro elements in %2$d posts and %3$d Elementor Pro library items (Theme Builder templates, popups, global widgets, loop items) need ByeByeBuilder Pro. Without it, the elements stay HTML and the library items are not converted."
+msgstr ""
+
+#. translators: 1: WordPress version, 2: element count, 3: list, 4: settings count, 5: running version.
+#: assets/src/steps/Scan.js:388
+#, js-format
+msgid "WordPress %1$s would convert %2$d more elements to native blocks (%3$s) and keep %4$d more settings. You are running %5$s."
+msgstr ""
+
+#: assets/src/steps/Scan.js:401
+msgid "Updates"
+msgstr ""
+
+#. translators: %d: number of elements.
+#: assets/src/steps/Scan.js:410
+#, js-format
+msgid "%d element falls back to HTML that needs JavaScript and will not work after conversion. Replace it by hand."
+msgid_plural "%d elements fall back to HTML that needs JavaScript and will not work after conversion. Replace them by hand."
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of forms.
+#: assets/src/steps/Scan.js:424
+#, js-format
+msgid "%d form will be replaced by a placeholder. Rebuild it with a form plugin."
+msgid_plural "%d forms will be replaced by a placeholder. Rebuild them with a form plugin."
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: shortcode tag.
+#: assets/src/steps/Scan.js:442
+#, js-format
+msgid "[%s] is not registered by any active plugin and will show as raw text."
+msgstr ""
+
+#. translators: %d: number of snippets.
+#: assets/src/steps/Scan.js:454
+#, js-format
+msgid "%d Elementor Pro Custom Code snippet stops loading after cleanup. Copy it from the JSON export first."
+msgid_plural "%d Elementor Pro Custom Code snippets stop loading after cleanup. Copy them from the JSON export first."
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: plugin names.
+#: assets/src/steps/Scan.js:468
+#, js-format
+msgid "%s is active. TranslatePress matches translations by string, so some may need re-translating after conversion. WPML and Polylang translations are separate posts and are converted on their own; use Apply to original to keep copies linked to their translation group."
+msgstr ""
+
+#: assets/src/steps/Scan.js:553
+msgid "Convert selected"
+msgstr ""
+
+#. translators: %d: number of posts.
+#: assets/src/steps/Scan.js:574
+#, js-format
+msgid "Continue with %d post"
+msgid_plural "Continue with %d posts"
+msgstr[0] ""
+msgstr[1] ""
+
+#: assets/src/steps/Scan.js:582
+msgid "Start scan"
+msgstr ""
+
+#: assets/src/steps/Scan.js:594
+msgid "Rescan"
+msgstr ""
+
+#: assets/src/steps/Scan.js:603
+msgid "This is the point of no return. Make sure you have a current backup before you continue."
+msgstr ""
+
+#: assets/src/steps/Scan.js:610
+msgid "I have a current backup and I know there can be some data loss or formatting changes."
+msgstr ""
+
+#: assets/src/steps/Scan.js:621
+msgid "The scan converts nothing. It shows what each post becomes and what cannot be converted, so you can decide before anything is written."
+msgstr ""
+
+#: assets/src/steps/Scan.js:636
+msgid "The filters changed since the scan. Rescan to see the matching posts."
+msgstr ""
+
+#: assets/src/steps/Scan.js:651
+msgid "Scanning… this can take a few minutes on large sites."
+msgstr ""
+
+#. translators: 1: scan ID, 2: number of posts, 3: finish time.
+#: assets/src/steps/Scan.js:667
+#, js-format
+msgid "Scan %1$d: %2$d builder posts, finished %3$s UTC."
+msgstr ""
+
+#: assets/src/steps/Scan.js:677
+msgid "Export CSV"
+msgstr ""
+
+#: assets/src/steps/Scan.js:680
+msgid "Export JSON"
+msgstr ""
+
+#: assets/src/steps/Scan.js:688
+msgid "Select the posts to convert. Posts with errors, posts that need the builder active, stale posts and posts converted earlier cannot be selected."
+msgstr ""
+
+#: assets/src/steps/Scan.js:717
+msgid "I have reviewed the selected posts that are not Ready (open Details for each)."
+msgstr ""
+
+#: assets/src/steps/Scan.js:726
+msgid "Site-wide summary"
+msgstr ""
+
+#: assets/src/steps/Scan.js:752
+msgid "Global items"
+msgstr ""
+
+#: assets/src/steps/Theme.js:18
+msgid "Block theme"
+msgstr ""
+
+#: assets/src/steps/Theme.js:19
+msgid "Classic theme"
+msgstr ""
+
+#: assets/src/steps/Theme.js:22
+msgid "recommended"
+msgstr ""
+
+#: assets/src/steps/Theme.js:25
+msgid "active now"
+msgstr ""
+
+#: assets/src/steps/Theme.js:59
+msgid "No block theme is installed."
+msgstr ""
+
+#: assets/src/steps/Theme.js:61
+msgid "Add a block theme"
+msgstr ""
+
+#: assets/src/steps/Theme.js:67
+msgid "With a classic theme, theme templates and fonts are only reported, not created. A block theme is recommended."
+msgstr ""
+
+#: assets/src/steps/Theme.js:77
+msgid "Select the theme to apply after the conversion"
+msgstr ""
+
+#. translators: %d: number of posts.
+#: assets/src/steps/WriteMode.js:46
+#, js-format
+msgid "Convert %d post"
+msgid_plural "Convert %d posts"
+msgstr[0] ""
+msgstr[1] ""
+
+#: assets/src/steps/WriteMode.js:56
+msgid "How to write the blocks"
+msgstr ""
+
+#: assets/src/steps/WriteMode.js:62
+msgid "Overwrite the original"
+msgstr ""
+
+#: assets/src/steps/WriteMode.js:63
+msgid "A snapshot of each post is kept, so you can restore it from the review step."
+msgstr ""
+
+#: assets/src/steps/WriteMode.js:70
+msgid "Create a second page"
+msgstr ""
+
+#: assets/src/steps/WriteMode.js:71
+msgid "Creates a draft “(Blocks)” copy and leaves the original untouched. Apply the copy to the original after review."
+msgstr ""
+
+#: assets/src/steps/WriteMode.js:79
+msgid "Custom CSS"
+msgstr ""
+
+#: assets/src/steps/WriteMode.js:85
+msgid "Migrate to block custom CSS"
+msgstr ""
+
+#: assets/src/steps/WriteMode.js:90
+msgid "Element and page CSS move onto the blocks."
+msgstr ""
+
+#: assets/src/steps/WriteMode.js:94
+msgid "Needs WordPress 7.0 or later."
+msgstr ""
+
+#: assets/src/steps/WriteMode.js:102
+msgid "Report only"
+msgstr ""
+
+#: assets/src/steps/WriteMode.js:103
+msgid "Custom CSS is listed in the report and not written."
+msgstr ""

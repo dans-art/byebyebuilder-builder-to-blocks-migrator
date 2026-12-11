@@ -1,0 +1,106 @@
+=== ByeByeBuilder – Builder to Blocks Migrator ===
+Contributors: dansart
+Tags: blocks, migration, page builder, elementor, avada
+Requires at least: 6.6
+Tested up to: 7.1
+Requires PHP: 8.1
+Stable tag: 0.1.0
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+Moves pages built with Elementor or Avada to native WordPress blocks, then removes the builder and everything it left behind.
+
+== Description ==
+
+ByeByeBuilder converts pages made with a page builder into the native blocks of the WordPress editor. Afterwards you can edit them in the block editor, use them with any block theme, and switch off the builder for good.
+
+It works for **Elementor** (classic and the newer atomic elements) and **Avada** (Avada Builder).
+
+= How it works =
+
+A wizard under **Tools → ByeByeBuilder** takes you through it step by step:
+
+1. **Status check** – which builders, themes and WordPress features this site has.
+2. **Choose what should happen** – convert only, remove the builder completely, or only clean up what a removed builder left behind.
+3. **Pick a theme** – colors, fonts, headers and footers are matched to the block theme you choose.
+4. **Scan and preview** – every page is converted in memory first. You see per page what becomes which block, and what can only be kept as HTML, before anything is saved.
+5. **Convert** – in the background, in small batches. You can close the tab.
+6. **Review** – compare each page with the original and restore it with one click if needed.
+
+With **Complete removal** the wizard goes on: anything not converted is saved as static HTML, the new theme is activated, the builder plugins are switched off, and finally the builder's leftover data is deleted.
+
+= What is converted =
+
+* Sections, containers, rows and columns become Group, Columns and Row blocks.
+* Headings, text, images, buttons, icons, lists, dividers, spacers, videos, galleries, tabs and accordions become their core blocks.
+* Global colors and fonts are matched to the theme's presets.
+* Tablet and mobile settings and "hide on device" are carried over where the running WordPress supports them.
+* Saved templates and global elements become synced patterns; headers, footers and theme builder layouts become templates of a block theme.
+* Elements without a matching block are kept as HTML, so the page still looks right, and the scan lists each of them.
+
+= Safe by design =
+
+* A snapshot of every page is kept, so you can restore it byte for byte until you delete the builder data.
+* You can also write the blocks into a second draft page and only replace the original after checking it.
+* Every change is written to a log you can read and export.
+* Deleting builder data always shows the full list first and needs you to type the site's domain name.
+* No data is sent anywhere. No tracking, no external requests, no ads.
+
+= After the builder is gone =
+
+When the cleanup is done, ByeByeBuilder is not needed any more. You can deactivate and delete it; your pages keep working. Uninstalling removes the plugin's own tables and leaves nothing behind.
+
+= WP-CLI =
+
+Every step is also available on the command line: `wp byebyebuilder status`, `scan`, `convert`, `restore`, `freeze`, `finalise`, `inventory` and `cleanup`. Run `wp help byebyebuilder` for details.
+
+= ByeByeBuilder Pro =
+
+The free plugin converts free Elementor and Avada completely. ByeByeBuilder Pro, a separate add-on, also converts Elementor Pro: Pro widgets, Theme Builder templates, popups and Pro custom CSS, and it can rebuild builder forms in a form plugin. The wizard tells you when a site uses something that needs Pro.
+
+== Installation ==
+
+1. Install and activate ByeByeBuilder under **Plugins → Add New**.
+2. Make a full backup of the site (files and database).
+3. Keep the builder plugin active for now: the converter uses it to render elements that have no matching block.
+4. Open **Tools → ByeByeBuilder** and follow the wizard.
+
+== Frequently Asked Questions ==
+
+= Do I need a backup? =
+
+Yes. Converting keeps a snapshot of every page, so you can restore pages until the cleanup. But deleting builder data is permanent, and a full backup of files and database is the only way back after it. The wizard asks you to confirm that you have one before every step that changes the site.
+
+= Can I undo a conversion? =
+
+Yes, until you delete the builder data. On the Review screen you can restore one page or the whole run, and the builder version comes back exactly as it was. After the cleanup, the snapshots are deleted too.
+
+= What gets lost? =
+
+Most content and layout converts to blocks. Some things have no equivalent in the block editor:
+
+* Animations, motion effects, hover effects other than simple colors, and some advanced styling (shadows, transforms, positioning). The scan lists them per page.
+* Builder widgets without a matching block are kept as HTML. They look the same, but you edit them as HTML.
+* Builder forms become a static form with the same fields, without the builder's sending and saving. Use a form plugin afterwards. Form submissions stored by the builder are listed and only deleted if you choose to.
+* Dynamic content (dynamic tags, custom fields shown by the builder) is saved with its current value.
+
+= Will my pages look exactly the same? =
+
+Close, but not always pixel for pixel. Spacing, fonts and colors come from your block theme afterwards. Check every page on the Review screen before you remove the builder.
+
+= Does it change anything before I start a conversion? =
+
+No. The status check and the scan only read. Nothing is written until you start a run.
+
+= Which versions are supported? =
+
+WordPress 6.6 or later (newer versions get more of the builder's settings carried over), PHP 8.1 or later, Elementor 3 and 4, and Avada 7.
+
+= Does it work on multisite? =
+
+Yes, per site. Each site runs its own wizard.
+
+== Changelog ==
+
+= 0.1.0 =
+* First release.

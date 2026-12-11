@@ -1,6 +1,7 @@
 <?php
 /**
- * Uninstall: drops all plugin tables and the option on every site (D57).
+ * Uninstall: drops all plugin tables and the option on every site (D57), and
+ * removes what the bundled Action Scheduler stored for the plugin (D71).
  * Converted content is never touched.
  *
  * @package ByeByeBuilder
@@ -23,8 +24,10 @@ if ( is_multisite() ) {
 	foreach ( $byebyebuilder_site_ids as $byebyebuilder_site_id ) {
 		switch_to_blog( (int) $byebyebuilder_site_id );
 		ByeByeBuilder\Data\Schema::uninstall();
+		ByeByeBuilder\Data\ActionSchedulerData::uninstall();
 		restore_current_blog();
 	}
 } else {
 	ByeByeBuilder\Data\Schema::uninstall();
+	ByeByeBuilder\Data\ActionSchedulerData::uninstall();
 }
