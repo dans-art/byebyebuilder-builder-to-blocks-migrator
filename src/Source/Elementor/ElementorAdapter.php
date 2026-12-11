@@ -219,6 +219,24 @@ final class ElementorAdapter implements SourceAdapter {
 	}
 
 	/**
+	 * {@inheritDoc}
+	 *
+	 * Elementor's builder content for the post, without its CSS (§10).
+	 *
+	 * @param \WP_Post $post Post.
+	 */
+	public function freeze( \WP_Post $post ): string {
+		if ( ! class_exists( '\Elementor\Plugin' ) ) {
+			return '';
+		}
+		$post_id = $post->ID;
+		return AvadaAdapter::with_global_post(
+			$post,
+			static fn(): string => (string) \Elementor\Plugin::$instance->frontend->get_builder_content( $post_id, false )
+		);
+	}
+
+	/**
 	 * Outer HTML of the element with data-id="$id" (atomic widgets:
 	 * data-interaction-id), '' if missing.
 	 *

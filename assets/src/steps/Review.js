@@ -281,7 +281,7 @@ function Confirm( { title, children, label, onConfirm, onClose } ) {
 	);
 }
 
-export default function Review( { runId, onRestart, typeNames = {} } ) {
+export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 	const [ data, setData ] = useState( null );
 	const [ error, setError ] = useState( '' );
 	const [ busy, setBusy ] = useState( false );
@@ -443,6 +443,9 @@ export default function Review( { runId, onRestart, typeNames = {} } ) {
 
 	return (
 		<StepCard
+			onNext={ onNext }
+			nextLabel={ __( 'Continue: remove the builder', 'byebyebuilder' ) }
+			nextDisabled={ busy }
 			extraActions={
 				<>
 					{ ( restorable.length > 0 || hasCreated ) && (

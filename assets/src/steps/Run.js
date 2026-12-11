@@ -97,15 +97,47 @@ const CLEANUP_ORDER = [
 	'snapshots',
 ];
 
+/**
+ * Stages of the Complete removal runs (§10, §11).
+ */
+const FREEZE_STAGES = [
+	{ id: 'posts', label: __( 'Freeze content to HTML', 'byebyebuilder' ) },
+];
+const FINALISE_STAGES = [
+	{
+		id: 'switch',
+		label: __(
+			'Activate the theme and deactivate the builder',
+			'byebyebuilder'
+		),
+	},
+	{
+		id: 'check',
+		label: __(
+			'Check pages for leftover builder shortcodes',
+			'byebyebuilder'
+		),
+	},
+];
+
 const isCleanup = ( run ) => run.type === 'cleanup';
+const isFreeze = ( run ) => run.type === 'freeze';
+const isFinalise = ( run ) => run.type === 'finalise';
 
 /**
- * Stages of a run: the convert stages, or the selected cleanup categories.
+ * Stages of a run: the convert stages, the freeze or finalise stages, or the
+ * selected cleanup categories.
  *
  * @param {Object} run Run summary.
  * @return {Array<Object>} Stages.
  */
 const stagesOf = ( run ) => {
+	if ( isFreeze( run ) ) {
+		return FREEZE_STAGES;
+	}
+	if ( isFinalise( run ) ) {
+		return FINALISE_STAGES;
+	}
 	if ( ! isCleanup( run ) ) {
 		return STAGES;
 	}
@@ -155,7 +187,8 @@ const stageCount = ( run, stage ) => {
 					deleted.toLocaleString()
 				);
 	}
-	return stage.id === 'posts'
+	const showsPosts = stage.id === 'posts';
+	return showsPosts
 		? sprintf(
 				/* translators: 1: posts done, 2: total posts. */
 				__( '%1$s of %2$s posts', 'byebyebuilder' ),
@@ -198,15 +231,86 @@ function Checklist( { run } ) {
 }
 
 /**
+ * What a finished finalise run did: theme, plugins, self-check hits, errors.
+ *
+ * @param {Object} props     Props.
+ * @param {Object} props.run Run summary.
+ */
+function FinaliseSummary( { run } ) {
+	const counts = run.counts;
+	const deactivated = counts.deactivated || [];
+	const hits = counts.raw_shortcodes || [];
+	const errors = counts.errors || [];
+	return (
+		<>
+			<Notice
+				status={ errors.length > 0 ? 'warning' : 'success' }
+				isDismissible={ false }
+			>
+				<ul>
+					{ counts.theme && (
+						<li>
+							{ sprintf(
+								/* translators: %s: theme stylesheet. */
+								__( 'Theme activated: %s', 'byebyebuilder' ),
+								counts.theme
+							) }
+						</li>
+					) }
+					{ deactivated.length > 0 && (
+						<li>
+							{ sprintf(
+								/* translators: %s: plugin names. */
+								__( 'Deactivated: %s', 'byebyebuilder' ),
+								deactivated.join( ', ' )
+							) }
+						</li>
+					) }
+					{ errors.map( ( line ) => (
+						<li key={ line }>{ line }</li>
+					) ) }
+				</ul>
+			</Notice>
+			{ hits.length > 0 ? (
+				<Notice status="warning" isDismissible={ false }>
+					<p>
+						{ __(
+							'These pages still show builder shortcodes as plain text. Freeze or edit them before deleting the builder data:',
+							'byebyebuilder'
+						) }
+					</p>
+					<ul>
+						{ hits.map( ( hit ) => (
+							<li key={ hit.post_id }>
+								{ hit.title || `#${ hit.post_id }` }
+							</li>
+						) ) }
+					</ul>
+				</Notice>
+			) : (
+				<Notice status="success" isDismissible={ false }>
+					{ __(
+						'Self-check: no page shows builder shortcodes as plain text.',
+						'byebyebuilder'
+					) }
+				</Notice>
+			) }
+		</>
+	);
+}
+
+/**
  * Run screen. A convert run continues to the review step; a cleanup run ends
- * here, so its finished screen leads back to the start.
+ * here, so its finished screen leads back to the start. Freeze and finalise
+ * runs continue with the next step of Complete removal.
  *
  * @param {Object}   props           Props.
  * @param {number}   props.runId     Run ID.
- * @param {Function} props.onDone    Opens the review step (convert runs).
+ * @param {Function} props.onDone    Next step (review, or the next removal step).
+ * @param {string}   props.doneLabel Label of the next-step button.
  * @param {Function} props.onRestart Back to the start (cleanup runs).
  */
-export default function Run( { runId, onDone, onRestart } ) {
+export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 	const [ data, setData ] = useState( null );
 	const [ error, setError ] = useState( '' );
 	const [ confirmCancel, setConfirmCancel ] = useState( false );
@@ -256,16 +360,30 @@ export default function Run( { runId, onDone, onRestart } ) {
 	const isRunning = Boolean( run ) && run.status === 'running';
 	const isFinished = Boolean( run ) && ! isRunning;
 	const counts = run ? postCounts( run.counts ) : {};
-	const failedRows = run && isCleanup( run ) ? run.counts.failed || [] : [];
-	const problems =
-		( counts.failed || 0 ) + ( counts.skipped || 0 ) + failedRows.length;
 	const isCleanupRun = Boolean( run ) && isCleanup( run );
+	const isFreezeRun = Boolean( run ) && isFreeze( run );
+	const isFinaliseRun = Boolean( run ) && isFinalise( run );
+	const listsFailures = isCleanupRun || isFreezeRun;
+	const failedRows = listsFailures ? run.counts.failed || [] : [];
+	// Failed freeze posts are already counted in counts.failed.
+	const failedRowCount = isCleanupRun ? failedRows.length : 0;
+	const problems =
+		( counts.failed || 0 ) + ( counts.skipped || 0 ) + failedRowCount;
 	const isCleanupDone =
 		isFinished && isCleanupRun && run.status === 'done' && problems === 0;
 	const finishAction = isCleanupRun ? onRestart : onDone;
 	const finishLabel = isCleanupRun
 		? __( 'Back to the start', 'byebyebuilder' )
-		: __( 'To the review', 'byebyebuilder' );
+		: doneLabel || __( 'To the review', 'byebyebuilder' );
+	const failedIntro = isFreezeRun
+		? __(
+				'These posts could not be frozen (see the log):',
+				'byebyebuilder'
+			)
+		: __(
+				'These items could not be deleted (see the log):',
+				'byebyebuilder'
+			);
 	const settings = window.byebyebuilderSettings || {};
 	return (
 		<StepCard
@@ -299,7 +417,12 @@ export default function Run( { runId, onDone, onRestart } ) {
 					) }
 				</p>
 			) }
-			{ isFinished && (
+			{ isFinished && isFinaliseRun && (
+				<VStack spacing={ 2 }>
+					<FinaliseSummary run={ run } />
+				</VStack>
+			) }
+			{ isFinished && ! isFinaliseRun && (
 				<VStack spacing={ 2 }>
 					<Notice
 						status={
@@ -329,12 +452,7 @@ export default function Run( { runId, onDone, onRestart } ) {
 					</Notice>
 					{ failedRows.length > 0 && (
 						<Notice status="error" isDismissible={ false }>
-							<p>
-								{ __(
-									'These items could not be deleted (see the log):',
-									'byebyebuilder'
-								) }
-							</p>
+							<p>{ failedIntro }</p>
 							<ul>
 								{ failedRows.map( ( line ) => (
 									<li key={ line }>{ line }</li>

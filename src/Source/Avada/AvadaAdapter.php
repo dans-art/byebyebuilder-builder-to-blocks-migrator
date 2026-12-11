@@ -188,6 +188,21 @@ final class AvadaAdapter implements SourceAdapter {
 	}
 
 	/**
+	 * {@inheritDoc}
+	 *
+	 * The builder shortcodes of post_content, run in post context (§10).
+	 *
+	 * @param \WP_Post $post Post.
+	 */
+	public function freeze( \WP_Post $post ): string {
+		if ( ! $this->is_available() ) {
+			return '';
+		}
+		$content = (string) $post->post_content;
+		return self::with_global_post( $post, static fn(): string => (string) do_shortcode( $content ) );
+	}
+
+	/**
 	 * Runs a callback with $subject as the global post, then restores it.
 	 *
 	 * @param \WP_Post $subject  Post.

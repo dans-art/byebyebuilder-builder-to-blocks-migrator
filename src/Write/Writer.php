@@ -104,6 +104,81 @@ final class Writer {
 	}
 
 	/**
+	 * Phase A – Freeze (D14): snapshot, write the frozen markup, switch the
+	 * builder off. Elementor landing pages become pages, as they are never
+	 * deleted and their post type goes with Elementor (§10).
+	 *
+	 * @param \WP_Post $post   Post.
+	 * @param string   $markup Block markup.
+	 * @param string   $reason builder (a builder page) or shortcodes (stray builder shortcodes).
+	 * @return int Item ID.
+	 * @throws \Throwable When the post cannot be written (the original is put back).
+	 */
+	public function freeze( \WP_Post $post, string $markup, string $reason ): int {
+		$snapshot = Snapshot::take( $post, $this->adapter );
+		$report   = array(
+			'reason'           => $reason,
+			'post_type_before' => $post->post_type,
+		);
+		$item_id  = Items::add( $this->run_id, 'post', $post->ID, 'freezing', $report, $snapshot->columns() );
+		$this->log_snapshot( 'snapshot.create', $post->ID, $item_id );
+		try {
+			$hash = $this->write_content( $post->ID, $markup, $item_id, 'freeze' );
+			if ( 'builder' === $reason ) {
+				$this->switch_off_builder( $post->ID, $item_id );
+			}
+			$is_landing_page = 'e-landing-page' === $post->post_type;
+			if ( $is_landing_page ) {
+				$this->set_post_type( $post->ID, 'page', $item_id );
+			}
+		} catch ( \Throwable $error ) {
+			$this->fail( $item_id, $post->ID, $error, $snapshot );
+			throw $error;
+		}
+		Items::update(
+			$item_id,
+			array(
+				'status'       => 'frozen',
+				'written_hash' => $hash,
+			)
+		);
+		/**
+		 * Fires after a post was frozen to static HTML.
+		 *
+		 * @param int $post_id Post ID.
+		 * @param int $item_id Item ID.
+		 */
+		do_action( 'byebyebuilder_post_frozen', $post->ID, $item_id );
+		return $item_id;
+	}
+
+	/**
+	 * Changes a post's type (logged).
+	 *
+	 * @param int    $post_id   Post ID.
+	 * @param string $post_type New post type.
+	 * @param int    $item_id   Item ID.
+	 */
+	private function set_post_type( int $post_id, string $post_type, int $item_id ): void {
+		$before = (string) get_post_type( $post_id );
+		if ( $before === $post_type ) {
+			return;
+		}
+		set_post_type( $post_id, $post_type );
+		Logger::change(
+			'post.type',
+			$this->context(
+				$post_id,
+				$item_id,
+				array(
+					'from' => $before,
+					'to'   => $post_type,
+				)
+			)
+		);
+	}
+
+	/**
 	 * Second-page mode: a draft copy "{title} (Blocks)"; the original is untouched.
 	 *
 	 * @param \WP_Post         $post   Original.
@@ -184,7 +259,7 @@ final class Writer {
 			return;
 		}
 		$snapshot  = Snapshot::from_item( $item );
-		$restores  = in_array( $status, array( 'converted', 'applied' ), true );
+		$restores  = in_array( $status, array( 'converted', 'applied', 'frozen' ), true );
 		$has_state = null !== $snapshot && $restores;
 		if ( ! $has_state ) {
 			throw new \RuntimeException( sprintf( 'Item %d has no snapshot to restore.', $item_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Integer.
@@ -197,6 +272,10 @@ final class Writer {
 		}
 		$this->write_content( $post_id, $snapshot->content, $item_id, 'restore' );
 		$snapshot->restore_meta( $post_id, $this->adapter );
+		$type_before = (string) ( ( (array) ( $item['report'] ?? array() ) )['post_type_before'] ?? '' );
+		if ( '' !== $type_before ) {
+			$this->set_post_type( $post_id, $type_before, $item_id );
+		}
 		clean_post_cache( $post_id );
 		$differences = $snapshot->differences( $post_id, $this->adapter );
 		if ( array() !== $differences ) {
@@ -221,7 +300,7 @@ final class Writer {
 	 * @param int    $post_id Post ID.
 	 * @param string $content Content.
 	 * @param int    $item_id Item ID.
-	 * @param string $mode    overwrite, apply or restore.
+	 * @param string $mode    overwrite, apply, freeze or restore.
 	 * @throws \RuntimeException When the update fails.
 	 */
 	private function write_content( int $post_id, string $content, int $item_id, string $mode ): string {

@@ -6,4 +6,5 @@ import { createContext } from '@wordpress/element';
 export const WizardContext = createContext( {
 	steps: [],
 	current: '',
+	mode: 'convert',
 } );

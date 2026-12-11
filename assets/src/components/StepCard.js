@@ -11,6 +11,7 @@ import {
 	__experimentalVStack as VStack,
 } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
+import StepIntro from './StepIntro.js';
 import Steps from './Steps.js';
 
 export default function StepCard( {
@@ -32,6 +33,7 @@ export default function StepCard( {
 			</CardHeader>
 			<CardBody>
 				<VStack spacing={ 4 }>
+					<StepIntro />
 					{ children }
 					{ footerNote }
 				</VStack>

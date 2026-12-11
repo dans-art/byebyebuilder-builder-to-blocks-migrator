@@ -48,17 +48,6 @@ export default function Theme( { mode, theme, setTheme, onBack, onNext } ) {
 	const isClassic = Boolean( chosen ) && ! chosen.block_theme;
 	return (
 		<StepCard onBack={ onBack } onNext={ onNext } nextDisabled={ ! chosen }>
-			<p>
-				{ activates
-					? __(
-							'The theme to activate after the conversion. Colors, fonts and theme templates are matched to it.',
-							'byebyebuilder'
-						)
-					: __(
-							'The theme you will use later. Colors, fonts and theme templates are matched to it; it is not activated.',
-							'byebyebuilder'
-						) }
-			</p>
 			{ error && (
 				<Notice status="error" isDismissible={ false }>
 					{ error }

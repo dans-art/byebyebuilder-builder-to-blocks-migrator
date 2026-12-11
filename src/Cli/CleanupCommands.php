@@ -217,7 +217,7 @@ final class CleanupCommands {
 		}
 		WP_CLI::log( sprintf( 'Cleanup run %d started.', $run_id ) );
 		if ( $is_async ) {
-			JobRunner::queue_cleanup( $run_id );
+			JobRunner::queue( $run_id );
 			WP_CLI::success( 'Queued. Follow it with: wp byebyebuilder log --run=' . $run_id );
 			return;
 		}

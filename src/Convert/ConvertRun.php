@@ -33,7 +33,7 @@ final class ConvertRun {
 	/**
 	 * Run types that hold the site lock (one at a time, §13).
 	 */
-	public const LOCKING_TYPES = array( 'convert', 'theme', 'apply', 'restore', 'freeze', 'cleanup' );
+	public const LOCKING_TYPES = array( 'convert', 'theme', 'apply', 'restore', 'freeze', 'finalise', 'cleanup' );
 
 	/**
 	 * Scan statuses that may be converted.

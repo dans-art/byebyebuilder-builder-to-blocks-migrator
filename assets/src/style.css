@@ -1,6 +1,7 @@
 /*
  * Layout only (D25): widths, spacing and positioning. Exceptions: the welcome
- * screen's background graphic and heading size (D62). No colors or fonts.
+ * screen's background graphic and heading size (D62). No colors or fonts;
+ * dark mode colors live in dark/style.css (D69).
  */
 .byebyebuilder-logo img {
 	display: block;
@@ -120,4 +121,31 @@
 
 .byebyebuilder-mode-range .components-range-control__mark-label[style*="right: 100%"] {
 	transform: translateX(100%);
+}
+
+/* Step explanation (D69) */
+.byebyebuilder-intro__lead {
+	margin: 0 0 4px;
+}
+
+.byebyebuilder-intro__notes {
+	margin: 0;
+	padding-left: 20px;
+	list-style: disc;
+}
+
+.byebyebuilder-intro__notes li {
+	margin: 0 0 4px;
+}
+
+/* Dark mode switch, top right of the screen (D69) */
+.byebyebuilder-wrap {
+	position: relative;
+}
+
+.byebyebuilder-color-scheme {
+	position: absolute;
+	top: 12px;
+	right: 0;
+	z-index: 1;
 }

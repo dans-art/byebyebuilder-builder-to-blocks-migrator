@@ -12,6 +12,8 @@ namespace ByeByeBuilder\Jobs;
 use ByeByeBuilder\Cleanup\CleanupRun;
 use ByeByeBuilder\Convert\ConvertRun;
 use ByeByeBuilder\Data\Runs;
+use ByeByeBuilder\Finalise\FinaliseRun;
+use ByeByeBuilder\Freeze\FreezeRun;
 use ByeByeBuilder\Log\Logger;
 
 defined( 'ABSPATH' ) || exit;
@@ -87,11 +89,12 @@ final class JobRunner {
 	}
 
 	/**
-	 * Queues the first step of a cleanup run (started by CleanupRun::start()).
+	 * Queues the first step of a run that was started by its own class
+	 * (CleanupRun, FreezeRun or FinaliseRun ::start()).
 	 *
 	 * @param int $run_id Run ID.
 	 */
-	public static function queue_cleanup( int $run_id ): void {
+	public static function queue( int $run_id ): void {
 		self::enqueue( $run_id );
 	}
 
@@ -175,8 +178,14 @@ final class JobRunner {
 		wp_set_current_user( (int) $run['user_id'] );
 		$counts  = (array) $run['counts'];
 		$options = (array) $run['options'];
-		if ( CleanupRun::TYPE === $run['type'] ) {
-			self::cleanup_step( new CleanupRun( $run_id, $options ), $counts );
+		$stepped = match ( $run['type'] ) {
+			CleanupRun::TYPE  => new CleanupRun( $run_id, $options ),
+			FreezeRun::TYPE   => new FreezeRun( $run_id, $options ),
+			FinaliseRun::TYPE => new FinaliseRun( $run_id, $options ),
+			default           => null,
+		};
+		if ( null !== $stepped ) {
+			self::stepped( $stepped, $counts );
 			return;
 		}
 		$handler = new ConvertRun( $run_id, $options );
@@ -214,12 +223,13 @@ final class JobRunner {
 	}
 
 	/**
-	 * One cleanup step; a step that throws outside a row fails the run.
+	 * One step of a run that steps itself (cleanup, freeze, finalise); a step
+	 * that throws outside a single row or post fails the run.
 	 *
-	 * @param CleanupRun           $handler Run handler.
-	 * @param array<string, mixed> $counts  Progress counts.
+	 * @param CleanupRun|FreezeRun|FinaliseRun $handler Run handler.
+	 * @param array<string, mixed>             $counts  Progress counts.
 	 */
-	private static function cleanup_step( CleanupRun $handler, array $counts ): void {
+	private static function stepped( CleanupRun|FreezeRun|FinaliseRun $handler, array $counts ): void {
 		try {
 			$result = $handler->step( $counts, self::BUDGET );
 		} catch ( \Throwable $error ) {

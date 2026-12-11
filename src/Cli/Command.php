@@ -36,6 +36,7 @@ final class Command {
 		WP_CLI::add_command( 'bbb', self::class );
 		WriteCommands::register();
 		CleanupCommands::register();
+		RemovalCommands::register();
 	}
 
 	/**

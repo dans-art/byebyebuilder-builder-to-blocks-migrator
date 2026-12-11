@@ -9,7 +9,7 @@ import {
 	RangeControl,
 	__experimentalVStack as VStack,
 } from '@wordpress/components';
-import { createInterpolateElement, useState } from '@wordpress/element';
+import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { errorMessage, post } from '../api.js';
 import StepCard from '../components/StepCard.js';
@@ -266,8 +266,6 @@ export default function Mode( {
 	onNext,
 } ) {
 	const blocker = mode === 'cleanup' ? cleanupBlocker( status ) : '';
-	// The removal half of Complete removal follows later in M4.
-	const isRemovalPartial = mode === 'removal';
 	const isPro = mode === 'takeover';
 	const canContinue = ! blocker && ! isPro;
 	return (
@@ -306,17 +304,6 @@ export default function Mode( {
 					status={ status }
 					onStatusChange={ onStatusChange }
 				/>
-			) }
-			{ isRemovalPartial && (
-				<Notice status="info" isDismissible={ false }>
-					{ createInterpolateElement(
-						__(
-							'In this version the run converts the content and creates the theme templates. <strong>Switching the theme and removing the builder follow in a later version.</strong>',
-							'byebyebuilder'
-						),
-						{ strong: <strong /> }
-					) }
-				</Notice>
 			) }
 		</StepCard>
 	);

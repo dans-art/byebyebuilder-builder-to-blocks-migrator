@@ -6,10 +6,13 @@ import { useEffect, useMemo, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { addQueryArgs, getQueryArg, removeQueryArgs } from '@wordpress/url';
 import { errorMessage, get } from './api.js';
+import ColorSchemeToggle from './components/ColorScheme.js';
 import { WizardContext } from './components/wizard.js';
 import CleanupPreview from './steps/CleanupPreview.js';
 import { defaultBuilder } from './steps/Content.js';
 import Environment from './steps/Environment.js';
+import Finalise from './steps/Finalise.js';
+import Freeze from './steps/Freeze.js';
 import Mode from './steps/Mode.js';
 import Review from './steps/Review.js';
 import Run from './steps/Run.js';
@@ -55,7 +58,7 @@ const stepsFor = ( mode ) => {
 				? __( 'New theme', 'byebyebuilder' )
 				: __( 'Target theme', 'byebyebuilder' ),
 	};
-	return [
+	const convertSteps = [
 		status,
 		choose,
 		theme,
@@ -64,6 +67,24 @@ const stepsFor = ( mode ) => {
 		run,
 		review,
 	];
+	if ( mode !== 'removal' ) {
+		return convertSteps;
+	}
+	// Complete removal goes on with Remove Dependency (§10: phases A, B, C).
+	return [
+		...convertSteps,
+		{ id: 'freeze', label: __( 'Freeze', 'byebyebuilder' ) },
+		{ id: 'finalise', label: __( 'Switch theme', 'byebyebuilder' ) },
+		{ id: 'cleanup', label: __( 'Delete builder data', 'byebyebuilder' ) },
+	];
+};
+
+/**
+ * Step that shows a run of a Complete removal phase.
+ */
+const PHASE_STEPS = {
+	freeze: 'freeze',
+	finalise: 'finalise',
 };
 
 /**
@@ -102,6 +123,8 @@ export default function App() {
 	const [ mode, setMode ] = useState( 'overwrite' );
 	const [ customCss, setCustomCss ] = useState( 'migrate' );
 	const [ runId, setRunId ] = useState( null );
+	// Run of the current Complete removal phase (freeze, finalise, cleanup).
+	const [ phaseRunId, setPhaseRunId ] = useState( null );
 
 	useEffect( () => {
 		get( '/status' )
@@ -123,8 +146,13 @@ export default function App() {
 					Boolean( active ) && active.type === 'convert';
 				const isActiveCleanup =
 					Boolean( active ) && active.type === 'cleanup';
+				const activePhase = active ? PHASE_STEPS[ active.type ] : '';
 				// A run in progress (or one opened by link) skips the welcome screen (D62).
-				if ( fromUrl > 0 ) {
+				if ( activePhase ) {
+					setWizardMode( 'removal' );
+					setPhaseRunId( active.id );
+					setStep( activePhase );
+				} else if ( fromUrl > 0 ) {
 					setRunId( fromUrl );
 					setStep( 'run' );
 				} else if ( isActiveConvert || isActiveCleanup ) {
@@ -147,13 +175,18 @@ export default function App() {
 
 	const steps = useMemo( () => stepsFor( wizardMode ), [ wizardMode ] );
 	const context = useMemo(
-		() => ( { steps, current: step } ),
-		[ steps, step ]
+		() => ( { steps, current: step, mode: wizardMode } ),
+		[ steps, step, wizardMode ]
 	);
 
 	// The welcome screen needs no data, so it never waits for /status.
 	if ( step === 'welcome' ) {
-		return <Welcome onNext={ () => setStep( 'status' ) } />;
+		return (
+			<>
+				<ColorSchemeToggle />
+				<Welcome onNext={ () => setStep( 'status' ) } />
+			</>
+		);
 	}
 	if ( error ) {
 		return (
@@ -187,9 +220,15 @@ export default function App() {
 		setStep( 'run' );
 		return created;
 	};
+	// The next Complete removal phase starts with its own preview.
+	const nextPhase = () => {
+		setPhaseRunId( null );
+		next();
+	};
 	const restart = () => {
 		rememberRun( null );
 		setRunId( null );
+		setPhaseRunId( null );
 		setScan( null );
 		setPicked( [] );
 		setBackup( false );
@@ -283,7 +322,53 @@ export default function App() {
 				<Review
 					runId={ runId }
 					onRestart={ restart }
+					onNext={ wizardMode === 'removal' ? nextPhase : undefined }
 					typeNames={ typeNames }
+				/>
+			);
+			break;
+		case 'freeze':
+			screen = phaseRunId ? (
+				<Run
+					runId={ phaseRunId }
+					onDone={ nextPhase }
+					doneLabel={ __( 'Continue', 'byebyebuilder' ) }
+				/>
+			) : (
+				<Freeze
+					onBack={ back }
+					onStarted={ setPhaseRunId }
+					onSkip={ nextPhase }
+				/>
+			);
+			break;
+		case 'finalise':
+			screen = phaseRunId ? (
+				<Run
+					runId={ phaseRunId }
+					onDone={ () => {
+						reloadStatus();
+						nextPhase();
+					} }
+					doneLabel={ __( 'Continue', 'byebyebuilder' ) }
+				/>
+			) : (
+				<Finalise
+					theme={ theme }
+					onBack={ back }
+					onStarted={ setPhaseRunId }
+					onSkip={ nextPhase }
+				/>
+			);
+			break;
+		case 'cleanup':
+			screen = phaseRunId ? (
+				<Run runId={ phaseRunId } onRestart={ restart } />
+			) : (
+				<CleanupPreview
+					status={ status }
+					onBack={ back }
+					onStarted={ setPhaseRunId }
 				/>
 			);
 			break;
@@ -298,6 +383,7 @@ export default function App() {
 	}
 	return (
 		<WizardContext.Provider value={ context }>
+			<ColorSchemeToggle />
 			{ screen }
 		</WizardContext.Provider>
 	);

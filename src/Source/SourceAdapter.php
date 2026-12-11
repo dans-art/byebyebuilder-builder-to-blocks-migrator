@@ -17,7 +17,7 @@ use ByeByeBuilder\IR\Node;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * One adapter per builder. Later milestones add freeze() and inventory() (M4).
+ * One adapter per builder.
  */
 interface SourceAdapter {
 
@@ -82,6 +82,15 @@ interface SourceAdapter {
 	 * @param \WP_Post $post Post the node belongs to.
 	 */
 	public function render_fallback( Node $node, \WP_Post $post ): string;
+
+	/**
+	 * The post's content area rendered by the builder, unsanitised (Phase A –
+	 * Freeze, D14, D39). Never the theme header, footer or sidebars. '' when
+	 * the builder code is not loaded.
+	 *
+	 * @param \WP_Post $post Post.
+	 */
+	public function freeze( \WP_Post $post ): string;
 
 	/**
 	 * Builder meta keys that switch a post to the builder (removed or reset on write, §9).

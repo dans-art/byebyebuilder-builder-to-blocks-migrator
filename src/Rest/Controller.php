@@ -18,6 +18,8 @@ use ByeByeBuilder\Data\Items;
 use ByeByeBuilder\Data\Runs;
 use ByeByeBuilder\Detect\Detector;
 use ByeByeBuilder\Finalise\Deactivation;
+use ByeByeBuilder\Finalise\FinaliseRun;
+use ByeByeBuilder\Freeze\FreezeRun;
 use ByeByeBuilder\Jobs\JobRunner;
 use ByeByeBuilder\Log\Logger;
 use ByeByeBuilder\Scan\Environment;
@@ -107,6 +109,44 @@ final class Controller {
 				'custom_code_moved' => array(
 					'type'    => 'boolean',
 					'default' => false,
+				),
+			)
+		);
+		$post_ids = array(
+			'type'    => 'array',
+			'items'   => array(
+				'type'    => 'integer',
+				'minimum' => 1,
+			),
+			'default' => array(),
+		);
+		self::route( '/freeze/dry-run', $write, 'freeze_dry_run', array( 'post__in' => $post_ids ) );
+		self::route(
+			'/freeze',
+			$write,
+			'freeze',
+			array(
+				'post__in' => $post_ids,
+				'backup'   => array(
+					'type'     => 'boolean',
+					'required' => true,
+				),
+			)
+		);
+		self::route( '/finalise', $read, 'finalise_plan' );
+		self::route(
+			'/finalise',
+			$write,
+			'finalise',
+			array(
+				'theme'   => array(
+					'type'    => 'string',
+					'default' => '',
+				),
+				'plugins' => array(
+					'type'    => 'array',
+					'items'   => array( 'type' => 'string' ),
+					'default' => array(),
 				),
 			)
 		);
@@ -331,7 +371,59 @@ final class Controller {
 		if ( is_wp_error( $run_id ) ) {
 			return $run_id;
 		}
-		JobRunner::queue_cleanup( $run_id );
+		JobRunner::queue( $run_id );
+		return new WP_REST_Response( array( 'run' => self::run_summary( (array) Runs::get( $run_id ) ) ), 201 );
+	}
+
+	/**
+	 * Freeze dry run: posts to freeze, listed widgets/options, pre-flight checks (§10). Changes nothing.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public static function freeze_dry_run( WP_REST_Request $request ): WP_REST_Response {
+		return new WP_REST_Response( ( new FreezeRun() )->plan( array_map( 'intval', (array) $request['post__in'] ) ) );
+	}
+
+	/**
+	 * Starts Phase A – Freeze (§10, D14).
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function freeze( WP_REST_Request $request ) {
+		if ( ! JobRunner::is_available() ) {
+			return new WP_Error( 'byebyebuilder_jobs', __( 'Action Scheduler is not available, so runs cannot be queued.', 'byebyebuilder' ), array( 'status' => 500 ) );
+		}
+		$run_id = FreezeRun::start( array_map( 'intval', (array) $request['post__in'] ), (bool) $request['backup'] );
+		if ( is_wp_error( $run_id ) ) {
+			return $run_id;
+		}
+		JobRunner::queue( $run_id );
+		return new WP_REST_Response( array( 'run' => self::run_summary( (array) Runs::get( $run_id ) ) ), 201 );
+	}
+
+	/**
+	 * What finalising would do: theme choice, plugins, warnings (§11).
+	 */
+	public static function finalise_plan(): WP_REST_Response {
+		return new WP_REST_Response( FinaliseRun::plan() );
+	}
+
+	/**
+	 * Starts Phase B – Finalise (§11).
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function finalise( WP_REST_Request $request ) {
+		if ( ! JobRunner::is_available() ) {
+			return new WP_Error( 'byebyebuilder_jobs', __( 'Action Scheduler is not available, so runs cannot be queued.', 'byebyebuilder' ), array( 'status' => 500 ) );
+		}
+		$run_id = FinaliseRun::start( (string) $request['theme'], array_map( 'strval', (array) $request['plugins'] ) );
+		if ( is_wp_error( $run_id ) ) {
+			return $run_id;
+		}
+		JobRunner::queue( $run_id );
 		return new WP_REST_Response( array( 'run' => self::run_summary( (array) Runs::get( $run_id ) ) ), 201 );
 	}
 
@@ -573,7 +665,7 @@ final class Controller {
 		if ( null === $run ) {
 			return self::not_found();
 		}
-		$is_background = in_array( $run['type'], array( 'convert', CleanupRun::TYPE ), true );
+		$is_background = in_array( $run['type'], array( 'convert', CleanupRun::TYPE, FreezeRun::TYPE, FinaliseRun::TYPE ), true );
 		if ( $is_background ) {
 			JobRunner::tick( (int) $run['id'] );
 		}
@@ -827,12 +919,21 @@ final class Controller {
 			$current = (array) ( $posts[ (int) ( $counts['offset'] ?? 0 ) ] ?? array() );
 			$stage   = (string) ( $current['category'] ?? '' );
 		}
+		$is_finalise = FinaliseRun::TYPE === ( $run['type'] ?? '' );
+		if ( $is_finalise ) {
+			// Two steps: switch and deactivate, then the self-check.
+			$posts = array( 'switch', 'check' );
+			$stage = '' !== $stage ? $stage : 'switch';
+		}
+		// A run that has not done its first step yet has no offset.
+		$is_running = 'running' === ( $run['status'] ?? '' );
+		$done       = (int) ( $counts['offset'] ?? ( $is_running ? 0 : count( $posts ) ) );
 		return array(
 			'id'          => (int) $run['id'],
 			'type'        => (string) $run['type'],
 			'status'      => (string) $run['status'],
 			'stage'       => $stage,
-			'done'        => $is_scan ? (int) ( $counts['posts'] ?? 0 ) : (int) ( $counts['offset'] ?? count( $posts ) ),
+			'done'        => $is_scan ? (int) ( $counts['posts'] ?? 0 ) : $done,
 			'total'       => $is_scan ? (int) ( $counts['posts'] ?? 0 ) : count( $posts ),
 			'counts'      => $counts,
 			'options'     => array_diff_key(
