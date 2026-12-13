@@ -164,6 +164,17 @@ final class FreezeRun implements SteppedRun {
 		if ( ! current_user_can( 'edit_post', $post_id ) ) {
 			return self::outcome( 'skipped', 'no permission to edit' );
 		}
+		if ( ! function_exists( 'wp_check_post_lock' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/post.php'; // REST requests and cron jobs do not load admin includes.
+		}
+		$locked_by = wp_check_post_lock( $post_id );
+		if ( false !== $locked_by ) {
+			return self::outcome( 'skipped', 'being edited' );
+		}
+		$interrupted = Writer::interrupted( $post_id );
+		if ( null !== $interrupted ) {
+			return self::outcome( 'skipped', sprintf( 'an earlier write was interrupted (item %d); restore it first', $interrupted ) );
+		}
 		$target = $this->target( $post );
 		if ( null === $target ) {
 			return self::outcome( 'skipped', 'nothing left to freeze' );

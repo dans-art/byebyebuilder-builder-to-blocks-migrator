@@ -11,6 +11,7 @@ namespace ByeByeBuilder\Map;
 
 use ByeByeBuilder\Blocks\Block;
 use ByeByeBuilder\Capabilities\Capabilities;
+use ByeByeBuilder\Convert\BlockCss;
 use ByeByeBuilder\Convert\Media;
 use ByeByeBuilder\IR\Color;
 use ByeByeBuilder\IR\Node;
@@ -34,6 +35,11 @@ final class CoreBuilders {
 	 * Tag names core/group accepts.
 	 */
 	private const GROUP_TAGS = array( 'div', 'header', 'main', 'section', 'article', 'aside', 'footer' );
+
+	/**
+	 * CSS mix-blend-mode keywords.
+	 */
+	private const BLEND_MODES = array( 'normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity', 'plus-darker', 'plus-lighter' );
 
 	/**
 	 * Flex justify (CSS) → core layout justifyContent.
@@ -267,9 +273,17 @@ final class CoreBuilders {
 			array_keys( $base ),
 			static fn( string $property ): bool => str_starts_with( $property, 'spacing.padding' )
 		);
-		if ( ! $has_padding ) {
+		// Sides left to the site's class CSS (Elementor: class rules beat container spacing).
+		$class_spacing = (array) ( $node->props['class_spacing'] ?? array() );
+		$class_pads    = in_array( 'padding', $class_spacing, true );
+		$open_sides    = array_filter(
+			array( 'top', 'right', 'bottom', 'left' ),
+			static fn( string $side ): bool => ! $class_pads && ! in_array( 'padding.' . $side, $class_spacing, true )
+		);
+		$zeroes_sides  = ! $has_padding && array() !== $open_sides;
+		if ( $zeroes_sides ) {
 			// The cover's own 1em padding is not the builder's.
-			$attrs['style']['spacing']['padding'] = array_fill_keys( array( 'top', 'right', 'bottom', 'left' ), '0' );
+			$attrs['style']['spacing']['padding'] = array_fill_keys( array_values( $open_sides ), '0' );
 		}
 		$attrs = $ctx->styled( $node, 'core/cover', $attrs, array( 'skip' => self::cover_styles( $ctx->caps ) ) );
 		// Core makes cover text white (or black on a light overlay); a builder section keeps the page's text color.
@@ -277,10 +291,16 @@ final class CoreBuilders {
 		if ( ! $has_text_color ) {
 			$attrs['style']['color']['text'] = 'inherit';
 		}
-		$blend = (string) ( $base['background.blendMode'] ?? '' );
+		$blend = strtolower( trim( (string) ( $base['background.blendMode'] ?? '' ) ) );
 		$keeps = in_array( 'background.blendMode', self::cover_styles( $ctx->caps ), true );
-		if ( '' !== $blend && $keeps ) {
+		// A keyword only: the value goes into the block's CSS as is.
+		$is_blend_mode = in_array( $blend, self::BLEND_MODES, true );
+		if ( $is_blend_mode && $keeps ) {
 			$attrs = self::with_css( $attrs, '& .wp-block-cover__background{mix-blend-mode:' . $blend . '}' );
+		}
+		$is_unknown_blend = '' !== $blend && ! $is_blend_mode;
+		if ( $is_unknown_blend && $keeps ) {
+			$ctx->drop( 'background blend mode' );
 		}
 		return array( $ctx->make( 'core/cover', $attrs, $inner ) );
 	}
@@ -393,7 +413,7 @@ final class CoreBuilders {
 	 * Cover focal point from a background position (keywords or percentages).
 	 *
 	 * @param string $position CSS background position.
-	 * @return array{x: float, y: float}|null
+	 * @return array{x: float|int, y: float|int}|null
 	 */
 	private static function focal_point( string $position ): ?array {
 		$words   = preg_split( '/\s+/', strtolower( trim( $position ) ) );
@@ -417,9 +437,10 @@ final class CoreBuilders {
 		if ( null === $x || null === $y || $is_center ) {
 			return null;
 		}
+		// Whole numbers as integers: block JSON writes 1.0 as 1, which parses back as an integer.
 		return array(
-			'x' => $x,
-			'y' => $y,
+			'x' => floor( $x ) === $x ? (int) $x : $x,
+			'y' => floor( $y ) === $y ? (int) $y : $y,
 		);
 	}
 
@@ -665,6 +686,20 @@ final class CoreBuilders {
 	private static function row_columns( Node $node, MapContext $ctx ): array {
 		$columns = array();
 		foreach ( $node->children as $child ) {
+			// A side margin in percent (a box pushed right or left in the row) becomes an empty column as wide.
+			$styles  = clone $child->styles;
+			$margins = array();
+			foreach ( array( 'left', 'right' ) as $side ) {
+				$margin           = (string) ( $styles->get( 'base' )[ 'spacing.margin.' . $side ] ?? '' );
+				$is_percent       = 1 === preg_match( '/^\d+(\.\d+)?%$/', $margin );
+				$margins[ $side ] = $is_percent ? (float) $margin : 0.0;
+				if ( $is_percent ) {
+					$styles->remove( 'base', 'spacing.margin.' . $side );
+				}
+			}
+			if ( $margins['left'] > 0 ) {
+				$columns[] = self::spacer_column( $child, 'left', $margins['left'] );
+			}
 			$columns[] = new Node(
 				'column',
 				$child->source,
@@ -674,16 +709,35 @@ final class CoreBuilders {
 					// A container pads itself: its percentages are of the row already.
 					'outer_padding' => true,
 				) + array_intersect_key( $child->props, array_flip( array( 'className', 'anchor' ) ) ),
-				$child->styles,
+				$styles,
 				$child->visibility,
 				$child->children,
 				$child->raw,
 				$child->path
 			);
+			if ( $margins['right'] > 0 ) {
+				$columns[] = self::spacer_column( $child, 'right', $margins['right'] );
+			}
 		}
 		$row = new Node( 'columns', new SourceInfo( $node->source->builder, $node->source->element, $node->source->id . '-row', $node->source->version ), array(), children: $columns, path: $node->path . '/row' );
 		$ctx->note( 'row of containers shown as columns' );
 		return $ctx->convert( $row );
+	}
+
+	/**
+	 * Empty column standing in for a box's side margin.
+	 *
+	 * @param Node   $child   The box.
+	 * @param string $side    left or right.
+	 * @param float  $percent Margin in percent of the row.
+	 */
+	private static function spacer_column( Node $child, string $side, float $percent ): Node {
+		$source = new SourceInfo( $child->source->builder, $child->source->element, $child->source->id . '-margin-' . $side, $child->source->version );
+		$props  = array(
+			'width'  => $percent . '%',
+			'margin' => $side,
+		);
+		return new Node( 'column', $source, $props, visibility: $child->visibility, path: $child->path . '/margin-' . $side );
 	}
 
 	/**
@@ -717,12 +771,21 @@ final class CoreBuilders {
 	 * @return array<int, array<int, Node>>
 	 */
 	private static function column_rows( array $children ): array {
-		$rows  = array();
-		$row   = array();
-		$total = 0.0;
-		foreach ( $children as $child ) {
-			$width      = self::percent( (string) ( $child->props['width'] ?? '' ) );
-			$overflows  = $width > 0 && $total + $width > 100.5;
+		$rows     = array();
+		$row      = array();
+		$total    = 0.0;
+		$children = array_values( $children );
+		foreach ( $children as $index => $child ) {
+			$width = self::percent( (string) ( $child->props['width'] ?? '' ) );
+			// Margin columns move to the next row together with their box.
+			$is_attached = self::is_attached( $children, $index );
+			$group_width = $width;
+			$next        = $index + 1;
+			while ( self::is_attached( $children, $next ) ) {
+				$group_width += self::percent( (string) ( $children[ $next ]->props['width'] ?? '' ) );
+				++$next;
+			}
+			$overflows  = ! $is_attached && $width > 0 && $total + $group_width > 100.5;
 			$has_column = array() !== $row;
 			if ( $overflows && $has_column ) {
 				$rows[] = $row;
@@ -736,6 +799,23 @@ final class CoreBuilders {
 			$rows[] = $row;
 		}
 		return $rows;
+	}
+
+	/**
+	 * Whether the column at $index belongs to the one before it: a right
+	 * margin column, or the box after a left margin column.
+	 *
+	 * @param array<int, Node> $children Column nodes (list).
+	 * @param int              $index    Index.
+	 */
+	private static function is_attached( array $children, int $index ): bool {
+		$exists = isset( $children[ $index ] );
+		if ( ! $exists ) {
+			return false;
+		}
+		$is_right_margin = 'right' === ( $children[ $index ]->props['margin'] ?? '' );
+		$follows_left    = $index > 0 && 'left' === ( $children[ $index - 1 ]->props['margin'] ?? '' );
+		return $is_right_margin || $follows_left;
 	}
 
 	/**
@@ -1245,8 +1325,7 @@ final class CoreBuilders {
 	 * @return array<string, mixed>
 	 */
 	private static function with_css( array $attrs, string $css ): array {
-		$own                   = trim( (string) ( $attrs['style']['css'] ?? '' ) );
-		$attrs['style']['css'] = '' !== $own ? $own . "\n" . $css : $css;
+		$attrs['style']['css'] = BlockCss::merge( (string) ( $attrs['style']['css'] ?? '' ), $css );
 		return $attrs;
 	}
 

@@ -36,7 +36,7 @@ final class ItemActions {
 	 * @return array<int, array<string, mixed>>
 	 */
 	public static function select( array $post_ids, int $run_id, array $statuses ): array {
-		$items  = Items::query(
+		$items    = Items::query(
 			array(
 				'run_id'      => $run_id,
 				'object_type' => 'post',
@@ -44,10 +44,11 @@ final class ItemActions {
 				'limit'       => 100000,
 			)
 		);
-		$posts  = array_unique( array_map( static fn( array $item ): int => (int) $item['object_id'], $items ) );
-		$result = array();
+		$posts    = array_unique( array_map( static fn( array $item ): int => (int) $item['object_id'], $items ) );
+		$searched = array_values( array_unique( array_merge( Items::ACTIVE, $statuses ) ) );
+		$result   = array();
 		foreach ( $posts as $post_id ) {
-			$newest = Items::latest( 'post', $post_id, Items::ACTIVE );
+			$newest = Items::latest( 'post', $post_id, $searched );
 			$is_ok  = null !== $newest && in_array( $newest['status'], $statuses, true );
 			if ( $is_ok ) {
 				$result[] = $newest;

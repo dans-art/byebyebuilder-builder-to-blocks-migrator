@@ -104,4 +104,39 @@ final class ThemeElementsTest extends TestCase {
 		$this->assertStringContainsString( 'wp:comment-template', $result->markup );
 		$this->assertStringContainsString( 'wp:post-comments-form', $result->markup );
 	}
+
+	/**
+	 * Inline menu links keep their IDs; an unsized image label gets a size;
+	 * the text color goes into the navigation's own color attribute.
+	 */
+	public function test_inline_menu_links(): void {
+		$styles = new \ByeByeBuilder\IR\StyleSet();
+		$styles->set( 'base', 'color.text', '#123456' );
+		$node   = new Node(
+			'theme_element',
+			new SourceInfo( 'elementor', 'mega-menu', 'm1' ),
+			array(
+				'kind'    => 'menu',
+				'justify' => 'right',
+				'items'   => array(
+					array(
+						'label' => 'Home',
+						'url'   => 'https://example.test/',
+					),
+					array(
+						'label'  => "<img src='https://example.test/logo.svg' alt=\"Logo\">",
+						'url'    => 'https://example.test/',
+						'anchor' => 'logo-company',
+					),
+				),
+			),
+			$styles
+		);
+		$result = self::convert( array( $node ) );
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertStringContainsString( '"customTextColor":"#123456"', $result->markup );
+		$this->assertStringContainsString( '"anchor":"logo-company"', $result->markup );
+		$this->assertStringContainsString( 'img style=\\u0022height:2em;width:auto;max-width:none;vertical-align:middle\\u0022', $result->markup );
+		$this->assertStringContainsString( '"isTopLevelLink":true', $result->markup );
+	}
 }

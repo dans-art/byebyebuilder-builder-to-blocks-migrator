@@ -53,6 +53,11 @@ final class JobRunner {
 	private const LOCK_TTL = 240;
 
 	/**
+	 * Seconds before a step that found the lock taken runs again.
+	 */
+	private const RETRY_DELAY = 30;
+
+	/**
 	 * Hooks the step handler.
 	 */
 	public static function register(): void {
@@ -106,18 +111,12 @@ final class JobRunner {
 	 * @param int $run_id Run ID.
 	 */
 	public static function step( int $run_id ): void {
-		$run       = Runs::get( $run_id );
-		$is_active = null !== $run && 'running' === $run['status'];
-		if ( ! $is_active ) {
-			return;
-		}
-		if ( ! self::lock() ) {
-			return;
-		}
-		try {
-			self::run_step( $run_id, $run );
-		} finally {
-			delete_option( self::LOCK );
+		$is_busy = ! self::locked_step( $run_id );
+		if ( $is_busy ) {
+			// Another step holds the lock (a wizard tick, another run, or a
+			// step that died before releasing it): try again later instead of
+			// ending the chain of actions.
+			self::retry_later( $run_id );
 		}
 	}
 
@@ -129,7 +128,55 @@ final class JobRunner {
 	 * @param int $run_id Run ID.
 	 */
 	public static function tick( int $run_id ): void {
-		self::step( $run_id );
+		self::locked_step( $run_id );
+	}
+
+	/**
+	 * Runs one step of an active run under the step lock.
+	 *
+	 * @param int $run_id Run ID.
+	 * @return bool False when the lock was held by another step.
+	 */
+	private static function locked_step( int $run_id ): bool {
+		$run       = Runs::get( $run_id );
+		$is_active = null !== $run && 'running' === $run['status'];
+		if ( ! $is_active ) {
+			return true;
+		}
+		if ( ! self::lock() ) {
+			return false;
+		}
+		try {
+			self::run_step( $run_id, $run );
+		} finally {
+			delete_option( self::LOCK );
+		}
+		return true;
+	}
+
+	/**
+	 * Queues the step again after a short delay, unless one is pending.
+	 *
+	 * @param int $run_id Run ID.
+	 */
+	private static function retry_later( int $run_id ): void {
+		if ( ! self::is_available() ) {
+			return;
+		}
+		$pending = as_get_scheduled_actions(
+			array(
+				'hook'     => self::HOOK,
+				'args'     => array( $run_id ),
+				'group'    => self::GROUP,
+				'status'   => 'pending',
+				'per_page' => 1,
+			),
+			'ids'
+		);
+		if ( array() !== $pending ) {
+			return;
+		}
+		as_schedule_single_action( time() + self::RETRY_DELAY, self::HOOK, array( $run_id ), self::GROUP );
 	}
 
 	/**

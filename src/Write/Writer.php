@@ -58,11 +58,30 @@ final class Writer {
 		if ( false !== $locked_by ) {
 			return 'skipped – being edited';
 		}
+		$interrupted = self::interrupted( $post->ID );
+		if ( null !== $interrupted ) {
+			return sprintf( 'skipped – an earlier write was interrupted (item %d); restore it first', $interrupted );
+		}
 		$active = Items::latest( 'post', $post->ID, Items::ACTIVE );
 		if ( null !== $active ) {
 			return sprintf( 'skipped – already converted (item %d); restore it first', (int) $active['id'] );
 		}
 		return null;
+	}
+
+	/**
+	 * Item of a write that was cut off before it finished (fatal error,
+	 * timeout), when it is the post's newest restorable item. Its snapshot may
+	 * be the only copy of the original, so the post is not written again
+	 * until that item is restored.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return int|null Item ID.
+	 */
+	public static function interrupted( int $post_id ): ?int {
+		$newest         = Items::latest( 'post', $post_id, Items::RESTORABLE );
+		$is_interrupted = null !== $newest && in_array( $newest['status'], Items::INTERRUPTED, true );
+		return $is_interrupted ? (int) $newest['id'] : null;
 	}
 
 	/**
@@ -213,6 +232,7 @@ final class Writer {
 	 *
 	 * @param array<string, mixed> $item Items row with status copied.
 	 * @throws \RuntimeException When the item is not a copy or a post is missing.
+	 * @throws \Throwable When the original cannot be written (it is put back).
 	 */
 	public function apply( array $item ): void {
 		$item_id  = (int) $item['id'];
@@ -226,8 +246,14 @@ final class Writer {
 		$snapshot = Snapshot::take( $original, $this->adapter );
 		Items::update( $item_id, $snapshot->columns() );
 		$this->log_snapshot( 'snapshot.create', $original->ID, $item_id );
-		$hash = $this->write_content( $original->ID, Snapshot::raw_content( $copy->ID ), $item_id, 'apply' );
-		$this->switch_off_builder( $original->ID, $item_id );
+		try {
+			$hash = $this->write_content( $original->ID, Snapshot::raw_content( $copy->ID ), $item_id, 'apply' );
+			$this->switch_off_builder( $original->ID, $item_id );
+		} catch ( \Throwable $error ) {
+			// The item stays `copied`, whose restore only trashes the copy, so the original is put back here.
+			$this->roll_back( $original->ID, $item_id, $snapshot );
+			throw $error;
+		}
 		$trashed = wp_trash_post( $copy->ID );
 		if ( $trashed instanceof \WP_Post ) {
 			Logger::change( 'post.trash', $this->context( $copy->ID, $item_id, array( 'reason' => 'applied to ' . $original->ID ) ) );
@@ -258,8 +284,14 @@ final class Writer {
 			$this->remove_copy( $item, $force );
 			return;
 		}
-		$snapshot  = Snapshot::from_item( $item );
-		$restores  = in_array( $status, array( 'converted', 'applied', 'frozen' ), true );
+		$snapshot       = Snapshot::from_item( $item );
+		$is_interrupted = in_array( $status, Items::INTERRUPTED, true );
+		if ( $is_interrupted && null === $snapshot ) {
+			// A cut-off copy: the original was never written.
+			Items::update( $item_id, array( 'status' => 'failed' ) );
+			return;
+		}
+		$restores  = in_array( $status, array( 'converted', 'applied', 'frozen', 'converting', 'freezing' ), true );
 		$has_state = null !== $snapshot && $restores;
 		if ( ! $has_state ) {
 			throw new \RuntimeException( sprintf( 'Item %d has no snapshot to restore.', $item_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Integer.
@@ -519,11 +551,8 @@ final class Writer {
 	 * @param Snapshot|null $snapshot Snapshot taken before the write.
 	 */
 	private function fail( int $item_id, int $post_id, \Throwable $error, ?Snapshot $snapshot ): void {
-		$changed = null !== $snapshot && array() !== $snapshot->differences( $post_id, $this->adapter );
-		if ( $changed ) {
-			$this->write_content( $post_id, $snapshot->content, $item_id, 'restore' );
-			$snapshot->restore_meta( $post_id, $this->adapter );
-			clean_post_cache( $post_id );
+		if ( null !== $snapshot ) {
+			$this->roll_back( $post_id, $item_id, $snapshot );
 		}
 		Items::update(
 			$item_id,
@@ -533,6 +562,23 @@ final class Writer {
 			)
 		);
 		Logger::error( 'post.convert', $error, $this->context( $post_id, $item_id ) );
+	}
+
+	/**
+	 * Puts the original back if anything was written since the snapshot.
+	 *
+	 * @param int      $post_id  Post ID.
+	 * @param int      $item_id  Item ID.
+	 * @param Snapshot $snapshot Snapshot taken before the write.
+	 */
+	private function roll_back( int $post_id, int $item_id, Snapshot $snapshot ): void {
+		$changed = array() !== $snapshot->differences( $post_id, $this->adapter );
+		if ( ! $changed ) {
+			return;
+		}
+		$this->write_content( $post_id, $snapshot->content, $item_id, 'restore' );
+		$snapshot->restore_meta( $post_id, $this->adapter );
+		clean_post_cache( $post_id );
 	}
 
 	/**

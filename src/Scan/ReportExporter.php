@@ -158,9 +158,22 @@ final class ReportExporter {
 		foreach ( array_merge( $posts, $elements ) as $row ) {
 			$line = array();
 			foreach ( $columns as $column ) {
-				$line[] = (string) ( $row[ $column ] ?? '' );
+				$line[] = self::csv_cell( (string) ( $row[ $column ] ?? '' ) );
 			}
 			fputcsv( $stream, $line, ',', '"', '' );
 		}
+	}
+
+	/**
+	 * A cell a spreadsheet does not run as a formula: post titles come from
+	 * authors, and a leading =, +, -, @, tab or CR starts a formula in Excel
+	 * and LibreOffice.
+	 *
+	 * @param string $value Cell value.
+	 */
+	private static function csv_cell( string $value ): string {
+		$is_number  = is_numeric( $value );
+		$is_formula = '' !== $value && str_contains( "=+-@\t\r", $value[0] );
+		return $is_formula && ! $is_number ? "'" . $value : $value;
 	}
 }

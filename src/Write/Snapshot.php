@@ -221,7 +221,9 @@ final class Snapshot {
 	 * @param SourceAdapter $adapter Adapter.
 	 */
 	private static function is_snapshotted( string $key, SourceAdapter $adapter ): bool {
-		if ( in_array( $key, self::ALWAYS, true ) || $adapter->owns_meta( $key ) ) {
+		$is_always   = in_array( $key, self::ALWAYS, true );
+		$is_builders = $adapter->owns_meta( $key );
+		if ( $is_always || $is_builders ) {
 			return true;
 		}
 		foreach ( self::ALWAYS_PREFIXES as $prefix ) {

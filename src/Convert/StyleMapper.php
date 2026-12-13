@@ -342,7 +342,7 @@ final class StyleMapper {
 			return;
 		}
 		$has_feature = $this->caps->has_feature( 'block_custom_css' );
-		$is_safe     = ! (bool) preg_match( '#</style|expression\s*\(|javascript:#i', $css );
+		$is_safe     = BlockCss::is_safe( $css );
 		$can_migrate = $this->migrate_css && $has_feature && $is_safe;
 		if ( ! $can_migrate ) {
 			$result->drop( 'custom CSS (reported)' );

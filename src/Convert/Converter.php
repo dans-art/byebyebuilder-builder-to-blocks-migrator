@@ -353,7 +353,7 @@ final class Converter {
 			return $blocks;
 		}
 		$has_feature = $this->caps->has_feature( 'block_custom_css' );
-		$is_safe     = ! (bool) preg_match( '#</style|expression\s*\(|javascript:#i', $css );
+		$is_safe     = BlockCss::is_safe( $css );
 		$can_migrate = $this->migrate_css && $has_feature && $is_safe;
 		if ( ! $can_migrate ) {
 			$result->page_css_reported = $css;
@@ -370,8 +370,7 @@ final class Converter {
 		$is_single = 1 === count( $blocks ) && 'core/group' === $blocks[0]->name;
 		if ( $is_single ) {
 			$attrs                 = $blocks[0]->input;
-			$existing              = trim( (string) ( $attrs['style']['css'] ?? '' ) );
-			$attrs['style']['css'] = trim( $existing . "\n" . $rewritten );
+			$attrs['style']['css'] = BlockCss::merge( (string) ( $attrs['style']['css'] ?? '' ), $rewritten );
 			return array( $this->factory->make( 'core/group', $attrs, $blocks[0]->inner_blocks ) );
 		}
 		$attrs = array(

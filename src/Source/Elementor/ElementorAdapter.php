@@ -24,6 +24,7 @@ use ByeByeBuilder\Source\ParseException;
 use ByeByeBuilder\Source\SliderPlugins;
 use ByeByeBuilder\Source\Avada\AvadaAdapter;
 use ByeByeBuilder\Source\SourceAdapter;
+use ByeByeBuilder\Theme\ThemeCss;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -101,6 +102,21 @@ final class ElementorAdapter implements SourceAdapter {
 	 * @var FontAwesomeFont|null
 	 */
 	private ?FontAwesomeFont $font_awesome = null;
+
+	/**
+	 * Class → spacing groups set by site-wide custom CSS (lazy).
+	 *
+	 * @var array<string, array<int, string>>|null
+	 */
+	private ?array $class_spacing = null;
+
+	/**
+	 * Whether the run carries the old theme's and the kit's class CSS to the
+	 * target theme (D86), so containers may leave their spacing to it.
+	 *
+	 * @var bool
+	 */
+	private bool $carries_class_css = false;
 
 	/**
 	 * Elementor version of the post being parsed.
@@ -337,11 +353,12 @@ final class ElementorAdapter implements SourceAdapter {
 		if ( $is_atomic ) {
 			return $this->atomic()->node( $element, $path, $this->version );
 		}
-		$settings = self::resolve_site_tags( $this->resolve_globals( (array) ( $element['settings'] ?? array() ) ) );
-		$source   = new SourceInfo( 'elementor', $name, (string) ( $element['id'] ?? '' ), $this->version );
-		$styles   = ElementorStyles::styles( $settings );
-		$vis      = ElementorStyles::visibility( $settings );
-		$children = (array) ( $element['elements'] ?? array() );
+		$settings      = self::resolve_site_tags( $this->resolve_globals( (array) ( $element['settings'] ?? array() ) ) );
+		$source        = new SourceInfo( 'elementor', $name, (string) ( $element['id'] ?? '' ), $this->version );
+		$styles        = ElementorStyles::styles( $settings );
+		$vis           = ElementorStyles::visibility( $settings );
+		$class_spacing = 'container' === $el_type ? $this->yield_to_class_css( $settings, $styles ) : array();
+		$children      = (array) ( $element['elements'] ?? array() );
 
 		if ( 'counter' === $widget ) {
 			return $this->counter( $settings, $element, $path, $source, $styles, $vis );
@@ -385,6 +402,9 @@ final class ElementorAdapter implements SourceAdapter {
 		$props = (array) apply_filters( 'byebyebuilder_elementor_props', $props, $type, $widget, $settings, $element );
 		$this->user_attributes( $settings, $props );
 
+		if ( array() !== $class_spacing ) {
+			$props['class_spacing'] = $class_spacing;
+		}
 		if ( in_array( $widget, ElementorElements::NEEDS_JS, true ) ) {
 			$props['needs_js'] = true;
 		}
@@ -413,7 +433,33 @@ final class ElementorAdapter implements SourceAdapter {
 		if ( $is_container ) {
 			$child_nodes = self::child_widths( $settings, $child_nodes );
 		}
+		// Core flex layouts have no reverse direction: the children change places instead.
+		$direction   = (string) ( $settings['flex_direction'] ?? '' );
+		$is_reverse  = str_ends_with( $direction, '-reverse' );
+		$is_grid     = 'grid' === ( $settings['container_type'] ?? '' );
+		$is_reversed = $is_container && $is_reverse && ! $is_grid;
+		if ( $is_reversed ) {
+			// A reversed column does not wrap into lines: only a row reverses line by line.
+			$is_row      = 'row-reverse' === $direction;
+			$wraps       = 'wrap' === ( $settings['flex_wrap'] ?? '' );
+			$child_nodes = self::reversed( $child_nodes, $is_row && $wraps );
+			// The main start is the far end of a reversed axis: justification flips with the order.
+			$props['justify'] = self::flipped_justify( (string) ( $props['justify'] ?? '' ) );
+		}
 		$node = new Node( $type, $source, $props, $styles, $vis, $child_nodes, $element, $path );
+		if ( $is_reversed ) {
+			$node->add_note( 'reversed direction shown by reversing the order of the elements' );
+			$has_viewport_order = false;
+			foreach ( array( 'flex_direction_tablet', 'flex_direction_mobile' ) as $key ) {
+				$viewport_direction = (string) ( $settings[ $key ] ?? '' );
+				$is_set             = '' !== $viewport_direction;
+				$keeps_order        = ! str_ends_with( $viewport_direction, '-reverse' );
+				$has_viewport_order = $has_viewport_order || ( $is_set && $keeps_order );
+			}
+			if ( $has_viewport_order ) {
+				$node->add_note( 'tablet/mobile direction is not reversed in the original: the order there is reversed too' );
+			}
+		}
 		if ( $has_dynamic ) {
 			$node->add_note( $is_layout ? 'dynamic setting dropped' : 'dynamic content frozen' );
 		}
@@ -502,6 +548,144 @@ final class ElementorAdapter implements SourceAdapter {
 		$node = new Node( 'container', $source, $props, $styles, $vis, $children, $element, $path );
 		$node->add_note( 'counter animation dropped: the final number is shown' );
 		return $node;
+	}
+
+	/**
+	 * A container's own padding and margin are CSS variables in Elementor, so
+	 * a site-wide rule for one of its classes (`.my-section { padding: … }` in
+	 * the kit's or the theme's custom CSS) wins. That CSS is carried over with
+	 * the theme CSS; the container leaves those values out so it still wins.
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @param StyleSet             $styles   Styles, changed in place.
+	 * @return array<int, string> The spacing groups left to the class CSS ('padding', or one side as 'padding.top').
+	 */
+	private function yield_to_class_css( array $settings, StyleSet $styles ): array {
+		if ( ! $this->carries_class_css ) {
+			return array();
+		}
+		$classes    = preg_split( '/\s+/', trim( (string) ( $settings['css_classes'] ?? '' ) ), -1, PREG_SPLIT_NO_EMPTY );
+		$has_failed = false === $classes;
+		$is_empty   = array() === $classes;
+		if ( $has_failed || $is_empty ) {
+			return array();
+		}
+		$overridden = array();
+		foreach ( $classes as $class ) {
+			// The theme CSS leaves out rules for class names WordPress generates: those stay with the container.
+			$is_carried = ! ThemeCss::is_core_name( $class );
+			$spacing    = $is_carried ? ( $this->class_spacing()[ $class ] ?? array() ) : array();
+			$overridden = array_merge( $overridden, $spacing );
+		}
+		$overridden = array_values( array_unique( $overridden ) );
+		foreach ( $overridden as $group ) {
+			foreach ( array( 'base', 'tablet', 'mobile' ) as $state ) {
+				foreach ( array_keys( $styles->get( $state ) ) as $property ) {
+					if ( str_starts_with( $property, 'spacing.' . $group ) ) {
+						$styles->remove( $state, $property );
+					}
+				}
+			}
+		}
+		return $overridden;
+	}
+
+	/**
+	 * Tells the adapter whether the run carries class CSS to the target
+	 * theme. Without it, containers keep their own padding and margin.
+	 *
+	 * @param bool $carries Whether class CSS is carried.
+	 */
+	public function set_carries_class_css( bool $carries ): void {
+		$this->carries_class_css = $carries;
+	}
+
+	/**
+	 * Spacing groups (padding, margin) that site-wide custom CSS sets for a
+	 * single class selector, outside media queries: class → groups. A
+	 * shorthand gives the whole group ('padding'), a longhand one side
+	 * ('padding.top').
+	 *
+	 * @return array<string, array<int, string>>
+	 */
+	private function class_spacing(): array {
+		if ( null !== $this->class_spacing ) {
+			return $this->class_spacing;
+		}
+		$css = implode( "\n", array_merge( $this->site_css(), array( wp_get_custom_css() ) ) );
+		$css = (string) preg_replace( '#/\*.*?\*/#s', '', $css );
+		// Statements without a block (@import …; @charset …;) first, or they swallow the next rule.
+		$css = (string) preg_replace( '/@[^{};]+;/', '', $css );
+		$css = (string) preg_replace( '/@[^{]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/', '', $css );
+		$map = array();
+		preg_match_all( '/([^{}]+)\{([^{}]*)\}/', $css, $rules, PREG_SET_ORDER );
+		foreach ( $rules as $rule ) {
+			$groups = array();
+			foreach ( array( 'padding', 'margin' ) as $group ) {
+				preg_match_all( '/(?:^|[;\s])' . $group . '(?:-(top|right|bottom|left))?\s*:/', $rule[2], $declared );
+				foreach ( $declared[1] as $side ) {
+					$groups[] = '' === $side ? $group : $group . '.' . $side;
+				}
+			}
+			$has_groups = array() !== $groups;
+			foreach ( explode( ',', $rule[1] ) as $selector ) {
+				$is_class = (bool) preg_match( '/^\.([A-Za-z_][\w-]*)$/', trim( $selector ), $found );
+				if ( $is_class && $has_groups ) {
+					$map[ $found[1] ] = array_merge( $map[ $found[1] ] ?? array(), $groups );
+				}
+			}
+		}
+		$this->class_spacing = $map;
+		return $map;
+	}
+
+	/**
+	 * Justification of a reversed flex container once its children are in
+	 * visual order: start and end swap (unset means flex-start).
+	 *
+	 * @param string $justify flex_justify_content.
+	 */
+	private static function flipped_justify( string $justify ): string {
+		return match ( $justify ) {
+			'', 'flex-start', 'start' => 'flex-end',
+			'flex-end', 'end'         => 'flex-start',
+			default                   => $justify,
+		};
+	}
+
+	/**
+	 * Children of a reversed flex container in visual order. A wrapping row
+	 * reverses each line (lines found from the children's percentage widths).
+	 *
+	 * @param array<int, Node> $children Child nodes.
+	 * @param bool             $wraps    Whether the row wraps.
+	 * @return array<int, Node>
+	 */
+	private static function reversed( array $children, bool $wraps ): array {
+		if ( ! $wraps ) {
+			return array_reverse( $children );
+		}
+		$lines = array();
+		$line  = array();
+		$total = 0.0;
+		foreach ( $children as $child ) {
+			$size    = (string) ( $child->styles->get( 'base' )['layout.flexSize'] ?? $child->props['width'] ?? '' );
+			$width   = str_ends_with( $size, '%' ) ? (float) $size : 0.0;
+			$is_full = array() !== $line && $total + $width > 100.5;
+			if ( $is_full ) {
+				$lines[] = $line;
+				$line    = array();
+				$total   = 0.0;
+			}
+			$line[] = $child;
+			$total += $width;
+		}
+		$lines[] = $line;
+		$ordered = array();
+		foreach ( $lines as $line ) {
+			$ordered = array_merge( $ordered, array_reverse( $line ) );
+		}
+		return $ordered;
 	}
 
 	/**
@@ -816,7 +1000,8 @@ final class ElementorAdapter implements SourceAdapter {
 	 * @return array<int, Node>
 	 */
 	private function child_nodes( string $type, string $el_type, array $children, string $path, SourceInfo $source ): array {
-		$walks_children = in_array( $type, array( 'container', 'column', 'tabs', 'accordion' ), true );
+		// Sliders: Elementor Pro's nested carousel holds its slides as containers.
+		$walks_children = in_array( $type, array( 'container', 'column', 'tabs', 'accordion', 'slider' ), true );
 		if ( ! $walks_children ) {
 			return array();
 		}

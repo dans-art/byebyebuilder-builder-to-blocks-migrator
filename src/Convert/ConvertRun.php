@@ -79,6 +79,10 @@ final class ConvertRun {
 	 */
 	public function __construct( public readonly int $run_id, public readonly array $options ) {
 		$this->detector = new Detector();
+		$elementor      = $this->detector->adapter( 'elementor' );
+		if ( $elementor instanceof \ByeByeBuilder\Source\Elementor\ElementorAdapter ) {
+			$elementor->set_carries_class_css( $this->carries_theme_css() );
+		}
 		/**
 		 * A convert run is handled in this request (each queued step creates
 		 * its handler again). Extensions read their settings from
@@ -452,8 +456,9 @@ final class ConvertRun {
 	 * @param bool                 $failed Whether the run failed as a whole.
 	 */
 	public function finish( array $counts, bool $failed = false ): void {
-		$carries_css = ! $failed && $this->converts_site_parts() && ! $this->options['dry_run'];
-		if ( $carries_css ) {
+		// Also after a failed run: the posts it wrote leave their spacing to this CSS.
+		$writes_css = ! $this->options['dry_run'];
+		if ( $writes_css ) {
 			$notes                    = $this->theme_css();
 			$counts['theme']['notes'] = array_merge( (array) ( $counts['theme']['notes'] ?? array() ), $notes );
 		}
@@ -468,8 +473,7 @@ final class ConvertRun {
 	 */
 	private function theme_css(): array {
 		$old_theme = get_stylesheet();
-		$target    = (string) $this->options['target_theme'];
-		if ( $old_theme === $target ) {
+		if ( ! $this->carries_theme_css() ) {
 			return array();
 		}
 		try {
@@ -484,9 +488,9 @@ final class ConvertRun {
 			$adapter   = $this->site_adapter();
 			$variables = null === $adapter ? array() : $adapter->css_variables();
 			$site_css  = null === $adapter ? array() : $adapter->site_css();
-			$css       = ThemeCss::for_names( ThemeCss::used_names( $contents ), $old_theme, $variables, $site_css );
+			$css       = ThemeCss::for_names( ThemeCss::used_names( $contents ), $old_theme, $variables, $site_css, $contents );
 			$name      = (string) wp_get_theme( $old_theme )->get( 'Name' );
-			$notes     = GlobalStyles::apply_css( $css, $name, $target, $this->run_id );
+			$notes     = GlobalStyles::apply_css( $css, $name, (string) $this->options['target_theme'], $this->run_id );
 			$scripts   = ThemeCss::theme_scripts();
 			if ( array() !== $scripts ) {
 				$notes[] = sprintf( 'Scripts of %s are not carried over: %s.', $name, implode( ', ', $scripts ) );
@@ -496,6 +500,17 @@ final class ConvertRun {
 			Logger::error( 'theme.css', $error, array( 'run_id' => $this->run_id ) );
 			return array( 'Theme CSS: ' . $error->getMessage() );
 		}
+	}
+
+	/**
+	 * Whether this run carries the old theme's CSS to the target theme
+	 * (site parts on and a different target theme). Dry runs answer as the
+	 * real run would, so their preview matches it.
+	 */
+	private function carries_theme_css(): bool {
+		$has_site_parts = $this->converts_site_parts();
+		$changes_theme  = get_stylesheet() !== (string) $this->options['target_theme'];
+		return $has_site_parts && $changes_theme;
 	}
 
 	/**

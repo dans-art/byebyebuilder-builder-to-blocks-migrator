@@ -546,7 +546,7 @@ final class WriteCommands {
 		$this->require_user();
 		$force    = (bool) Utils\get_flag_value( $assoc_args, 'force', false );
 		$from_run = (int) ( $assoc_args['run'] ?? 0 );
-		$items    = $this->select_items( $assoc_args, Items::ACTIVE );
+		$items    = $this->select_items( $assoc_args, Items::RESTORABLE );
 		$created  = ItemActions::run_created( $from_run );
 		if ( array() === $items && array() === $created ) {
 			WP_CLI::error( 'Nothing to restore.' );

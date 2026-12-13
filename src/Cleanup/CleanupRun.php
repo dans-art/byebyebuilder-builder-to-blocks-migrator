@@ -237,10 +237,16 @@ final class CleanupRun implements SteppedRun {
 	 * @param string $kind post or user.
 	 * @param string $key  Meta key.
 	 * @return array{deleted: int, more: bool}
+	 * @throws \RuntimeException For user meta on multisite.
 	 */
 	private function delete_meta( string $kind, string $key ): array {
 		global $wpdb;
-		$table = 'user' === $kind ? $wpdb->usermeta : $wpdb->postmeta;
+		$is_user_meta   = 'user' === $kind;
+		$is_network_row = $is_user_meta && is_multisite();
+		if ( $is_network_row ) {
+			throw new \RuntimeException( 'User meta is shared by every site of the network.' );
+		}
+		$table = $is_user_meta ? $wpdb->usermeta : $wpdb->postmeta;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.SlowDBQuery.slow_query_meta_key -- Batched cleanup delete (§10); $table is a core table.
 		$deleted = (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE meta_key = %s LIMIT %d", $key, self::SQL_BATCH ) );
 		$more    = self::SQL_BATCH === $deleted;

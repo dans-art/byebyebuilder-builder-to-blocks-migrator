@@ -467,8 +467,10 @@ final class Controller {
 		if ( null !== $active ) {
 			return new WP_Error( 'byebyebuilder_busy', __( 'A scan is already running. Wait for it to finish.', 'byebyebuilder' ), array( 'status' => 409 ) );
 		}
-		$theme = (string) $request['target_theme'];
-		if ( '' !== $theme && ! wp_get_theme( $theme )->exists() ) {
+		$theme         = (string) $request['target_theme'];
+		$has_theme     = '' !== $theme;
+		$theme_missing = $has_theme && ! wp_get_theme( $theme )->exists();
+		if ( $theme_missing ) {
 			return new WP_Error( 'byebyebuilder_theme', __( 'The target theme is not installed.', 'byebyebuilder' ), array( 'status' => 400 ) );
 		}
 		if ( function_exists( 'set_time_limit' ) ) {
@@ -746,7 +748,7 @@ final class Controller {
 		if ( array() === $post_ids && 0 === $from_run ) {
 			return new WP_Error( 'byebyebuilder_selection', __( 'Give post IDs or a run.', 'byebyebuilder' ), array( 'status' => 400 ) );
 		}
-		$items   = ItemActions::select( $post_ids, $from_run, Items::ACTIVE );
+		$items   = ItemActions::select( $post_ids, $from_run, Items::RESTORABLE );
 		$created = array() === $post_ids ? ItemActions::run_created( $from_run ) : array();
 		if ( array() === $items && array() === $created ) {
 			return new WP_Error( 'byebyebuilder_nothing', __( 'Nothing to restore.', 'byebyebuilder' ), array( 'status' => 400 ) );

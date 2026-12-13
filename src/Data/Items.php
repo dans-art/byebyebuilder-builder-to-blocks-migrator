@@ -86,6 +86,18 @@ final class Items {
 	public const ACTIVE = array( 'converted', 'copied', 'applied' );
 
 	/**
+	 * Statuses of a write that was cut off (fatal error, timeout) before it
+	 * finished; the item may hold the only snapshot of the original.
+	 */
+	public const INTERRUPTED = array( 'converting', 'freezing' );
+
+	/**
+	 * Statuses restore can undo: active items, frozen posts (§10 Phase A)
+	 * and interrupted writes.
+	 */
+	public const RESTORABLE = array( 'converted', 'copied', 'applied', 'frozen', 'converting', 'freezing' );
+
+	/**
 	 * One item, JSON decoded.
 	 *
 	 * @param int $item_id Item ID.

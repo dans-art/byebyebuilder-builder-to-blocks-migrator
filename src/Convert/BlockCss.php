@@ -38,8 +38,10 @@ final class BlockCss {
 		foreach ( self::statements( $css ) as $statement ) {
 			[ $prelude, $body ] = $statement;
 			$is_at_rule         = str_starts_with( $prelude, '@' );
-			$has_ampersand      = str_contains( $body, '&' );
-			if ( $is_at_rule || $has_ampersand ) {
+			$has_ampersand      = str_contains( $body, '&' ) || str_contains( $prelude, '&' );
+			// Core reads a block's CSS as flat rules: a nested block in a body cannot be held.
+			$has_nested_block = str_contains( $body, '{' );
+			if ( $is_at_rule || $has_ampersand || $has_nested_block ) {
 				$rest[] = $prelude . ' {' . $body . '}';
 				continue;
 			}
@@ -48,13 +50,14 @@ final class BlockCss {
 				if ( null === $nested ) {
 					$rest[] = $selector . ' {' . $body . '}';
 				} elseif ( '' === $nested ) {
-					$root[] = trim( $body );
+					$root[] = self::declarations( $body );
 				} else {
 					$rules[] = '&' . $nested . ' {' . trim( $body ) . '}';
 				}
 			}
 		}
 		$block = array();
+		$root  = array_filter( $root, static fn( string $part ): bool => '' !== $part );
 		if ( array() !== $root ) {
 			$block[] = implode( "\n", $root );
 		}
@@ -62,6 +65,63 @@ final class BlockCss {
 			'css'  => trim( implode( "\n", array_merge( $block, $rules ) ) ),
 			'rest' => trim( implode( "\n", $rest ) ),
 		);
+	}
+
+	/**
+	 * Whether CSS can be stored as block or global styles CSS. Core skips CSS
+	 * that looks like HTML markup (`</?\w+`, as the global styles REST API
+	 * validates) when it renders, so it is reported instead of silently lost;
+	 * the rest closes off script-like values.
+	 *
+	 * @param string $css CSS.
+	 */
+	public static function is_safe( string $css ): bool {
+		$css        = (string) preg_replace( '#/\*.*?\*/#s', '', $css );
+		$has_markup = (bool) preg_match( '#</?\w+#', $css );
+		$has_script = (bool) preg_match( '#expression\s*\(|javascript:#i', $css );
+		return ! $has_markup && ! $has_script;
+	}
+
+	/**
+	 * Joins two block CSS strings. Core reads the declarations before the
+	 * first `&` as the block's own, so those of both come first.
+	 *
+	 * @param string $first  Block CSS.
+	 * @param string $second Block CSS added after it.
+	 */
+	public static function merge( string $first, string $second ): string {
+		[ $first_root, $first_rules ]   = self::split( $first );
+		[ $second_root, $second_rules ] = self::split( $second );
+		$root                           = array_filter( array( $first_root, $second_root ), static fn( string $part ): bool => '' !== $part );
+		$rules                          = array_filter( array( $first_rules, $second_rules ), static fn( string $part ): bool => '' !== $part );
+		return trim( implode( "\n", array_merge( $root, $rules ) ) );
+	}
+
+	/**
+	 * Block CSS as its own declarations (terminated) and its `&` rules.
+	 *
+	 * @param string $css Block CSS.
+	 * @return array{0: string, 1: string}
+	 */
+	private static function split( string $css ): array {
+		$css   = trim( $css );
+		$at    = strpos( $css, '&' );
+		$root  = false === $at ? $css : substr( $css, 0, $at );
+		$rules = false === $at ? '' : substr( $css, $at );
+		return array( self::declarations( $root ), trim( $rules ) );
+	}
+
+	/**
+	 * Declarations ending with a semicolon, so more can follow ('' when none).
+	 *
+	 * @param string $body Declarations.
+	 */
+	private static function declarations( string $body ): string {
+		$body = trim( $body );
+		if ( '' === $body ) {
+			return '';
+		}
+		return str_ends_with( $body, ';' ) ? $body : $body . ';';
 	}
 
 	/**

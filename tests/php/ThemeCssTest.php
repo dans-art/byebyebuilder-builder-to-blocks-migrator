@@ -65,4 +65,26 @@ CSS;
 			)
 		);
 	}
+
+	/**
+	 * Builder variables used only by block CSS in the content are defined too.
+	 */
+	public function test_variables_used_by_block_css(): void {
+		$content = '<!-- wp:group {"style":{"css":"\\u0026 a {color: var(\\u002d\\u002de-global-color-accent);}"}} --><div class="wp-block-group"></div><!-- /wp:group -->';
+		$css     = ThemeCss::for_names(
+			array(
+				'classes' => array(),
+				'ids'     => array(),
+			),
+			'no-such-theme',
+			array(
+				'--e-global-color-accent' => '#FEDC00',
+				'--e-global-color-unused' => '#000000',
+			),
+			array(),
+			array( $content )
+		);
+		$this->assertStringContainsString( '--e-global-color-accent: #FEDC00;', $css );
+		$this->assertStringNotContainsString( 'unused', $css );
+	}
 }

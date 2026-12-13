@@ -99,10 +99,20 @@ final class Deactivation {
 				continue;
 			}
 			$is_plugin = 'plugin' === $item['type'];
-			if ( $is_plugin ) {
-				$files[] = substr( (string) $id, strlen( 'plugin:' ) );
-				$done[]  = (string) $item['label'];
+			if ( ! $is_plugin ) {
+				continue;
 			}
+			$file = substr( (string) $id, strlen( 'plugin:' ) );
+			// The plugin works per site (§14 Multisite): a network-activated
+			// plugin is left to the network admin, as other sites still use it.
+			$is_network_active = is_multisite() && is_plugin_active_for_network( $file );
+			if ( $is_network_active ) {
+				/* translators: %s: plugin name. */
+				$errors[] = sprintf( __( '%s is network-activated. Deactivate it in Network Admin → Plugins.', 'byebyebuilder' ), (string) $item['label'] );
+				continue;
+			}
+			$files[] = $file;
+			$done[]  = (string) $item['label'];
 		}
 
 		$has_plugins    = array() !== $files;
@@ -112,7 +122,7 @@ final class Deactivation {
 			$done     = array();
 		}
 		if ( $has_plugins && $can_deactivate ) {
-			deactivate_plugins( $files );
+			deactivate_plugins( $files, false, false );
 			Logger::change( 'plugins.deactivate', array( 'details' => array( 'plugins' => $files ) ) );
 		}
 

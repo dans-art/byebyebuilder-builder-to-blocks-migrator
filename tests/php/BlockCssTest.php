@@ -38,4 +38,21 @@ final class BlockCssTest extends TestCase {
 		$this->assertSame( '& .hero h2 {font-size: 3rem}', $out['css'] );
 		$this->assertSame( 'body { margin: 0 }', $out['rest'] );
 	}
+
+	public function test_own_declarations_are_terminated_and_nested_blocks_reported(): void {
+		$out = BlockCss::convert( "selector { color: red }\nselector .a { margin: 0 }\nselector { padding: 0 }\nselector { .b { color: blue } }" );
+		$this->assertSame( "color: red;\npadding: 0;\n& .a {margin: 0}", $out['css'] );
+		$this->assertStringContainsString( '.b { color: blue }', $out['rest'] );
+	}
+
+	public function test_merge_keeps_own_declarations_first(): void {
+		$this->assertSame( "color: red;\npadding: 0;\n& .a {margin: 0}\n& .b {margin: 1px}", BlockCss::merge( "color: red\n& .a {margin: 0}", "padding: 0\n& .b {margin: 1px}" ) );
+		$this->assertSame( '& .b {margin: 1px}', BlockCss::merge( '', '& .b {margin: 1px}' ) );
+	}
+
+	public function test_markup_in_css_is_not_safe(): void {
+		$this->assertFalse( BlockCss::is_safe( 'selector::before { content: "<b>" }' ) );
+		$this->assertFalse( BlockCss::is_safe( 'selector { color: red } </style><script>' ) );
+		$this->assertTrue( BlockCss::is_safe( '/* <br> */ selector { content: "a < b" }' ) );
+	}
 }

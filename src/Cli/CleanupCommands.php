@@ -164,6 +164,9 @@ final class CleanupCommands {
 	 */
 	public function cleanup( array $args, array $assoc_args ): void {
 		unset( $args );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			WP_CLI::error( 'Run this command as an administrator, e.g. --user=admin.' );
+		}
 		$is_dry_run = (bool) Utils\get_flag_value( $assoc_args, 'dry-run', false );
 		$categories = array_filter( array_map( 'trim', explode( ',', (string) ( $assoc_args['categories'] ?? '' ) ) ) );
 		$moved      = (bool) Utils\get_flag_value( $assoc_args, 'custom-code-moved', false );

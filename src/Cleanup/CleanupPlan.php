@@ -101,6 +101,12 @@ final class CleanupPlan {
 		$rows    = array();
 		foreach ( ( new Detector() )->adapters() as $builder => $adapter ) {
 			foreach ( $scanner->rows( InventoryScanner::inventory( $adapter ) ) as $item ) {
+				// User meta is shared by every site of a network; the cleanup works per site (§14 Multisite).
+				$is_user_meta   = Inventory::USER_META === $item['category'];
+				$is_network_row = $is_user_meta && is_multisite();
+				if ( $is_network_row ) {
+					continue;
+				}
 				$category = $item['optional'] ? 'content' : $keys[ $item['category'] ];
 				$rows[]   = array(
 					'category' => $category,

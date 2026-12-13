@@ -69,7 +69,9 @@ final class ThemeCss {
 		$used = array();
 		foreach ( $variables as $name => $value ) {
 			$is_used = str_contains( $css, 'var(' . $name . ')' ) || str_contains( $css, 'var(' . $name . ',' );
-			if ( $is_used && '' !== $value ) {
+			// A value that could end the rule (or the style element) is left out.
+			$is_plain = '' !== $value && ! preg_match( '#[<>{};]#', $value );
+			if ( $is_used && $is_plain ) {
 				$used[] = '  ' . $name . ': ' . $value . ';';
 			}
 		}
@@ -81,7 +83,7 @@ final class ThemeCss {
 	 *
 	 * @param string $name Class name.
 	 */
-	private static function is_core_name( string $name ): bool {
+	public static function is_core_name( string $name ): bool {
 		foreach ( self::CORE_PREFIXES as $prefix ) {
 			if ( str_starts_with( $name, $prefix ) ) {
 				return true;
@@ -167,8 +169,9 @@ final class ThemeCss {
 	 * @param string                                                        $stylesheet Old theme (for its Additional CSS).
 	 * @param array<string, string>                                         $variables  Builder CSS variables (see SourceAdapter::css_variables()).
 	 * @param array<int, string>                                            $site_css   The builder's site-wide custom CSS (see SourceAdapter::site_css()).
+	 * @param array<int, string>                                            $contents   Converted contents: their block CSS may use builder variables too.
 	 */
-	public static function for_names( array $names, string $stylesheet, array $variables = array(), array $site_css = array() ): string {
+	public static function for_names( array $names, string $stylesheet, array $variables = array(), array $site_css = array(), array $contents = array() ): string {
 		$parts = array();
 		foreach ( self::theme_files() as $url => $file ) {
 			$css     = (string) file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local theme file.
@@ -179,10 +182,9 @@ final class ThemeCss {
 			$parts[] = self::extract( $builder_css, $names, home_url( '/' ) );
 		}
 		$css = trim( implode( "\n", array_filter( $parts ) ) );
-		if ( '' === $css ) {
-			return '';
-		}
-		return trim( self::variables_rule( $css, $variables ) . "\n" . $css );
+		// Block attributes keep dashes JSON-escaped (\u002d).
+		$content_css = str_replace( '\\u002d', '-', implode( "\n", $contents ) );
+		return trim( self::variables_rule( $css . "\n" . $content_css, $variables ) . "\n" . $css );
 	}
 
 	/**
@@ -199,6 +201,9 @@ final class ThemeCss {
 		$used_text = implode( "\n", $kept );
 		$extras    = array();
 		foreach ( $blocks as [ $prelude, $body ] ) {
+			if ( self::has_markup( $body ) ) {
+				continue;
+			}
 			$is_keyframes = (bool) preg_match( '/^@(?:-webkit-)?keyframes\s+([\w-]+)/i', $prelude, $frame );
 			if ( $is_keyframes && preg_match( '/\b' . preg_quote( $frame[1], '/' ) . '\b/', $used_text ) ) {
 				$extras[] = $prelude . ' {' . $body . '}';
@@ -211,6 +216,16 @@ final class ThemeCss {
 		}
 		$result = implode( "\n", array_merge( $extras, $kept ) );
 		return self::absolute_urls( $result, $base );
+	}
+
+	/**
+	 * Whether CSS text looks like HTML markup (`</style>`, `<script`), which
+	 * must not reach a style element.
+	 *
+	 * @param string $css CSS.
+	 */
+	private static function has_markup( string $css ): bool {
+		return (bool) preg_match( '#</?\w+#', $css );
 	}
 
 	/**
@@ -231,7 +246,9 @@ final class ThemeCss {
 				}
 				continue;
 			}
-			if ( str_starts_with( $prelude, '@' ) ) {
+			// Core does not print CSS that looks like HTML markup (global styles validation).
+			$has_markup = self::has_markup( $prelude . $body );
+			if ( str_starts_with( $prelude, '@' ) || $has_markup ) {
 				continue;
 			}
 			$selectors = array_filter( self::split_selectors( $prelude ), static fn( string $selector ): bool => self::uses_only( $selector, $names ) );

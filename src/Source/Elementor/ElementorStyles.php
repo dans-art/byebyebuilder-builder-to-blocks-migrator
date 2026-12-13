@@ -165,16 +165,28 @@ final class ElementorStyles {
 			if ( 'video' === $kind ) {
 				self::background_video( $settings, $prefix, $styles );
 			}
-			$hover_kind = (string) ( $settings[ $prefix . '_hover_background' ] ?? '' );
-			if ( '' !== $hover_kind ) {
-				$styles->set( 'hover', 'color.background', $hover_kind );
+			// The hover background group: its kind, then a color or a gradient like the normal one.
+			$hover_kind  = (string) ( $settings[ $prefix . '_hover_background' ] ?? '' );
+			$hover_color = 'classic' === $hover_kind ? self::scalar( $settings[ $prefix . '_hover_color' ] ?? null ) : '';
+			if ( '' !== $hover_color ) {
+				$styles->set( 'hover', 'color.background', $hover_color );
+			}
+			$hover_gradient = 'gradient' === $hover_kind ? self::gradient( $settings, $prefix . '_hover' ) : '';
+			if ( '' !== $hover_gradient ) {
+				$styles->set( 'hover', 'color.gradient', $hover_gradient );
 			}
 		}
 		foreach ( $settings as $key => $value ) {
-			$is_hover_color = str_contains( (string) $key, 'hover' ) && str_ends_with( (string) $key, '_color' );
+			$key            = (string) $key;
+			$is_hover_color = str_contains( $key, 'hover' ) && str_ends_with( $key, '_color' );
 			$hover_value    = $is_hover_color ? self::scalar( $value ) : '';
-			if ( '' !== $hover_value ) {
-				$styles->set( 'hover', 'color.text', $hover_value );
+			// Background group fields are read above; border colors are not the text color.
+			$is_group_field = (bool) preg_match( '/^_?background_hover_/', $key );
+			$is_border      = str_contains( $key, 'border' );
+			$is_background  = str_contains( $key, 'background' ) || str_contains( $key, '_bg_' );
+			$is_kept        = '' !== $hover_value && ! $is_group_field && ! $is_border;
+			if ( $is_kept ) {
+				$styles->set( 'hover', $is_background ? 'color.background' : 'color.text', $hover_value );
 			}
 		}
 	}
