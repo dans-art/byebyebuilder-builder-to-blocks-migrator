@@ -22,6 +22,7 @@ use ByeByeBuilder\Theme\GlobalStyles;
 use ByeByeBuilder\Theme\ThemeCss;
 use ByeByeBuilder\Theme\Menus;
 use ByeByeBuilder\Theme\ThemeConverter;
+use ByeByeBuilder\Theme\ThemeFiles;
 use ByeByeBuilder\Write\Writer;
 
 defined( 'ABSPATH' ) || exit;
@@ -374,7 +375,8 @@ final class ConvertRun {
 		}
 		$adapter = $detected[0];
 		try {
-			$result = $this->converter( $adapter )->convert( $adapter->parse( $post ), $post );
+			$document = $adapter->parse( $post );
+			$result   = $this->converter( $adapter )->convert( $document, $post );
 			if ( $this->options['dry_run'] ) {
 				$status = $result->is_valid() ? 'dry_run' : 'failed';
 				return self::outcome( $status, implode( '; ', array_slice( $result->errors, 0, 3 ) ), 0, $result->counts() );
@@ -391,6 +393,11 @@ final class ConvertRun {
 			do_action( 'byebyebuilder_before_write', $post, $adapter, $result, $this->run_id );
 			$writer  = new Writer( $adapter, $this->run_id );
 			$item_id = 'copy' === $this->options['mode'] ? $writer->copy( $post, $result ) : $writer->overwrite( $post, $result );
+			$hides   = ! empty( $document->page_settings['hide_title'] );
+			if ( $hides ) {
+				$written = (int) ( Items::get( $item_id )['target_id'] ?? 0 );
+				$this->untitled_template( $post, $written > 0 ? $written : $post->ID, $writer, $item_id, ThemeConverter::hidden_by( $document->page_settings ) );
+			}
 		} catch ( \Throwable $error ) {
 			Logger::error(
 				'post.convert',
@@ -408,6 +415,34 @@ final class ConvertRun {
 		$counts  = $result->counts();
 		$partial = ( $counts['html'] ?? 0 ) + ( $counts['degraded'] ?? 0 ) + ( $counts['placeholder'] ?? 0 ) + ( $counts['omitted'] ?? 0 );
 		return self::outcome( $partial > 0 ? 'partial' : 'converted', '', $item_id, $counts );
+	}
+
+	/**
+	 * A page that hides its title in the builder gets the target theme's
+	 * custom template without the post title (D24), unless a template of its
+	 * own (page-{slug}, page-{id}, front-page) decides that or it already
+	 * uses one of the theme's custom templates.
+	 *
+	 * @param \WP_Post           $post       Source post.
+	 * @param int                $written_id Post that holds the converted content.
+	 * @param Writer             $writer     Writer.
+	 * @param int                $item_id    Item ID.
+	 * @param array<int, string> $hidden     Blocks the page hides (post title, featured image).
+	 */
+	private function untitled_template( \WP_Post $post, int $written_id, Writer $writer, int $item_id, array $hidden ): void {
+		$theme      = new ThemeFiles( (string) $this->options['target_theme'] );
+		$customs    = $theme->custom_templates( $post->post_type );
+		$current    = (string) get_post_meta( $written_id, '_wp_page_template', true );
+		$is_front   = (int) get_option( 'page_on_front' ) === $post->ID && 'page' === get_option( 'show_on_front' );
+		$own        = array( $post->post_type . '-' . $post->post_name, $post->post_type . '-' . $post->ID );
+		$own        = $is_front ? array_merge( $own, array( 'front-page' ) ) : $own;
+		$has_own    = array() !== array_filter( $own, array( $theme, 'has_template' ) );
+		$has_custom = in_array( $current, $customs, true );
+		$untitled   = $theme->untitled_template( $post->post_type, $hidden );
+		$can_assign = $theme->is_block_theme() && null !== $untitled && ! $has_own && ! $has_custom;
+		if ( $can_assign ) {
+			$writer->page_template( $written_id, (string) $untitled, $item_id );
+		}
 	}
 
 	/**
@@ -448,7 +483,8 @@ final class ConvertRun {
 			}
 			$adapter   = $this->site_adapter();
 			$variables = null === $adapter ? array() : $adapter->css_variables();
-			$css       = ThemeCss::for_names( ThemeCss::used_names( $contents ), $old_theme, $variables );
+			$site_css  = null === $adapter ? array() : $adapter->site_css();
+			$css       = ThemeCss::for_names( ThemeCss::used_names( $contents ), $old_theme, $variables, $site_css );
 			$name      = (string) wp_get_theme( $old_theme )->get( 'Name' );
 			$notes     = GlobalStyles::apply_css( $css, $name, $target, $this->run_id );
 			$scripts   = ThemeCss::theme_scripts();

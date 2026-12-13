@@ -140,6 +140,15 @@ interface SourceAdapter {
 	public function css_variables(): array;
 
 	/**
+	 * The builder's site-wide custom CSS (Elementor Pro Site Settings, Avada
+	 * Global Options). Rules for classes and IDs of the converted content are
+	 * carried over like the old theme's CSS (D86).
+	 *
+	 * @return array<int, string>
+	 */
+	public function site_css(): array;
+
+	/**
 	 * What the builder leaves behind, for Remove Dependency (§4, §5, §10).
 	 */
 	public function inventory(): Inventory;

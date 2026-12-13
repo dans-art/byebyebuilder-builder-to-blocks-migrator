@@ -48,6 +48,7 @@ final class AvadaElements {
 		'fusion_blog'                 => 'post_grid',
 		'fusion_portfolio'            => 'post_grid',
 		'fusion_code'                 => 'raw_html',
+		'fusion_openstreetmap'        => 'raw_html',
 		'fusion_global'               => 'global',
 		'fusion_form'                 => 'form',
 		'fusion_menu'                 => 'theme_element',

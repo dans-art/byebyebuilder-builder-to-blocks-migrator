@@ -10,7 +10,9 @@ declare(strict_types=1);
 namespace ByeByeBuilder\Map;
 
 use ByeByeBuilder\Blocks\Block;
+use ByeByeBuilder\Capabilities\Capabilities;
 use ByeByeBuilder\Convert\Media;
+use ByeByeBuilder\IR\Color;
 use ByeByeBuilder\IR\Node;
 use ByeByeBuilder\IR\StyleSet;
 use ByeByeBuilder\IR\SourceInfo;
@@ -83,6 +85,9 @@ final class CoreBuilders {
 	 */
 	public static function container( Node $node, MapContext $ctx ): array {
 		$props = $node->props;
+		if ( self::is_cover( $node ) ) {
+			return self::cover( $node, $ctx );
+		}
 		if ( self::is_container_row( $node ) ) {
 			return self::container_row( $node, $ctx );
 		}
@@ -98,6 +103,7 @@ final class CoreBuilders {
 		$attrs = array( 'layout' => self::container_layout( $node, $is_top_level ) );
 		if ( $is_top_level ) {
 			$attrs['align'] = 'full';
+			$attrs          = self::flush_top( $attrs );
 		}
 		$tag = strtolower( (string) ( $props['tag'] ?? 'div' ) );
 		if ( 'div' !== $tag && in_array( $tag, self::GROUP_TAGS, true ) ) {
@@ -113,11 +119,374 @@ final class CoreBuilders {
 		$content_size = (string) ( $props['content_size'] ?? '' );
 		$is_flex      = 'flex' === ( $attrs['layout']['type'] ?? '' );
 		$needs_box    = $is_flex && '' !== $content_size;
+		$has_layers   = $ctx->caps->has_feature( 'background_gradient' );
+		$needs_inner  = self::has_overlay( $node ) && ! $has_layers;
+		if ( $needs_inner ) {
+			return self::overlay_group( $node, $attrs, $ctx );
+		}
 		if ( $needs_box ) {
 			return self::boxed_flex( $node, $attrs, $content_size, $ctx );
 		}
 		$attrs = $ctx->styled( $node, 'core/group', $attrs );
 		return array( $ctx->make( 'core/group', $attrs, $ctx->children( $node ) ) );
+	}
+
+	/**
+	 * Top-level sections sit flush in the builder: no block gap above them
+	 * unless they set their own top margin (the node's margin overrides this).
+	 *
+	 * @param array<string, mixed> $attrs Attributes.
+	 * @return array<string, mixed>
+	 */
+	private static function flush_top( array $attrs ): array {
+		$attrs['style']['spacing']['margin']['top'] = '0';
+		return $attrs;
+	}
+
+	/**
+	 * Background styles a cover takes over (D87).
+	 */
+	private const COVER_STYLES = array(
+		'background.image',
+		'background.position',
+		'background.size',
+		'background.repeat',
+		'background.gradient',
+		'background.attachment',
+		'background.video',
+		'color.background',
+		'color.gradient',
+		'dimensions.minHeight',
+	);
+
+	/**
+	 * Background styles a cover takes over on the target: the blend mode of
+	 * the overlay needs block custom CSS (WP 7.0+).
+	 *
+	 * @param Capabilities $caps Capabilities.
+	 * @return array<int, string>
+	 */
+	public static function cover_styles( Capabilities $caps ): array {
+		$styles = self::COVER_STYLES;
+		if ( $caps->has_feature( 'block_custom_css' ) ) {
+			$styles[] = 'background.blendMode';
+		}
+		return $styles;
+	}
+
+	/**
+	 * Whether a container has an overlay layer over its background image.
+	 *
+	 * @param Node $node Node.
+	 */
+	public static function has_overlay( Node $node ): bool {
+		$base        = $node->styles->get( 'base' );
+		$has_image   = '' !== (string) ( $base['background.image'] ?? '' );
+		$has_overlay = '' !== (string) ( $base['background.gradient'] ?? '' );
+		return $has_image && $has_overlay;
+	}
+
+	/**
+	 * Whether a container becomes a core/cover: a background image with an
+	 * overlay or a fixed attachment, and a minimum height (D87). Without a
+	 * height a cover would take its own default height.
+	 *
+	 * @param Node $node Node.
+	 */
+	public static function is_cover( Node $node ): bool {
+		if ( 'container' !== $node->type ) {
+			return false;
+		}
+		$base       = $node->styles->get( 'base' );
+		$has_image  = '' !== (string) ( $base['background.image'] ?? '' );
+		$has_video  = '' !== (string) ( $base['background.video'] ?? '' );
+		$is_fixed   = 'fixed' === ( $base['background.attachment'] ?? '' );
+		$has_height = null !== self::cover_height( (string) ( $base['dimensions.minHeight'] ?? '' ) );
+		$has_effect = self::has_overlay( $node ) || $is_fixed;
+		$is_image   = $has_image && $has_effect;
+		return ( $has_video || $is_image ) && $has_height;
+	}
+
+	/**
+	 * Container with a background image and overlay → core/cover: the image,
+	 * the overlay as overlay color or gradient with its opacity, the minimum
+	 * height, parallax for a fixed image (D87).
+	 *
+	 * @param Node       $node Node.
+	 * @param MapContext $ctx  Context.
+	 * @return array<int, Block>
+	 */
+	private static function cover( Node $node, MapContext $ctx ): array {
+		$props             = $node->props;
+		$base              = $node->styles->get( 'base' );
+		$is_top_level      = ! str_contains( $node->path, '/' );
+		$video             = (string) ( $base['background.video'] ?? '' );
+		$image             = (string) ( $base['background.image'] ?? '' );
+		$is_video          = '' !== $video;
+		$url               = $is_video ? $video : $image;
+		$id                = $is_video ? 0 : attachment_url_to_postid( $url );
+		$overlay           = self::cover_overlay( (string) ( $base['background.gradient'] ?? '' ) );
+		[ $height, $unit ] = self::cover_height( (string) $base['dimensions.minHeight'] ) ?? array( 0, 'px' );
+		$attrs             = array_filter(
+			array(
+				'url'             => $url,
+				'id'              => $id > 0 ? $id : null,
+				'backgroundType'  => $is_video ? 'video' : null,
+				'poster'          => $is_video && '' !== $image ? $image : null,
+				'hasParallax'     => 'fixed' === ( $base['background.attachment'] ?? '' ) ? true : null,
+				'dimRatio'        => 0,
+				'focalPoint'      => self::focal_point( (string) ( $base['background.position'] ?? '' ) ),
+				'minHeight'       => $height,
+				'minHeightUnit'   => 'px' !== $unit ? $unit : null,
+				'contentPosition' => self::cover_position( $props ),
+				'isDark'          => false,
+			),
+			static fn( $value ): bool => null !== $value
+		);
+		$attrs             = array_merge( $attrs, $overlay );
+		if ( $is_top_level ) {
+			$attrs['align'] = 'full';
+			$attrs          = self::flush_top( $attrs );
+		}
+		$tag = strtolower( (string) ( $props['tag'] ?? 'div' ) );
+		if ( 'div' !== $tag && in_array( $tag, self::GROUP_TAGS, true ) ) {
+			$attrs['tagName'] = $tag;
+		}
+		$label = (string) ( $props['label'] ?? '' );
+		if ( '' !== $label ) {
+			$attrs['metadata'] = array( 'name' => $label );
+		}
+		[ $layout, $inner, $is_flow ] = self::cover_inner( $node, $is_top_level, $ctx );
+		$attrs['layout']              = $layout;
+		$gap                          = (string) ( $props['gap'] ?? '' );
+		$has_gap                      = '' !== $gap;
+		if ( $is_flow && $has_gap ) {
+			$attrs['style']['spacing']['blockGap'] = $gap;
+		}
+		$has_padding = array() !== array_filter(
+			array_keys( $base ),
+			static fn( string $property ): bool => str_starts_with( $property, 'spacing.padding' )
+		);
+		if ( ! $has_padding ) {
+			// The cover's own 1em padding is not the builder's.
+			$attrs['style']['spacing']['padding'] = array_fill_keys( array( 'top', 'right', 'bottom', 'left' ), '0' );
+		}
+		$attrs = $ctx->styled( $node, 'core/cover', $attrs, array( 'skip' => self::cover_styles( $ctx->caps ) ) );
+		// Core makes cover text white (or black on a light overlay); a builder section keeps the page's text color.
+		$has_text_color = isset( $attrs['textColor'] ) || isset( $attrs['style']['color']['text'] );
+		if ( ! $has_text_color ) {
+			$attrs['style']['color']['text'] = 'inherit';
+		}
+		$blend = (string) ( $base['background.blendMode'] ?? '' );
+		$keeps = in_array( 'background.blendMode', self::cover_styles( $ctx->caps ), true );
+		if ( '' !== $blend && $keeps ) {
+			$attrs = self::with_css( $attrs, '& .wp-block-cover__background{mix-blend-mode:' . $blend . '}' );
+		}
+		return array( $ctx->make( 'core/cover', $attrs, $inner ) );
+	}
+
+	/**
+	 * Layout of a cover and its inner blocks: block flow goes on the cover
+	 * itself; a flex or grid layout gets an inner group while the cover keeps
+	 * the content width.
+	 *
+	 * @param Node       $node         Node.
+	 * @param bool       $is_top_level Top-level container.
+	 * @param MapContext $ctx          Context.
+	 * @return array{0: array<string, mixed>, 1: array<int, Block>, 2: bool} Layout, inner blocks, block flow.
+	 */
+	private static function cover_inner( Node $node, bool $is_top_level, MapContext $ctx ): array {
+		if ( self::is_container_row( $node ) ) {
+			return array( self::row_layout( $is_top_level ), self::row_columns( $node, $ctx ), true );
+		}
+		$layout  = self::container_layout( $node, $is_top_level );
+		$is_flow = in_array( (string) ( $layout['type'] ?? 'default' ), array( 'default', 'constrained' ), true );
+		if ( $is_flow ) {
+			return array( $layout, $ctx->children( $node ), true );
+		}
+		$content_size = (string) ( $node->props['content_size'] ?? '' );
+		$outer        = '' !== $content_size
+			? array(
+				'type'        => 'constrained',
+				'contentSize' => $content_size,
+			)
+			: array( 'type' => 'default' );
+		$inner        = array( 'layout' => $layout );
+		$gap          = (string) ( $node->props['gap'] ?? '' );
+		if ( '' !== $gap ) {
+			$inner['style']['spacing']['blockGap'] = $gap;
+		}
+		return array( $outer, array( $ctx->make( 'core/group', $inner, $ctx->children( $node ) ) ), false );
+	}
+
+	/**
+	 * Cover overlay attributes from an overlay layer: one color → the color
+	 * with its alpha as dim ratio (exact tens only, the cover rounds others),
+	 * a gradient → custom gradient at full strength.
+	 *
+	 * @param string $layer CSS gradient (linear-gradient(c, c) for a color).
+	 * @return array<string, mixed>
+	 */
+	private static function cover_overlay( string $layer ): array {
+		if ( '' === $layer ) {
+			return array();
+		}
+		$is_solid = (bool) preg_match( '/^linear-gradient\(\s*([^,()]+(?:\([^()]*\))?)\s*,\s*([^,()]+(?:\([^()]*\))?)\s*\)$/i', $layer, $found );
+		$color    = $is_solid ? trim( $found[1] ) : '';
+		$is_solid = $is_solid && trim( $found[2] ) === $color;
+		if ( ! $is_solid ) {
+			return array(
+				'customGradient' => $layer,
+				'dimRatio'       => 100,
+				'isDark'         => self::overlay_is_dark( $layer ),
+			);
+		}
+		$channels = Color::channels( $color );
+		if ( null === $channels ) {
+			return array(
+				'customOverlayColor' => $color,
+				'dimRatio'           => 100,
+				'isDark'             => true,
+			);
+		}
+		$percent    = $channels[3] * 100;
+		$is_tens    = abs( $percent - 10 * round( $percent / 10 ) ) < 0.5;
+		$is_visible = $percent >= 50;
+		return array(
+			'customOverlayColor' => $is_tens ? Color::hex( $channels ) : $color,
+			'dimRatio'           => $is_tens ? (int) ( 10 * round( $percent / 10 ) ) : 100,
+			'isDark'             => $is_visible ? Color::is_dark( $channels ) : true,
+		);
+	}
+
+	/**
+	 * Whether a gradient overlay is dark: its first color with any alpha.
+	 *
+	 * @param string $layer CSS gradient.
+	 */
+	private static function overlay_is_dark( string $layer ): bool {
+		$has_color = (bool) preg_match( '/(#[0-9a-f]{3,8}\b|rgba?\([^)]*\))/i', $layer, $found );
+		$channels  = $has_color ? Color::channels( $found[1] ) : null;
+		return null === $channels || Color::is_dark( $channels );
+	}
+
+	/**
+	 * Cover minimum height as [ number, unit ], or null when it is not a plain length.
+	 *
+	 * @param string $value CSS length.
+	 * @return array{0: float|int, 1: string}|null
+	 */
+	private static function cover_height( string $value ): ?array {
+		$is_length = (bool) preg_match( '/^(\d*\.?\d+)(px|vh|vw|em|rem|%|svh|dvh)?$/', trim( $value ), $found );
+		if ( ! $is_length ) {
+			return null;
+		}
+		$number = (float) $found[1];
+		if ( $number <= 0 ) {
+			return null;
+		}
+		$is_whole = floor( $number ) === $number;
+		return array( $is_whole ? (int) $number : $number, $found[2] ?? 'px' );
+	}
+
+	/**
+	 * Cover focal point from a background position (keywords or percentages).
+	 *
+	 * @param string $position CSS background position.
+	 * @return array{x: float, y: float}|null
+	 */
+	private static function focal_point( string $position ): ?array {
+		$words   = preg_split( '/\s+/', strtolower( trim( $position ) ) );
+		$words   = false === $words ? array() : $words;
+		$values  = array(
+			'left'   => 0.0,
+			'top'    => 0.0,
+			'center' => 0.5,
+			'right'  => 1.0,
+			'bottom' => 1.0,
+		);
+		$is_pair = 2 === count( $words );
+		if ( ! $is_pair ) {
+			return null;
+		}
+		$is_vertical_first   = in_array( $words[0], array( 'top', 'bottom' ), true ) || in_array( $words[1], array( 'left', 'right' ), true );
+		[ $x_word, $y_word ] = $is_vertical_first ? array( $words[1], $words[0] ) : $words;
+		$x                   = $values[ $x_word ] ?? self::share( $x_word );
+		$y                   = $values[ $y_word ] ?? self::share( $y_word );
+		$is_center           = 0.5 === $x && 0.5 === $y;
+		if ( null === $x || null === $y || $is_center ) {
+			return null;
+		}
+		return array(
+			'x' => $x,
+			'y' => $y,
+		);
+	}
+
+	/**
+	 * 0–1 share of a percentage ('25%'), or null.
+	 *
+	 * @param string $value Value.
+	 */
+	private static function share( string $value ): ?float {
+		$is_percent = (bool) preg_match( '/^(\d*\.?\d+)%$/', $value, $found );
+		return $is_percent ? (float) $found[1] / 100 : null;
+	}
+
+	/**
+	 * Cover content position: the builder's vertical placement, centered
+	 * horizontally (the inner container is full width).
+	 *
+	 * @param array<string, mixed> $props Container props.
+	 */
+	private static function cover_position( array $props ): string {
+		$valign      = (string) ( $props['valign'] ?? '' );
+		$direction   = (string) ( $props['direction'] ?? '' );
+		$is_row      = in_array( $direction, array( 'row', 'row-reverse' ), true );
+		$main_axis   = (string) ( $props[ $is_row ? 'align' : 'justify' ] ?? '' );
+		$vertical    = '' !== $valign ? $valign : ( self::ALIGN_ITEMS[ $main_axis ] ?? 'top' );
+		$is_centered = 'center' === $vertical;
+		$is_bottom   = 'bottom' === $vertical;
+		if ( $is_centered ) {
+			return 'center center';
+		}
+		return $is_bottom ? 'bottom center' : 'top center';
+	}
+
+	/**
+	 * A group with a background image and an overlay before WP 7.1 (no
+	 * layered backgrounds): the image on the outer group, the overlay as the
+	 * background of an inner group that holds the padding and content (D87).
+	 *
+	 * @param Node                 $node  Node.
+	 * @param array<string, mixed> $attrs Group attributes so far.
+	 * @param MapContext           $ctx   Context.
+	 * @return array<int, Block>
+	 */
+	private static function overlay_group( Node $node, array $attrs, MapContext $ctx ): array {
+		$overlay = (string) $node->styles->get( 'base' )['background.gradient'];
+		$inner   = array_diff_key( $attrs, array_flip( array( 'align', 'tagName', 'metadata' ) ) );
+		$outer   = array_intersect_key( $attrs, array_flip( array( 'align', 'tagName', 'metadata' ) ) );
+		$margin  = $attrs['style']['spacing']['margin'] ?? null;
+		if ( null !== $margin ) {
+			$outer['style']['spacing']['margin'] = $margin;
+			unset( $inner['style']['spacing']['margin'] );
+		}
+		$inner['style']['color']['gradient'] = $overlay;
+		$inner                               = $ctx->styled(
+			$node,
+			'core/group',
+			$inner,
+			array(
+				'only'       => array( 'spacing.padding', 'border.radius' ),
+				'user'       => false,
+				'visibility' => false,
+				'css'        => false,
+				'effects'    => false,
+			)
+		);
+		$outer                               = $ctx->styled( $node, 'core/group', $outer, array( 'skip' => array( 'background.gradient', 'spacing.padding' ) ) );
+		return array( $ctx->make( 'core/group', $outer, array( $ctx->make( 'core/group', $inner, $ctx->children( $node ) ) ) ) );
 	}
 
 	/**
@@ -257,14 +626,53 @@ final class CoreBuilders {
 	 * @return array<int, Block>
 	 */
 	private static function container_row( Node $node, MapContext $ctx ): array {
+		$is_top_level = ! str_contains( $node->path, '/' );
+		$attrs        = array( 'layout' => self::row_layout( $is_top_level ) );
+		if ( $is_top_level ) {
+			$attrs['align'] = 'full';
+			$attrs          = self::flush_top( $attrs );
+		}
+		if ( self::is_plain( $node ) && ! $is_top_level ) {
+			return self::row_columns( $node, $ctx );
+		}
+		$attrs = $ctx->styled( $node, 'core/group', $attrs );
+		return array( $ctx->make( 'core/group', $attrs, self::row_columns( $node, $ctx ) ) );
+	}
+
+	/**
+	 * Layout of the group around a row of containers.
+	 *
+	 * @param bool $is_top_level Top-level container.
+	 * @return array<string, string>
+	 */
+	private static function row_layout( bool $is_top_level ): array {
+		if ( ! $is_top_level ) {
+			return array( 'type' => 'default' );
+		}
+		return array(
+			'type'        => 'constrained',
+			'contentSize' => 'var(--wp--style--global--wide-size)',
+		);
+	}
+
+	/**
+	 * The containers of a row as core/columns.
+	 *
+	 * @param Node       $node Row container.
+	 * @param MapContext $ctx  Context.
+	 * @return array<int, Block>
+	 */
+	private static function row_columns( Node $node, MapContext $ctx ): array {
 		$columns = array();
 		foreach ( $node->children as $child ) {
 			$columns[] = new Node(
 				'column',
 				$child->source,
 				array(
-					'width'  => (string) ( $child->props['width'] ?? '' ),
-					'valign' => self::ALIGN_ITEMS[ (string) ( $node->props['align'] ?? '' ) ] ?? '',
+					'width'         => (string) ( $child->props['width'] ?? '' ),
+					'valign'        => self::ALIGN_ITEMS[ (string) ( $node->props['align'] ?? '' ) ] ?? '',
+					// A container pads itself: its percentages are of the row already.
+					'outer_padding' => true,
 				) + array_intersect_key( $child->props, array_flip( array( 'className', 'anchor' ) ) ),
 				$child->styles,
 				$child->visibility,
@@ -275,17 +683,7 @@ final class CoreBuilders {
 		}
 		$row = new Node( 'columns', new SourceInfo( $node->source->builder, $node->source->element, $node->source->id . '-row', $node->source->version ), array(), children: $columns, path: $node->path . '/row' );
 		$ctx->note( 'row of containers shown as columns' );
-		$is_top_level = ! str_contains( $node->path, '/' );
-		$attrs        = array( 'layout' => array( 'type' => $is_top_level ? 'constrained' : 'default' ) );
-		if ( $is_top_level ) {
-			$attrs['align']                 = 'full';
-			$attrs['layout']['contentSize'] = 'var(--wp--style--global--wide-size)';
-		}
-		if ( self::is_plain( $node ) && ! $is_top_level ) {
-			return $ctx->convert( $row );
-		}
-		$attrs = $ctx->styled( $node, 'core/group', $attrs );
-		return array( $ctx->make( 'core/group', $attrs, $ctx->convert( $row ) ) );
+		return $ctx->convert( $row );
 	}
 
 	/**
@@ -504,8 +902,37 @@ final class CoreBuilders {
 		if ( in_array( $valign, array( 'top', 'center', 'bottom', 'stretch' ), true ) ) {
 			$attrs['verticalAlignment'] = $valign;
 		}
-		$attrs = $ctx->styled( $node, 'core/column', $attrs );
+		$attrs        = $ctx->styled( $node, 'core/column', $attrs );
+		$is_share     = $width > 0 && $width < 99.5;
+		$pads_wrapper = empty( $node->props['outer_padding'] );
+		if ( $is_share && $pads_wrapper ) {
+			$attrs = self::column_padding( $attrs, $width / 100 );
+		}
 		return array( $ctx->make( 'core/column', $attrs, $ctx->children( $node ) ) );
+	}
+
+	/**
+	 * Builders pad a column's inner wrapper, so percentages are of the
+	 * column's width; on core/column they are of the row's. Percentages are
+	 * scaled by the column's share of the row (desktop values only: stacked
+	 * columns are as wide as the row).
+	 *
+	 * @param array<string, mixed> $attrs Column attributes.
+	 * @param float                $share Column width / row width.
+	 * @return array<string, mixed>
+	 */
+	private static function column_padding( array $attrs, float $share ): array {
+		$padding = $attrs['style']['spacing']['padding'] ?? null;
+		if ( ! is_array( $padding ) ) {
+			return $attrs;
+		}
+		foreach ( $padding as $side => $value ) {
+			$is_percent = is_string( $value ) && (bool) preg_match( '/^(-?\d*\.?\d+)%$/', $value, $found );
+			if ( $is_percent ) {
+				$attrs['style']['spacing']['padding'][ $side ] = round( (float) $found[1] * $share, 2 ) . '%';
+			}
+		}
+		return $attrs;
 	}
 
 	/**
@@ -778,10 +1205,15 @@ final class CoreBuilders {
 	 */
 	public static function gallery( Node $node, MapContext $ctx ): array {
 		$link_to = 'media' === ( $node->props['link'] ?? '' ) ? 'media' : 'none';
+		$ratio   = (string) ( $node->props['aspect_ratio'] ?? '' );
+		$crop    = '' !== $ratio ? array(
+			'aspectRatio' => $ratio,
+			'scale'       => 'cover',
+		) : array();
 		$images  = array();
 		foreach ( (array) ( $node->props['images'] ?? array() ) as $image ) {
 			$image['link'] = (string) ( $image['link'] ?? ( 'media' === $link_to ? 'media' : '' ) );
-			$attrs         = Media::image_attrs( (array) $image );
+			$attrs         = Media::image_attrs( (array) $image ) + $crop;
 			if ( '' !== (string) ( $attrs['url'] ?? '' ) ) {
 				$images[] = $ctx->make( 'core/image', $attrs );
 			}
@@ -794,8 +1226,28 @@ final class CoreBuilders {
 		if ( $columns > 0 ) {
 			$attrs['columns'] = min( 8, $columns );
 		}
-		$attrs = $ctx->styled( $node, 'core/gallery', $attrs );
+		$attrs          = $ctx->styled( $node, 'core/gallery', $attrs );
+		$per_row        = (int) ( $attrs['columns'] ?? 3 );
+		$has_short_row  = 0 !== count( $images ) % max( 1, $per_row );
+		$has_custom_css = $ctx->caps->has_feature( 'block_custom_css' );
+		if ( $has_short_row && $has_custom_css ) {
+			// Builder galleries keep their grid; core stretches a short last row.
+			$attrs = self::with_css( $attrs, '& figure.wp-block-image{flex-grow:0 !important}' );
+		}
 		return array( $ctx->make( 'core/gallery', $attrs, $images ) );
+	}
+
+	/**
+	 * Adds a rule to a block's custom CSS (style.css, WP 7.0+) after its own.
+	 *
+	 * @param array<string, mixed> $attrs Attributes.
+	 * @param string               $css   Rule ('&' is the block).
+	 * @return array<string, mixed>
+	 */
+	private static function with_css( array $attrs, string $css ): array {
+		$own                   = trim( (string) ( $attrs['style']['css'] ?? '' ) );
+		$attrs['style']['css'] = '' !== $own ? $own . "\n" . $css : $css;
+		return $attrs;
 	}
 
 	/**
@@ -947,7 +1399,11 @@ final class CoreBuilders {
 		$is_size = (bool) preg_match( '/^\d+(\.\d+)?(px|em|rem)$/', $size );
 		$attrs   = $is_size ? sprintf( ' width="%1$s" height="%1$s"', $size ) : ' width="1em" height="1em"';
 		$svg     = (string) preg_replace( '/^<svg /', '<svg' . $attrs . ' fill="currentColor" ', $svg );
-		$markup  = '<div class="bbb-icon" style="' . esc_attr( implode( ';', $box ) ) . '">' . $svg . '</div>';
+		$url     = (string) ( $node->props['url'] ?? '' );
+		if ( '' !== $url ) {
+			$svg = '<a href="' . esc_url( $url ) . '" style="color:inherit">' . $svg . '</a>';
+		}
+		$markup = '<div class="bbb-icon" style="' . esc_attr( implode( ';', $box ) ) . '">' . $svg . '</div>';
 		return array( $ctx->make( 'core/html', array( 'content' => $markup ) ) );
 	}
 

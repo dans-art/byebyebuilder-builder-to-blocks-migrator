@@ -16,7 +16,10 @@ use ByeByeBuilder\Detect\DetectResult;
 use ByeByeBuilder\IR\Document;
 use ByeByeBuilder\IR\Node;
 use ByeByeBuilder\IR\SourceInfo;
+use ByeByeBuilder\IR\StyleSet;
+use ByeByeBuilder\IR\Visibility;
 use ByeByeBuilder\Pro;
+use ByeByeBuilder\Source\FontAwesomeFont;
 use ByeByeBuilder\Source\ParseException;
 use ByeByeBuilder\Source\SliderPlugins;
 use ByeByeBuilder\Source\Avada\AvadaAdapter;
@@ -91,6 +94,13 @@ final class ElementorAdapter implements SourceAdapter {
 	 * @var ElementorAtomic|null
 	 */
 	private ?ElementorAtomic $atomic = null;
+
+	/**
+	 * Font Awesome glyphs from Elementor's own copy (lazy).
+	 *
+	 * @var FontAwesomeFont|null
+	 */
+	private ?FontAwesomeFont $font_awesome = null;
 
 	/**
 	 * Elementor version of the post being parsed.
@@ -327,12 +337,24 @@ final class ElementorAdapter implements SourceAdapter {
 		if ( $is_atomic ) {
 			return $this->atomic()->node( $element, $path, $this->version );
 		}
-		$settings = $this->resolve_globals( (array) ( $element['settings'] ?? array() ) );
+		$settings = self::resolve_site_tags( $this->resolve_globals( (array) ( $element['settings'] ?? array() ) ) );
 		$source   = new SourceInfo( 'elementor', $name, (string) ( $element['id'] ?? '' ), $this->version );
 		$styles   = ElementorStyles::styles( $settings );
 		$vis      = ElementorStyles::visibility( $settings );
 		$children = (array) ( $element['elements'] ?? array() );
 
+		if ( 'counter' === $widget ) {
+			return $this->counter( $settings, $element, $path, $source, $styles, $vis );
+		}
+		if ( 'progress' === $widget ) {
+			return $this->progress( $settings, $element, $path, $source, $styles, $vis );
+		}
+		$columns = 'text-editor' === $widget ? (int) ( $settings['text_columns'] ?? 0 ) : 0;
+		if ( $columns > 1 ) {
+			// Text columns are CSS columns; they travel as the element's CSS (block custom CSS).
+			$gap = ElementorStyles::scalar( $settings['column_gap'] ?? null );
+			$styles->set_custom_css( 'selector { columns: ' . $columns . ';' . ( '' !== $gap ? ' column-gap: ' . $gap . ';' : '' ) . ' }' );
+		}
 		$type  = $this->type( $el_type, $widget );
 		$props = $this->props( $type, $widget, $settings );
 		// Containers are boxed unless set to full width; inside a narrower parent the box has no effect.
@@ -413,6 +435,230 @@ final class ElementorAdapter implements SourceAdapter {
 	}
 
 	/**
+	 * Counter: a box with the final number and the title, each styled like
+	 * Elementor's counter (its widget CSS defaults, then the settings). The
+	 * count-up animation needs a script and is dropped.
+	 *
+	 * @param array<string, mixed> $settings Settings with globals resolved.
+	 * @param array<string, mixed> $element  Raw element.
+	 * @param string               $path     Path.
+	 * @param SourceInfo           $source   Source.
+	 * @param StyleSet             $styles   Wrapper styles.
+	 * @param Visibility           $vis      Visibility.
+	 */
+	private function counter( array $settings, array $element, string $path, SourceInfo $source, StyleSet $styles, Visibility $vis ): Node {
+		$prefix   = (string) ( $settings['prefix'] ?? '' );
+		$suffix   = (string) ( $settings['suffix'] ?? '' );
+		$number   = self::counter_number( $settings );
+		$parts    = array(
+			'number' => array(
+				'text'     => $prefix . $number . $suffix,
+				'settings' => self::part_settings( $settings, 'number' ),
+				'defaults' => array(
+					'typography.fontSize'   => '69px',
+					'typography.fontWeight' => '600',
+					'typography.lineHeight' => '1',
+				),
+			),
+			'title'  => array(
+				'text'     => (string) ( $settings['title'] ?? 'Cool Number' ),
+				'settings' => self::part_settings( $settings, 'title' ),
+				'defaults' => array(
+					'typography.fontSize'   => '19px',
+					'typography.fontWeight' => '400',
+					'typography.lineHeight' => '2.5',
+				),
+			),
+		);
+		$children = array();
+		foreach ( $parts as $name => $part ) {
+			if ( '' === trim( $part['text'] ) ) {
+				continue;
+			}
+			$part_styles = ElementorStyles::styles( $part['settings'] );
+			$set         = $part_styles->get( 'base' );
+			foreach ( $part['defaults'] + array( 'typography.textAlign' => 'center' ) as $property => $value ) {
+				if ( ! isset( $set[ $property ] ) ) {
+					$part_styles->set( 'base', $property, $value );
+				}
+			}
+			$part_source = new SourceInfo( 'elementor', 'counter', $source->id . '-' . $name, $this->version );
+			$children[]  = new Node( 'text', $part_source, array( 'html' => '<p>' . $part['text'] . '</p>' ), $part_styles, path: $path . '/' . $name );
+		}
+		$position = (string) ( $settings['title_position'] ?? 'after' );
+		$is_row   = in_array( $position, array( 'start', 'end' ), true );
+		$reversed = in_array( $position, array( 'before', 'end' ), true );
+		$children = $reversed ? array_reverse( $children ) : $children;
+		$props    = array(
+			'layout'    => 'flex',
+			'direction' => $is_row ? 'row' : 'column',
+			'justify'   => 'center',
+			'align'     => 'stretch',
+			'wrap'      => '',
+			'gap'       => '0px',
+			'tag'       => 'div',
+		);
+		$this->user_attributes( $settings, $props );
+		$node = new Node( 'container', $source, $props, $styles, $vis, $children, $element, $path );
+		$node->add_note( 'counter animation dropped: the final number is shown' );
+		return $node;
+	}
+
+	/**
+	 * Progress bar → a column of the title and a track box holding a bar box
+	 * as wide as the percentage, with the inner text and the percentage in it
+	 * (Elementor's defaults: 30px high, #eee track, primary bar, 11px white text).
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @param array<string, mixed> $element  Raw element.
+	 * @param string               $path     Path.
+	 * @param SourceInfo           $source   Source.
+	 * @param StyleSet             $styles   Wrapper styles.
+	 * @param Visibility           $vis      Visibility.
+	 */
+	private function progress( array $settings, array $element, string $path, SourceInfo $source, StyleSet $styles, Visibility $vis ): Node {
+		$percent  = max( 0, min( 100, (float) ( $settings['percent']['size'] ?? 50 ) ) );
+		$shows    = 'show' === ( $settings['display_percentage'] ?? 'show' );
+		$children = array();
+		$title    = trim( (string) ( $settings['title'] ?? '' ) );
+		if ( '' !== $title ) {
+			$children[] = $this->progress_text( $title, new StyleSet(), $source, $path, 'title' );
+		}
+		$text_styles = ElementorStyles::styles( self::prefixed_settings( $settings, 'bar_inner_' ) );
+		$text_base   = $text_styles->get( 'base' );
+		$text_color  = (string) ( $settings['bar_inline_color'] ?? '' );
+		$text_styles->set( 'base', 'color.text', '' !== $text_color ? $text_color : '#ffffff' );
+		if ( ! isset( $text_base['typography.fontSize'] ) ) {
+			$text_styles->set( 'base', 'typography.fontSize', '11px' );
+		}
+		$bar_texts  = array();
+		$inner_text = trim( (string) ( $settings['inner_text'] ?? '' ) );
+		if ( '' !== $inner_text ) {
+			$bar_texts[] = $this->progress_text( $inner_text, clone $text_styles, $source, $path, 'text' );
+		}
+		if ( $shows ) {
+			$bar_texts[] = $this->progress_text( round( $percent ) . '%', clone $text_styles, $source, $path, 'percentage' );
+		}
+		$height     = ElementorStyles::scalar( $settings['bar_height'] ?? null );
+		$radius     = ElementorStyles::scalar( $settings['bar_border_radius'] ?? null );
+		$bar_color  = (string) ( $settings['bar_color'] ?? '' );
+		$bar_styles = new StyleSet();
+		$bar_styles->set( 'base', 'color.background', '' !== $bar_color ? $bar_color : (string) ( $this->kit_colors()['primary'] ?? '#6ec1e4' ) );
+		$bar_styles->set( 'base', 'dimensions.minHeight', '' !== $height ? $height : '30px' );
+		$bar_styles->set( 'base', 'spacing.padding.left', '15px' );
+		$bar_styles->set( 'base', 'spacing.padding.right', '15px' );
+		$bar_styles->set( 'base', 'layout.selfStretch', 'fixed' );
+		$bar_styles->set( 'base', 'layout.flexSize', $percent . '%' );
+		$track_styles = new StyleSet();
+		$track_color  = (string) ( $settings['bar_bg_color'] ?? '' );
+		$track_styles->set( 'base', 'color.background', '' !== $track_color ? $track_color : '#eeeeee' );
+		if ( '' !== $radius ) {
+			foreach ( array( $bar_styles, $track_styles ) as $set ) {
+				foreach ( array( 'topLeft', 'topRight', 'bottomLeft', 'bottomRight' ) as $corner ) {
+					$set->set( 'base', 'border.radius.' . $corner, $radius );
+				}
+			}
+		}
+		$row        = array(
+			'layout'    => 'flex',
+			'direction' => 'row',
+			'justify'   => 'space-between',
+			'align'     => 'center',
+			'wrap'      => '',
+			'gap'       => '0px',
+			'tag'       => 'div',
+		);
+		$bar        = new Node( 'container', new SourceInfo( 'elementor', 'progress', $source->id . '-bar', $this->version ), $row, $bar_styles, children: $bar_texts, path: $path . '/bar' );
+		$track      = new Node( 'container', new SourceInfo( 'elementor', 'progress', $source->id . '-track', $this->version ), array( 'justify' => 'flex-start' ) + $row, $track_styles, children: array( $bar ), path: $path . '/track' );
+		$column     = array(
+			'direction' => 'column',
+			'justify'   => 'flex-start',
+			'align'     => 'stretch',
+			'gap'       => '0px',
+		) + $row;
+		$children[] = $track;
+		$this->user_attributes( $settings, $column );
+		$node = new Node( 'container', $source, $column, $styles, $vis, $children, $element, $path );
+		$node->add_note( 'progress bar animation dropped: the bar is shown filled' );
+		return $node;
+	}
+
+	/**
+	 * One text of a progress bar.
+	 *
+	 * @param string     $text   Text.
+	 * @param StyleSet   $styles Styles.
+	 * @param SourceInfo $source Widget source.
+	 * @param string     $path   Widget path.
+	 * @param string     $part   Part name.
+	 */
+	private function progress_text( string $text, StyleSet $styles, SourceInfo $source, string $path, string $part ): Node {
+		$part_source = new SourceInfo( 'elementor', 'progress', $source->id . '-' . $part, $this->version );
+		return new Node( 'text', $part_source, array( 'html' => '<p>' . esc_html( $text ) . '</p>' ), $styles, path: $path . '/' . $part );
+	}
+
+	/**
+	 * Settings of a prefixed control group as plain keys (bar_inner_typography_font_size → typography_font_size).
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @param string               $prefix   Prefix.
+	 * @return array<string, mixed>
+	 */
+	private static function prefixed_settings( array $settings, string $prefix ): array {
+		$plain = array();
+		foreach ( $settings as $key => $value ) {
+			$key = (string) $key;
+			if ( str_starts_with( $key, $prefix ) ) {
+				$plain[ substr( $key, strlen( $prefix ) ) ] = $value;
+			}
+		}
+		return $plain;
+	}
+
+	/**
+	 * Final counter number with Elementor's thousands separator.
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 */
+	private static function counter_number( array $settings ): string {
+		$number = (string) ( $settings['ending_number'] ?? '100' );
+		$uses   = ! empty( $settings['thousand_separator'] ?? 'yes' );
+		if ( ! $uses || ! is_numeric( $number ) ) {
+			return $number;
+		}
+		$char      = (string) ( $settings['thousand_separator_char'] ?? '' );
+		$char      = '' === $char ? ',' : $char;
+		$pieces    = explode( '.', $number, 2 );
+		$pieces[0] = (string) preg_replace( '/\B(?=(\d{3})+(?!\d))/', $char, $pieces[0] );
+		return implode( '.', $pieces );
+	}
+
+	/**
+	 * Settings of one part of a composite widget (e.g. the number of a
+	 * counter) under the plain keys: typography_number_font_size becomes
+	 * typography_font_size, number_color becomes title_color.
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @param string               $part     Part prefix.
+	 * @return array<string, mixed>
+	 */
+	private static function part_settings( array $settings, string $part ): array {
+		$plain = array();
+		foreach ( $settings as $key => $value ) {
+			$key         = (string) $key;
+			$typo_prefix = 'typography_' . $part . '_';
+			if ( str_starts_with( $key, $typo_prefix ) ) {
+				$plain[ 'typography_' . substr( $key, strlen( $typo_prefix ) ) ] = $value;
+			}
+		}
+		$color = $settings[ $part . '_color' ] ?? null;
+		if ( null !== $color ) {
+			$plain['title_color'] = $color;
+		}
+		return $plain;
+	}
+
+	/**
 	 * Element widths (Advanced → Width: full, inline, custom) of a container's
 	 * children. In a row they become the child's flex width (core child layout,
 	 * per viewport); in a column a custom width becomes a box of that content
@@ -427,8 +673,13 @@ final class ElementorAdapter implements SourceAdapter {
 		if ( ! $is_row ) {
 			return array_map( static fn( Node $child ): Node => self::column_child_width( $settings, $child ), $child_nodes );
 		}
+		// A row of two or more containers becomes columns, which read the container widths themselves.
+		$has_several     = count( $child_nodes ) >= 2;
+		$only_boxes      = array() === array_filter( $child_nodes, static fn( Node $child ): bool => 'container' !== $child->type );
+		$becomes_columns = $has_several && $only_boxes;
 		foreach ( $child_nodes as $child ) {
 			$child_settings = (array) ( $child->raw['settings'] ?? array() );
+			$is_box         = 'container' === $child->type && ! $becomes_columns;
 			$mode           = '';
 			foreach ( array(
 				'base'   => '',
@@ -445,6 +696,13 @@ final class ElementorAdapter implements SourceAdapter {
 				};
 				$is_fit   = 'auto' === $mode;
 				$has_size = '' !== $width && ( 'base' === $state || '' !== $own_mode || '' !== $size );
+				// A container's own width (Layout → Width) sizes it in the row too.
+				$box_width = $is_box && '' === $own_mode ? ElementorStyles::scalar( $child_settings[ 'width' . $suffix ] ?? null ) : '';
+				$uses_box  = ! $has_size && '' !== $box_width;
+				if ( $uses_box ) {
+					$width    = $box_width;
+					$has_size = true;
+				}
 				if ( $has_size ) {
 					$child->styles->set( $state, 'layout.selfStretch', 'fixed' );
 					$child->styles->set( $state, 'layout.flexSize', $width );
@@ -641,7 +899,7 @@ final class ElementorAdapter implements SourceAdapter {
 					'align'  => (string) ( $settings['align'] ?? '' ),
 				);
 			case 'icon':
-				return array( 'icon' => (string) ( $settings['selected_icon']['value'] ?? $settings['icon'] ?? '' ) );
+				return $this->icon_props( $settings );
 			case 'list':
 				return array( 'items' => array_map( static fn( $item ): string => (string) ( $item['text'] ?? '' ), (array) ( $settings['icon_list'] ?? array() ) ) );
 			case 'spacer':
@@ -704,6 +962,45 @@ final class ElementorAdapter implements SourceAdapter {
 		$scalar     = ElementorStyles::scalar( $value );
 		$is_percent = str_ends_with( $scalar, '%' );
 		return $is_percent ? $scalar : '';
+	}
+
+	/**
+	 * Dynamic tags that are the same on every page of the site (site URL,
+	 * title, tagline) are written into the settings, so the element converts
+	 * like a static one; other dynamic tags stay (the element is frozen).
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @return array<string, mixed>
+	 */
+	private static function resolve_site_tags( array $settings ): array {
+		$dynamic = (array) ( $settings['__dynamic__'] ?? array() );
+		if ( array() === $dynamic ) {
+			return $settings;
+		}
+		$values = array(
+			'site-url'     => home_url( '/' ),
+			'site-title'   => (string) get_bloginfo( 'name' ),
+			'site-tagline' => (string) get_bloginfo( 'description' ),
+		);
+		foreach ( $dynamic as $key => $tag ) {
+			$has_name = (bool) preg_match( '/\bname="([^"]+)"/', (string) $tag, $name );
+			$source   = $has_name ? $name[1] : '';
+			if ( ! isset( $values[ $source ] ) ) {
+				continue;
+			}
+			$has_options = (bool) preg_match( '/\bsettings="([^"]*)"/', (string) $tag, $encoded );
+			$options     = $has_options ? json_decode( urldecode( $encoded[1] ), true ) : array();
+			$options     = is_array( $options ) ? $options : array();
+			$is_link     = is_array( $settings[ $key ] ?? null );
+			if ( $is_link ) {
+				$settings[ $key ]['url'] = $values[ $source ];
+			} else {
+				$settings[ $key ] = (string) ( $options['before'] ?? '' ) . $values[ $source ] . (string) ( $options['after'] ?? '' );
+			}
+			unset( $dynamic[ $key ] );
+		}
+		$settings['__dynamic__'] = $dynamic;
+		return $settings;
 	}
 
 	/**
@@ -774,14 +1071,18 @@ final class ElementorAdapter implements SourceAdapter {
 			default      => '',
 		};
 		return array(
-			'id'      => $id,
-			'url'     => (string) ( $image['url'] ?? '' ),
-			'size'    => (string) ( $settings['image_size'] ?? '' ),
-			'alt'     => (string) ( $image['alt'] ?? '' ),
-			'caption' => $caption_text,
-			'link'    => $link,
-			'target'  => self::target( (array) ( $settings['link'] ?? array() ) ),
-			'align'   => (string) ( $settings['align'] ?? '' ),
+			'id'         => $id,
+			'url'        => (string) ( $image['url'] ?? '' ),
+			'size'       => (string) ( $settings['image_size'] ?? '' ),
+			'alt'        => (string) ( $image['alt'] ?? '' ),
+			'caption'    => $caption_text,
+			'link'       => $link,
+			'target'     => self::target( (array) ( $settings['link'] ?? array() ) ),
+			'align'      => (string) ( $settings['align'] ?? '' ),
+			'width'      => ElementorStyles::scalar( $settings['width'] ?? null ),
+			'max_width'  => ElementorStyles::scalar( $settings['space'] ?? null ),
+			'height'     => ElementorStyles::scalar( $settings['height'] ?? null ),
+			'object_fit' => (string) ( $settings['object-fit'] ?? '' ),
 		);
 	}
 
@@ -972,6 +1273,55 @@ final class ElementorAdapter implements SourceAdapter {
 	}
 
 	/**
+	 * Icon widget: the class, and for plain Font Awesome icons (no stacked or
+	 * framed shape) the inline SVG with size, color and alignment.
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @return array<string, mixed>
+	 */
+	private function icon_props( array $settings ): array {
+		$selected = $settings['selected_icon']['value'] ?? $settings['icon'] ?? '';
+		$icon     = is_string( $selected ) ? $selected : '';
+		$view     = (string) ( $settings['view'] ?? 'default' );
+		$is_plain = '' === $view || 'default' === $view;
+		$svg      = $is_plain && '' !== $icon ? $this->font_awesome()->svg( $icon ) : '';
+		if ( '' === $svg ) {
+			return array( 'icon' => $icon );
+		}
+		$size  = ElementorStyles::scalar( $settings['size'] ?? null );
+		$color = (string) ( $settings['primary_color'] ?? '' );
+		return array(
+			'icon'  => $icon,
+			'svg'   => $svg,
+			'size'  => '' !== $size ? $size : '50px',
+			'color' => '' !== $color ? $color : (string) ( $this->kit_colors()['primary'] ?? '' ),
+			'align' => (string) ( $settings['align'] ?? 'center' ),
+			'url'   => (string) ( $settings['link']['url'] ?? '' ),
+		);
+	}
+
+	/**
+	 * Font Awesome from Elementor's own copy of the SVG fonts.
+	 */
+	private function font_awesome(): FontAwesomeFont {
+		if ( null === $this->font_awesome ) {
+			$root  = WP_PLUGIN_DIR . '/elementor/assets/lib/font-awesome/webfonts/';
+			$files = array();
+			foreach ( array(
+				'solid'   => 'fa-solid-900.svg',
+				'regular' => 'fa-regular-400.svg',
+				'brands'  => 'fa-brands-400.svg',
+			) as $style => $file ) {
+				if ( is_readable( $root . $file ) ) {
+					$files[ $style ] = $root . $file;
+				}
+			}
+			$this->font_awesome = new FontAwesomeFont( $files );
+		}
+		return $this->font_awesome;
+	}
+
+	/**
 	 * Replaces __globals__ references with kit color values.
 	 *
 	 * @param array<string, mixed> $settings Settings.
@@ -999,8 +1349,9 @@ final class ElementorAdapter implements SourceAdapter {
 	}
 
 	/**
-	 * Copies a kit typography preset into the element's own typography fields
-	 * (only fields the element does not set itself).
+	 * Copies a kit typography preset into the element's typography fields.
+	 * While a group is linked to a preset Elementor prints only the preset,
+	 * so values the element kept from before the link are dropped.
 	 *
 	 * @param array<string, mixed> $settings Settings.
 	 * @param string               $key      Global key, e.g. typography_typography or title_typography_typography.
@@ -1014,15 +1365,19 @@ final class ElementorAdapter implements SourceAdapter {
 			return $settings;
 		}
 		$prefix = substr( $key, 0, -strlen( '_typography' ) );
+		$fields = '/^' . preg_quote( $prefix, '/' ) . '_(font_family|font_size|font_weight|text_transform|font_style|text_decoration|line_height|letter_spacing|word_spacing)(_tablet|_mobile)?$/';
+		foreach ( array_keys( $settings ) as $own ) {
+			if ( preg_match( $fields, (string) $own ) ) {
+				unset( $settings[ $own ] );
+			}
+		}
 		foreach ( $preset as $field => $value ) {
 			$is_field = str_starts_with( (string) $field, 'typography_' ) && 'typography_typography' !== $field;
 			if ( ! $is_field ) {
 				continue;
 			}
-			$target = $prefix . substr( (string) $field, strlen( 'typography' ) );
-			if ( ! isset( $settings[ $target ] ) ) {
-				$settings[ $target ] = $value;
-			}
+			$target              = $prefix . substr( (string) $field, strlen( 'typography' ) );
+			$settings[ $target ] = $value;
 		}
 		return $settings;
 	}
@@ -1070,6 +1425,21 @@ final class ElementorAdapter implements SourceAdapter {
 	 */
 	public function site_styles(): array {
 		return ElementorSiteStyles::from_kit( $this->resolve_globals( $this->kit_settings() ) );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * Site Settings custom CSS is an Elementor Pro feature: ByeByeBuilder Pro
+	 * adds it through the filter (D64).
+	 */
+	public function site_css(): array {
+		/**
+		 * Filters the Elementor site-wide custom CSS carried over with the theme CSS.
+		 *
+		 * @param array<int, string> $css CSS strings.
+		 */
+		return array_values( array_filter( array_map( 'strval', (array) apply_filters( 'byebyebuilder_elementor_site_css', array() ) ) ) );
 	}
 
 	/**
@@ -1141,8 +1511,14 @@ final class ElementorAdapter implements SourceAdapter {
 		$page     = array(
 			'template' => (string) get_post_meta( $post->ID, '_wp_page_template', true ),
 		);
-		if ( 'yes' === ( $settings['hide_title'] ?? '' ) ) {
+		// Canvas and Full Width print the content without title or featured image.
+		$is_bare    = in_array( $page['template'], array( 'elementor_canvas', 'elementor_header_footer' ), true );
+		$hides_name = 'yes' === ( $settings['hide_title'] ?? '' );
+		if ( $hides_name || $is_bare ) {
 			$page['hide_title'] = true;
+		}
+		if ( $is_bare ) {
+			$page['hide_featured_image'] = true;
 		}
 		$has_background = ! empty( $settings['background_background'] );
 		if ( $has_background ) {

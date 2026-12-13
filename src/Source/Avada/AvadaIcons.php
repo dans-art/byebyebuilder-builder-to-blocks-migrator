@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Source\Avada;
 
+use ByeByeBuilder\Source\FontAwesomeFont;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -27,6 +29,13 @@ final class AvadaIcons {
 	private ?array $sets = null;
 
 	/**
+	 * Font Awesome resolver (null until needed).
+	 *
+	 * @var FontAwesomeFont|null
+	 */
+	private ?FontAwesomeFont $font_awesome = null;
+
+	/**
 	 * Creates the resolver.
 	 *
 	 * @param array<int, array{prefix: string, json: string}>|null $sources Icon sets (prefix, selection.json); read from the site when null.
@@ -34,7 +43,8 @@ final class AvadaIcons {
 	public function __construct( private readonly ?array $sources = null ) {}
 
 	/**
-	 * Inline SVG for an icon class (e.g. fusion-prefix-awb-yoga-peace), '' when it is not a custom-set icon.
+	 * Inline SVG for an icon class: a custom-set icon (e.g. fusion-prefix-awb-yoga-peace)
+	 * or a Font Awesome icon ('fa-phone-alt fas'); '' when unknown.
 	 *
 	 * @param string $icon Icon attribute.
 	 */
@@ -63,7 +73,33 @@ final class AvadaIcons {
 				$paths
 			);
 		}
-		return '';
+		return $this->font_awesome()->svg( $class );
+	}
+
+	/**
+	 * Font Awesome from Avada's own copy (Fusion Builder, else the Avada theme).
+	 */
+	private function font_awesome(): FontAwesomeFont {
+		if ( null === $this->font_awesome ) {
+			$files = array();
+			$roots = array(
+				WP_PLUGIN_DIR . '/fusion-builder/inc/lib/assets/fonts/fontawesome/webfonts',
+				get_theme_root() . '/Avada/includes/lib/assets/fonts/fontawesome/webfonts',
+			);
+			foreach ( array(
+				'solid'   => 'fa-solid-900.svg',
+				'regular' => 'fa-regular-400.svg',
+				'brands'  => 'fa-brands-400.svg',
+			) as $style => $file ) {
+				foreach ( $roots as $root ) {
+					if ( ! isset( $files[ $style ] ) && is_readable( $root . '/' . $file ) ) {
+						$files[ $style ] = $root . '/' . $file;
+					}
+				}
+			}
+			$this->font_awesome = new FontAwesomeFont( $files );
+		}
+		return $this->font_awesome;
 	}
 
 	/**

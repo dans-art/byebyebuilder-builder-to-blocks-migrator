@@ -126,8 +126,6 @@ final class ElementorElements {
 	 * Script-driven widgets (D46).
 	 */
 	public const NEEDS_JS = array(
-		'counter',
-		'progress',
 		'flip-box',
 		'image-carousel',
 		'media-carousel',

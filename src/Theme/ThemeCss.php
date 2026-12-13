@@ -46,8 +46,9 @@ final class ThemeCss {
 					}
 				}
 			}
-			preg_match_all( '/"anchor":"([^"]+)"/', $content, $id_matches );
-			foreach ( $id_matches[1] as $name ) {
+			// Anchors, and IDs inside HTML the content keeps as is (custom HTML, frozen elements).
+			preg_match_all( '/"anchor":"([^"]+)"|\sid="([A-Za-z][\w-]*)"/', $content, $id_matches );
+			foreach ( array_filter( array_merge( $id_matches[1], $id_matches[2] ) ) as $name ) {
 				$ids[ $name ] = true;
 			}
 		}
@@ -165,15 +166,19 @@ final class ThemeCss {
 	 * @param array{classes: array<string, true>, ids: array<string, true>} $names      Used classes and IDs.
 	 * @param string                                                        $stylesheet Old theme (for its Additional CSS).
 	 * @param array<string, string>                                         $variables  Builder CSS variables (see SourceAdapter::css_variables()).
+	 * @param array<int, string>                                            $site_css   The builder's site-wide custom CSS (see SourceAdapter::site_css()).
 	 */
-	public static function for_names( array $names, string $stylesheet, array $variables = array() ): string {
+	public static function for_names( array $names, string $stylesheet, array $variables = array(), array $site_css = array() ): string {
 		$parts = array();
 		foreach ( self::theme_files() as $url => $file ) {
 			$css     = (string) file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local theme file.
 			$parts[] = self::extract( $css, $names, $url );
 		}
 		$parts[] = self::extract( wp_get_custom_css( $stylesheet ), $names, home_url( '/' ) );
-		$css     = trim( implode( "\n", array_filter( $parts ) ) );
+		foreach ( $site_css as $builder_css ) {
+			$parts[] = self::extract( $builder_css, $names, home_url( '/' ) );
+		}
+		$css = trim( implode( "\n", array_filter( $parts ) ) );
 		if ( '' === $css ) {
 			return '';
 		}

@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace ByeByeBuilder\Source\Elementor;
 
 use ByeByeBuilder\IR\StyleSet;
+use ByeByeBuilder\Source\SiteStyles;
 use ByeByeBuilder\IR\Visibility;
 
 defined( 'ABSPATH' ) || exit;
@@ -49,21 +50,23 @@ final class ElementorStyles {
 	 * Simple settings → property.
 	 */
 	private const SCALARS = array(
-		'title_color'             => 'color.text',
-		'text_color'              => 'color.text',
-		'color'                   => 'color.text',
-		'button_text_color'       => 'color.text',
-		'primary_color'           => 'color.text',
-		'icon_color'              => 'color.text',
-		'button_background_color' => 'color.background',
-		'border_color'            => 'border.color',
-		'_border_color'           => 'border.color',
-		'border_border'           => 'border.style',
-		'_border_border'          => 'border.style',
-		'align'                   => 'typography.textAlign',
-		'text_align'              => 'typography.textAlign',
-		'min_height'              => 'dimensions.minHeight',
-		'custom_height'           => 'dimensions.minHeight',
+		'title_color'                       => 'color.text',
+		'text_color'                        => 'color.text',
+		'color'                             => 'color.text',
+		'button_text_color'                 => 'color.text',
+		'primary_color'                     => 'color.text',
+		'icon_color'                        => 'color.text',
+		'color_menu_item'                   => 'color.text', // Nav menu.
+		'menu_item_title_text_color_normal' => 'color.text', // Mega menu.
+		'button_background_color'           => 'color.background',
+		'border_color'                      => 'border.color',
+		'_border_color'                     => 'border.color',
+		'border_border'                     => 'border.style',
+		'_border_border'                    => 'border.style',
+		'align'                             => 'typography.textAlign',
+		'text_align'                        => 'typography.textAlign',
+		'min_height'                        => 'dimensions.minHeight',
+		'custom_height'                     => 'dimensions.minHeight',
 	);
 
 	/**
@@ -105,6 +108,7 @@ final class ElementorStyles {
 		}
 		self::typography( $settings, $styles );
 		self::background( $settings, $styles );
+		self::overlay( $settings, $styles );
 		self::effects( $settings, $styles );
 		// Element custom CSS is an Elementor Pro feature, added by ByeByeBuilder Pro (D64).
 		return $styles;
@@ -151,13 +155,15 @@ final class ElementorStyles {
 				$image = (array) ( $settings[ $prefix . '_image' ] ?? array() );
 				if ( '' !== (string) ( $image['url'] ?? '' ) ) {
 					$styles->set( 'base', 'background.image', (string) $image['url'] );
+					self::background_image( $settings, $prefix, $styles );
 				}
 			}
-			if ( 'gradient' === $kind ) {
-				$styles->set( 'base', 'color.gradient', 'linear-gradient' );
+			$gradient = 'gradient' === $kind ? self::gradient( $settings, $prefix ) : '';
+			if ( '' !== $gradient ) {
+				$styles->set( 'base', 'color.gradient', $gradient );
 			}
 			if ( 'video' === $kind ) {
-				$styles->add_effect( 'background_video', 'background video' );
+				self::background_video( $settings, $prefix, $styles );
 			}
 			$hover_kind = (string) ( $settings[ $prefix . '_hover_background' ] ?? '' );
 			if ( '' !== $hover_kind ) {
@@ -174,6 +180,166 @@ final class ElementorStyles {
 	}
 
 	/**
+	 * Background video: a video file becomes background.video (a cover plays
+	 * it), the fallback image the background image. Other links (YouTube,
+	 * Vimeo) keep only the fallback image.
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @param string               $prefix   background or _background.
+	 * @param StyleSet             $styles   Target.
+	 */
+	private static function background_video( array $settings, string $prefix, StyleSet $styles ): void {
+		$link     = trim( (string) ( $settings[ $prefix . '_video_link' ] ?? '' ) );
+		$fallback = (array) ( $settings[ $prefix . '_video_fallback' ] ?? array() );
+		$image    = (string) ( $fallback['url'] ?? '' );
+		$path     = (string) wp_parse_url( $link, PHP_URL_PATH );
+		$is_file  = (bool) preg_match( '/\.(mp4|m4v|webm|ogv|ogg|mov)$/i', $path );
+		if ( '' !== $image ) {
+			$styles->set( 'base', 'background.image', $image );
+		}
+		if ( $is_file ) {
+			$styles->set( 'base', 'background.video', $link );
+			return;
+		}
+		if ( '' !== $link ) {
+			$styles->add_effect( 'background_video', 'background video' );
+		}
+	}
+
+	/**
+	 * Background gradient of a background group (type, angle or position,
+	 * two color stops; the second color defaults to Elementor's #f2295b).
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @param string               $prefix   background or _background.
+	 */
+	private static function gradient( array $settings, string $prefix ): string {
+		$stop_a  = self::scalar( $settings[ $prefix . '_color_stop' ] ?? null );
+		$stop_b  = self::scalar( $settings[ $prefix . '_color_b_stop' ] ?? null );
+		$color_b = self::scalar( $settings[ $prefix . '_color_b' ] ?? null );
+		return SiteStyles::gradient(
+			self::scalar( $settings[ $prefix . '_gradient_type' ] ?? null ),
+			self::scalar( $settings[ $prefix . '_gradient_angle' ] ?? null ),
+			self::scalar( $settings[ $prefix . '_gradient_position' ] ?? null ),
+			array(
+				array( self::scalar( $settings[ $prefix . '_color' ] ?? null ), '' !== $stop_a ? $stop_a : '0%' ),
+				array( '' !== $color_b ? $color_b : '#f2295b', '' !== $stop_b ? $stop_b : '100%' ),
+			)
+		);
+	}
+
+	/**
+	 * Position, size and fixed attachment of a background image (initial and
+	 * custom values are left to the defaults).
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @param string               $prefix   background or _background.
+	 * @param StyleSet             $styles   Target.
+	 */
+	private static function background_image( array $settings, string $prefix, StyleSet $styles ): void {
+		$position     = self::scalar( $settings[ $prefix . '_position' ] ?? null );
+		$size         = self::scalar( $settings[ $prefix . '_size' ] ?? null );
+		$attachment   = self::scalar( $settings[ $prefix . '_attachment' ] ?? null );
+		$has_position = (bool) preg_match( '/^(top|center|bottom) (left|center|right)$/', $position );
+		$has_size     = in_array( $size, array( 'cover', 'contain', 'auto' ), true );
+		if ( $has_position ) {
+			$styles->set( 'base', 'background.position', $position );
+		}
+		if ( $has_size ) {
+			$styles->set( 'base', 'background.size', $size );
+		}
+		if ( 'fixed' === $attachment ) {
+			$styles->set( 'base', 'background.attachment', 'fixed' );
+		}
+	}
+
+	/**
+	 * Background overlay (a color or gradient layer over the background, with
+	 * its own opacity) → an overlay layer (background.gradient), the opacity
+	 * folded into the colors: a cover over a background image (D87), a
+	 * background gradient layer otherwise (WP 7.1+), with its blend mode.
+	 * Overlay images are reported.
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @param StyleSet             $styles   Target.
+	 */
+	private static function overlay( array $settings, StyleSet $styles ): void {
+		$kind = (string) ( $settings['background_overlay_background'] ?? '' );
+		if ( '' === $kind ) {
+			return;
+		}
+		$opacity_setting = $settings['background_overlay_opacity'] ?? null;
+		$opacity_value   = is_array( $opacity_setting ) ? ( $opacity_setting['size'] ?? '' ) : '';
+		$opacity         = is_numeric( $opacity_value ) ? (float) $opacity_value : 0.5;
+		$color           = self::with_alpha( self::scalar( $settings['background_overlay_color'] ?? null ), $opacity );
+		$layer           = '' === $color ? '' : 'linear-gradient(' . $color . ', ' . $color . ')';
+		if ( 'gradient' === $kind ) {
+			$stop_a = self::scalar( $settings['background_overlay_color_stop'] ?? null );
+			$stop_b = self::scalar( $settings['background_overlay_color_b_stop'] ?? null );
+			$layer  = SiteStyles::gradient(
+				self::scalar( $settings['background_overlay_gradient_type'] ?? null ),
+				self::scalar( $settings['background_overlay_gradient_angle'] ?? null ),
+				self::scalar( $settings['background_overlay_gradient_position'] ?? null ),
+				array(
+					array( $color, '' !== $stop_a ? $stop_a : '0%' ),
+					array( self::with_alpha( self::scalar( $settings['background_overlay_color_b'] ?? null ), $opacity ), '' !== $stop_b ? $stop_b : '100%' ),
+				)
+			);
+		}
+		if ( '' !== $layer ) {
+			$styles->set( 'base', 'background.gradient', $layer );
+		}
+		$image     = (array) ( $settings['background_overlay_image'] ?? array() );
+		$has_image = 'classic' === $kind && '' !== (string) ( $image['url'] ?? '' );
+		$blend     = (string) ( $settings['overlay_blend_mode'] ?? '' );
+		$has_blend = '' !== $blend && 'normal' !== $blend;
+		$has_layer = '' !== $layer;
+		if ( $has_blend && $has_layer ) {
+			$styles->set( 'base', 'background.blendMode', $blend );
+		}
+		$is_reported = $has_image || ! $has_layer;
+		if ( $is_reported ) {
+			$styles->add_effect( 'overlay', 'background overlay' );
+		}
+	}
+
+	/**
+	 * A color with its alpha multiplied by $opacity: rgba() for hex and rgb(a) colors,
+	 * other values (variables, names) as they are.
+	 *
+	 * @param string $color   CSS color.
+	 * @param float  $opacity 0–1.
+	 */
+	public static function with_alpha( string $color, float $opacity ): string {
+		$color  = trim( $color );
+		$is_hex = (bool) preg_match( '/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i', $color, $hex );
+		$is_rgb = (bool) preg_match( '/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/i', $color, $rgb );
+		if ( $is_hex ) {
+			$digits = $hex[1];
+			if ( strlen( $digits ) <= 4 ) {
+				$digits = implode( '', array_map( static fn( string $digit ): string => $digit . $digit, str_split( $digits ) ) );
+			}
+			$channels = array_map( 'hexdec', str_split( $digits, 2 ) );
+			$alpha    = isset( $channels[3] ) ? $channels[3] / 255 : 1.0;
+			return sprintf( 'rgba(%d, %d, %d, %s)', $channels[0], $channels[1], $channels[2], self::number( $alpha * $opacity ) );
+		}
+		if ( $is_rgb ) {
+			$alpha = isset( $rgb[4] ) && '' !== $rgb[4] ? (float) $rgb[4] : 1.0;
+			return sprintf( 'rgba(%s, %s, %s, %s)', $rgb[1], $rgb[2], $rgb[3], self::number( $alpha * $opacity ) );
+		}
+		return $color;
+	}
+
+	/**
+	 * A number without trailing zeros.
+	 *
+	 * @param float $value Value.
+	 */
+	private static function number( float $value ): string {
+		return rtrim( rtrim( sprintf( '%.3f', max( 0.0, min( 1.0, $value ) ) ), '0' ), '.' );
+	}
+
+	/**
 	 * Effects without a core equivalent.
 	 *
 	 * @param array<string, mixed> $settings Settings.
@@ -185,7 +351,6 @@ final class ElementorStyles {
 			'hover_animation' => array( array( 'hover_animation', '_hover_animation' ), 'hover animation' ),
 			'sticky'          => array( array( 'sticky' ), 'sticky' ),
 			'shape_divider'   => array( array( 'shape_divider_top', 'shape_divider_bottom' ), 'shape divider' ),
-			'overlay'         => array( array( 'background_overlay_background' ), 'background overlay' ),
 		);
 		foreach ( $checks as $effect => [ $keys, $label ] ) {
 			foreach ( $keys as $key ) {

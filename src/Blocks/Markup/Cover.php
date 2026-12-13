@@ -69,6 +69,10 @@ final class Cover extends BlockMarkup {
 		if ( $has_overlay_color ) {
 			$attrs['isUserOverlayColor'] = true;
 		}
+		// A video's poster image is saved from 6.9.
+		if ( ! $this->caps->wp_at_least( '6.9' ) ) {
+			unset( $attrs['poster'] );
+		}
 		// Before 6.8 the overlay comes first and the image has no size class.
 		$is_modern  = $this->caps->wp_at_least( '6.8' );
 		$background = self::background( $attrs, $url, $is_modern );
@@ -104,7 +108,11 @@ final class Cover extends BlockMarkup {
 	 * @param bool                 $with_size Add the size-{slug} class (6.8+).
 	 */
 	private static function background( array $attrs, string $url, bool $with_size ): string {
-		$is_image = 'image' === (string) ( $attrs['backgroundType'] ?? 'image' );
+		$type     = (string) ( $attrs['backgroundType'] ?? 'image' );
+		$is_image = 'image' === $type;
+		if ( '' !== $url && 'video' === $type ) {
+			return self::video( $attrs, $url );
+		}
 		if ( '' === $url || ! $is_image ) {
 			return '';
 		}
@@ -153,24 +161,60 @@ final class Cover extends BlockMarkup {
 	}
 
 	/**
+	 * The background video (muted, looping, inline; the poster while it loads).
+	 *
+	 * @param array<string, mixed> $attrs Attributes.
+	 * @param string               $url   Video URL.
+	 */
+	private static function video( array $attrs, string $url ): string {
+		$position = self::position( $attrs );
+		return Html::open(
+			'video',
+			array(
+				'class'                => 'wp-block-cover__video-background intrinsic-ignore',
+				'autoplay'             => true,
+				'muted'                => true,
+				'loop'                 => true,
+				'playsinline'          => true,
+				'src'                  => $url,
+				'poster'               => $attrs['poster'] ?? null,
+				'style'                => '' !== $position ? 'object-position:' . $position : null,
+				'data-object-fit'      => 'cover',
+				'data-object-position' => '' !== $position ? $position : null,
+			)
+		) . '</video>';
+	}
+
+	/**
 	 * The overlay span (dim ratio and overlay color).
 	 *
 	 * @param array<string, mixed> $attrs Attributes.
 	 */
 	private static function overlay( array $attrs ): string {
-		$dim_ratio = (int) ( $attrs['dimRatio'] ?? 100 );
-		$preset    = (string) ( $attrs['overlayColor'] ?? '' );
-		$custom    = (string) ( $attrs['customOverlayColor'] ?? '' );
-		$dim_class = 50 === $dim_ratio ? '' : 'has-background-dim-' . ( 10 * (int) round( $dim_ratio / 10 ) );
-		$classes   = Html::classes(
+		$dim_ratio    = (int) ( $attrs['dimRatio'] ?? 100 );
+		$preset       = (string) ( $attrs['overlayColor'] ?? '' );
+		$custom       = (string) ( $attrs['customOverlayColor'] ?? '' );
+		$gradient     = (string) ( $attrs['customGradient'] ?? '' );
+		$url          = (string) ( $attrs['url'] ?? '' );
+		$has_gradient = '' !== $gradient;
+		$dim_class    = 50 === $dim_ratio ? '' : 'has-background-dim-' . ( 10 * (int) round( $dim_ratio / 10 ) );
+		$classes      = Html::classes(
 			array(
 				'wp-block-cover__background',
 				'' !== $preset ? 'has-' . $preset . '-background-color' : '',
 				$dim_class,
 				'has-background-dim',
+				'' !== $url && $has_gradient && 0 !== $dim_ratio ? 'wp-block-cover__gradient-background' : '',
+				$has_gradient ? 'has-background-gradient' : '',
 			)
 		);
-		$style     = '' === $preset && '' !== $custom ? 'background-color:' . $custom : null;
+		$styles       = array_filter(
+			array(
+				'' === $preset && '' !== $custom ? 'background-color:' . $custom : '',
+				$has_gradient ? 'background:' . $gradient : '',
+			)
+		);
+		$style        = array() === $styles ? null : implode( ';', $styles );
 		return Html::open(
 			'span',
 			array(

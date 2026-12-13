@@ -69,6 +69,17 @@ final class StyleSet {
 	}
 
 	/**
+	 * Removes one value.
+	 *
+	 * @param string $state    base, tablet, mobile, hover.
+	 * @param string $property Flattened property path.
+	 */
+	public function remove( string $state, string $property ): self {
+		unset( $this->values[ $state ][ $property ] );
+		return $this;
+	}
+
+	/**
 	 * Records an effect that has no core equivalent.
 	 *
 	 * @param string $key   Machine key.

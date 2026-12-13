@@ -191,7 +191,7 @@ final class AvadaAdapter implements SourceAdapter {
 		if ( '' === trim( $shortcode ) ) {
 			return '';
 		}
-		return self::with_global_post( $subject, static fn(): string => (string) do_shortcode( $shortcode ) );
+		return AvadaRuntime::without_lazy_loading( static fn(): string => self::with_global_post( $subject, static fn(): string => (string) do_shortcode( $shortcode ) ) );
 	}
 
 	/**
@@ -206,7 +206,7 @@ final class AvadaAdapter implements SourceAdapter {
 			return '';
 		}
 		$content = (string) $post->post_content;
-		return self::with_global_post( $post, static fn(): string => (string) do_shortcode( $content ) );
+		return AvadaRuntime::without_lazy_loading( static fn(): string => self::with_global_post( $post, static fn(): string => (string) do_shortcode( $content ) ) );
 	}
 
 	/**
@@ -301,13 +301,18 @@ final class AvadaAdapter implements SourceAdapter {
 	 * @param string               $path Path.
 	 */
 	private function element_node( array $item, string $path ): Node {
-		$tag    = (string) $item['tag'];
-		$atts   = (array) $item['atts'];
-		$type   = AvadaElements::type( $tag );
-		$source = new SourceInfo( 'avada', $tag, 'avada-' . $path, $this->version );
-		$styles = AvadaStyles::styles( $atts, $this->globals ?? new AvadaGlobals() );
-		$vis    = AvadaStyles::visibility( $atts );
-		$props  = $this->props( $type, $tag, $atts, $item );
+		$item                            = self::resolve_site_data( $item );
+		$tag                             = (string) $item['tag'];
+		$atts                            = (array) $item['atts'];
+		$type                            = AvadaElements::type( $tag );
+		$source                          = new SourceInfo( 'avada', $tag, 'avada-' . $path, $this->version );
+		$styles                          = AvadaStyles::styles( $atts, $this->globals ?? new AvadaGlobals() );
+		$vis                             = AvadaStyles::visibility( $atts );
+		[ $is_published, $publish_note ] = AvadaStyles::publish_state( $atts, time() );
+		if ( ! $is_published ) {
+			$vis = new Visibility( false, false, false );
+		}
+		$props = $this->props( $type, $tag, $atts, $item );
 		$this->user_attributes( $tag, $atts, $props, $styles );
 
 		$is_separator = 'divider' === $type && 'fusion_separator' === $tag;
@@ -333,6 +338,18 @@ final class AvadaAdapter implements SourceAdapter {
 		$node     = new Node( $type, $source, $props, $styles, $vis, $children, $item, $path );
 		if ( $has_dynamic ) {
 			$node->add_note( $is_layout ? 'dynamic setting dropped' : 'dynamic content frozen' );
+		}
+		if ( '' !== $publish_note ) {
+			$node->add_note( $publish_note );
+		}
+		$prop_note = (string) ( $props['note'] ?? '' );
+		if ( '' !== $prop_note ) {
+			$node->add_note( $prop_note );
+		}
+		$logics     = json_decode( (string) base64_decode( (string) ( $atts['render_logics'] ?? '' ), true ), true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Avada stores rendering logics base64-encoded.
+		$has_logics = is_array( $logics ) && array() !== $logics;
+		if ( $has_logics ) {
+			$node->add_note( 'rendering logics (display conditions) dropped' );
 		}
 		return $node;
 	}
@@ -389,8 +406,22 @@ final class AvadaAdapter implements SourceAdapter {
 	 * @param array<string, string> $atts Attributes.
 	 */
 	private function is_spacer( array $atts ): bool {
-		$style = (string) ( $atts['style_type'] ?? '' );
+		$style = self::separator_style( $atts );
 		return '' === $style || 'none' === $style;
+	}
+
+	/**
+	 * Separator style; unset or default follows Global Options → Separator.
+	 *
+	 * @param array<string, string> $atts Attributes.
+	 */
+	private static function separator_style( array $atts ): string {
+		$style      = (string) ( $atts['style_type'] ?? '' );
+		$is_default = in_array( $style, array( '', 'default' ), true );
+		if ( ! $is_default ) {
+			return $style;
+		}
+		return (string) ( ( (array) get_option( 'fusion_options', array() ) )['separator_style_type'] ?? '' );
 	}
 
 	/**
@@ -476,8 +507,9 @@ final class AvadaAdapter implements SourceAdapter {
 				return $this->video_props( $tag, $atts, $inner );
 			case 'gallery':
 				return array(
-					'columns' => (int) ( $atts['columns'] ?? 0 ),
-					'images'  => $this->gallery_images( $children ),
+					'columns'      => (int) ( $atts['columns'] ?? 0 ),
+					'images'       => $this->gallery_images( $children ),
+					'aspect_ratio' => self::aspect_ratio( (string) ( $atts['aspect_ratio'] ?? '' ), (string) ( $atts['custom_aspect_ratio'] ?? '' ) ),
 				);
 			case 'tabs':
 			case 'accordion':
@@ -504,6 +536,9 @@ final class AvadaAdapter implements SourceAdapter {
 			case 'theme_element':
 				return AvadaTheme::props( $tag, $atts );
 			case 'raw_html':
+				if ( 'fusion_openstreetmap' === $tag ) {
+					return AvadaMaps::openstreetmap( $atts, $children );
+				}
 				return array( 'html' => self::maybe_base64( $inner ) );
 			case 'global':
 				return array( 'ref' => (int) ( $atts['id'] ?? 0 ) );
@@ -516,6 +551,65 @@ final class AvadaAdapter implements SourceAdapter {
 			default:
 				return array( 'html' => $inner );
 		}
+	}
+
+	/**
+	 * Dynamic data that is the same on every page of the site (site URL,
+	 * title, tagline) is written into the element, so it converts like a
+	 * static one; other dynamic data stays (the element is frozen).
+	 *
+	 * @param array<string, mixed> $item Tree node.
+	 * @return array<string, mixed>
+	 */
+	private static function resolve_site_data( array $item ): array {
+		$encoded = trim( (string) ( $item['atts']['dynamic_params'] ?? '' ) );
+		$params  = '' !== $encoded ? json_decode( (string) base64_decode( $encoded, true ), true ) : null; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Avada stores dynamic data base64-encoded.
+		if ( ! is_array( $params ) ) {
+			return $item;
+		}
+		$values = array(
+			'site_url'     => home_url( '/' ),
+			'site_title'   => (string) get_bloginfo( 'name' ),
+			'site_tagline' => (string) get_bloginfo( 'description' ),
+		);
+		$left   = array();
+		foreach ( $params as $param => $setting ) {
+			$source    = is_array( $setting ) ? (string) ( $setting['data'] ?? '' ) : '';
+			$is_static = isset( $values[ $source ] );
+			if ( ! $is_static ) {
+				$left[ $param ] = $setting;
+				continue;
+			}
+			$value      = (string) ( $setting['before'] ?? '' ) . $values[ $source ] . (string) ( $setting['after'] ?? '' );
+			$is_content = 'element_content' === $param;
+			if ( $is_content ) {
+				$item['inner'] = esc_html( $value );
+				continue;
+			}
+			$item['atts'][ (string) $param ] = $value;
+		}
+		$item['atts']['dynamic_params'] = array() === $left ? '' : base64_encode( (string) wp_json_encode( $left ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- Avada's format.
+		return $item;
+	}
+
+	/**
+	 * Avada image aspect ratio ('1-1', '16-9', custom: height in % of the
+	 * width) → CSS aspect ratio ('1', '16/9'); '' for none.
+	 *
+	 * @param string $ratio  Avada aspect_ratio.
+	 * @param string $custom Avada custom_aspect_ratio.
+	 */
+	private static function aspect_ratio( string $ratio, string $custom ): string {
+		$is_pair = (bool) preg_match( '/^(\d+)-(\d+)$/', $ratio, $found );
+		if ( $is_pair ) {
+			return $found[1] === $found[2] ? '1' : $found[1] . '/' . $found[2];
+		}
+		$is_custom = 'custom' === $ratio && is_numeric( $custom ) && (float) $custom > 0;
+		if ( ! $is_custom ) {
+			return '';
+		}
+		$share = round( 100 / (float) $custom, 3 );
+		return 1.0 === $share ? '1' : (string) $share;
 	}
 
 	/**
@@ -532,8 +626,19 @@ final class AvadaAdapter implements SourceAdapter {
 			'full_width' => 'yes' === ( $atts['hundred_percent'] ?? '' ),
 			'layout'     => 'legacy',
 			'tag'        => (string) ( $atts['container_tag'] ?? 'div' ),
-			'valign'     => self::flex_to_valign( (string) ( $atts['flex_align_items'] ?? '' ) ),
+			'valign'     => self::container_valign( $atts ),
 		);
+	}
+
+	/**
+	 * Vertical placement of a container's content when it is taller than the
+	 * content: the row's align_content, else (stretch) the columns' flex_align_items.
+	 *
+	 * @param array<string, string> $atts Attributes.
+	 */
+	private static function container_valign( array $atts ): string {
+		$content = self::flex_to_valign( (string) ( $atts['align_content'] ?? '' ) );
+		return '' !== $content ? $content : self::flex_to_valign( (string) ( $atts['flex_align_items'] ?? '' ) );
 	}
 
 	/**
@@ -547,14 +652,15 @@ final class AvadaAdapter implements SourceAdapter {
 		[ $id, $size ] = array_pad( explode( '|', (string) ( $atts['image_id'] ?? '' ) ), 2, '' );
 		$lightbox      = 'yes' === ( $atts['lightbox'] ?? '' );
 		return array(
-			'id'      => (int) $id,
-			'size'    => $size,
-			'url'     => trim( wp_strip_all_tags( $inner ) ),
-			'alt'     => (string) ( $atts['alt'] ?? '' ),
-			'caption' => (string) ( $atts['caption_text'] ?? '' ),
-			'link'    => $lightbox ? 'media' : (string) ( $atts['link'] ?? '' ),
-			'target'  => (string) ( $atts['linktarget'] ?? '' ),
-			'align'   => (string) ( $atts['align'] ?? '' ),
+			'id'        => (int) $id,
+			'size'      => $size,
+			'url'       => trim( wp_strip_all_tags( $inner ) ),
+			'alt'       => (string) ( $atts['alt'] ?? '' ),
+			'caption'   => (string) ( $atts['caption_text'] ?? '' ),
+			'link'      => $lightbox ? 'media' : (string) ( $atts['link'] ?? '' ),
+			'target'    => (string) ( $atts['linktarget'] ?? '' ),
+			'align'     => (string) ( $atts['align'] ?? '' ),
+			'max_width' => (string) ( $atts['max_width'] ?? '' ),
 		);
 	}
 
@@ -572,7 +678,7 @@ final class AvadaAdapter implements SourceAdapter {
 		return array(
 			'height' => '' !== $height ? self::with_unit( $height ) : '',
 			'color'  => ( $this->globals ?? new AvadaGlobals() )->resolve( $color ),
-			'style'  => (string) ( $atts['style_type'] ?? '' ),
+			'style'  => self::separator_style( $atts ),
 		);
 	}
 
@@ -821,21 +927,40 @@ final class AvadaAdapter implements SourceAdapter {
 	}
 
 	/**
+	 * Whether Avada shows no page title: the title bar is off or hidden, or
+	 * its text is off. The page's options win over Global Options unless set
+	 * to default.
+	 *
+	 * @param array<string, mixed> $options Page options (_fusion).
+	 * @param array<string, mixed> $site  Global Options (fusion_options).
+	 */
+	public static function hides_title( array $options, array $site ): bool {
+		$title_bar   = (string) ( $options['page_title_bar'] ?? '' );
+		$bar_default = in_array( $title_bar, array( '', 'default' ), true );
+		$title_bar   = $bar_default ? (string) ( $site['page_title_bar'] ?? '' ) : $title_bar;
+		$text        = (string) ( $options['page_title_bar_text'] ?? '' );
+		$text_global = in_array( $text, array( '', 'default' ), true );
+		$site_text   = (string) ( $site['page_title_bar_text'] ?? '1' );
+		$text_on     = $text_global ? ! in_array( $site_text, array( '0', '' ), true ) : 'no' !== $text;
+		$bar_off     = in_array( $title_bar, array( 'no', 'hide' ), true );
+		return $bar_off || ! $text_on;
+	}
+
+	/**
 	 * Page-level settings (D24).
 	 *
 	 * @param \WP_Post $post Post.
 	 * @return array<string, mixed>
 	 */
 	private function page_settings( \WP_Post $post ): array {
-		$options   = (array) get_post_meta( $post->ID, '_fusion', true );
-		$template  = (string) get_post_meta( $post->ID, '_wp_page_template', true );
-		$css       = (string) get_post_meta( $post->ID, '_fusion_builder_custom_css', true );
-		$settings  = array(
+		$options  = (array) get_post_meta( $post->ID, '_fusion', true );
+		$template = (string) get_post_meta( $post->ID, '_wp_page_template', true );
+		$css      = (string) get_post_meta( $post->ID, '_fusion_builder_custom_css', true );
+		$settings = array(
 			'template'   => $template,
 			'custom_css' => trim( $css ),
 		);
-		$title_bar = (string) ( $options['page_title_bar'] ?? '' );
-		if ( 'no' === $title_bar || 'hide' === $title_bar ) {
+		if ( self::hides_title( $options, (array) get_option( 'fusion_options', array() ) ) ) {
 			$settings['hide_title'] = true;
 		}
 		foreach ( array( 'sidebar_position', 'main_padding', 'display_header', 'display_footer', 'page_bg_color', 'page_bg' ) as $key ) {
@@ -928,6 +1053,17 @@ final class AvadaAdapter implements SourceAdapter {
 	 */
 	public function css_variables(): array {
 		return ( $this->globals ?? new AvadaGlobals() )->variables();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * Global Options → Custom CSS.
+	 */
+	public function site_css(): array {
+		$options = (array) get_option( 'fusion_options', array() );
+		$css     = trim( (string) ( $options['custom_css'] ?? '' ) );
+		return '' !== $css ? array( $css ) : array();
 	}
 
 	/**

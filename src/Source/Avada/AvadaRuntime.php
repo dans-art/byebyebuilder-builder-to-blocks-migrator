@@ -29,6 +29,34 @@ final class AvadaRuntime {
 	}
 
 	/**
+	 * Runs a callback with Avada's lazy loading off: HTML rendered for the
+	 * converted content (fallbacks, frozen pages) is shown without Avada's
+	 * loader script, so its images need their real sources.
+	 *
+	 * @param \Closure $callback Callback returning HTML.
+	 */
+	public static function without_lazy_loading( \Closure $callback ): string {
+		$class      = 'Fusion_Images';
+		$properties = array( 'is_avada_lazy_load_images', 'is_avada_lazy_load_iframes' );
+		$before     = array();
+		if ( class_exists( $class ) ) {
+			foreach ( $properties as $property ) {
+				if ( property_exists( $class, $property ) ) {
+					$before[ $property ] = $class::${$property};
+					$class::${$property} = false;
+				}
+			}
+		}
+		try {
+			return (string) $callback();
+		} finally {
+			foreach ( $before as $property => $value ) {
+				$class::${$property} = $value;
+			}
+		}
+	}
+
+	/**
 	 * Switches Avada's lazy loading off unless the Avada theme renders the page.
 	 */
 	public static function disable_lazy_loading(): void {

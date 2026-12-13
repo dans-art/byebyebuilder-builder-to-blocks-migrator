@@ -146,7 +146,7 @@ final class ThemeConverter {
 					$this->blocks( $inline );
 				}
 			}
-			$built              = $builder->build( $template, $this->converted );
+			$built              = $builder->build( $template, $this->converted, $this->hidden_blocks( (string) $slug ) );
 			$source             = self::source( $template, $plan );
 			$templates[ $slug ] = array(
 				'slug'   => $slug,
@@ -161,6 +161,51 @@ final class ThemeConverter {
 			'parts'     => $parts,
 			'templates' => $templates,
 		);
+	}
+
+	/**
+	 * Theme blocks the post a template is made for hides in the builder
+	 * (D24): the post title, and the featured image for content-only page
+	 * templates. Only for templates of one post: the static front page for
+	 * front-page, the page for page-{slug}. Templates for many posts keep both.
+	 *
+	 * @param string $slug Template slug.
+	 * @return array<int, string> Block names.
+	 */
+	private function hidden_blocks( string $slug ): array {
+		$post = null;
+		if ( 'front-page' === $slug && self::static_front() ) {
+			$post = get_post( (int) get_option( 'page_on_front' ) );
+		} elseif ( str_starts_with( $slug, 'page-' ) ) {
+			$post = get_page_by_path( substr( $slug, strlen( 'page-' ) ) );
+		}
+		if ( ! $post instanceof \WP_Post ) {
+			return array();
+		}
+		foreach ( $this->adapters as $adapter ) {
+			$is_built = null !== $adapter->detect( $post );
+			if ( $is_built ) {
+				return self::hidden_by( $adapter->parse( $post )->page_settings );
+			}
+		}
+		return array();
+	}
+
+	/**
+	 * Block names hidden by normalized page settings.
+	 *
+	 * @param array<string, mixed> $settings Page settings.
+	 * @return array<int, string>
+	 */
+	public static function hidden_by( array $settings ): array {
+		$hidden = array();
+		if ( ! empty( $settings['hide_title'] ) ) {
+			$hidden[] = 'core/post-title';
+		}
+		if ( ! empty( $settings['hide_featured_image'] ) ) {
+			$hidden[] = 'core/post-featured-image';
+		}
+		return $hidden;
 	}
 
 	/**

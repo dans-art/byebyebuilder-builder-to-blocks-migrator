@@ -145,6 +145,12 @@ final class StyleMapper {
 			$result->attrs[ $preset[0] ] = $preset[1];
 			return;
 		}
+		$type            = \WP_Block_Type_Registry::get_instance()->get_registered( $block );
+		$color_attribute = StyleAnalyzer::color_attribute( $type, $property );
+		if ( '' !== $color_attribute ) {
+			$result->attrs[ $color_attribute ] = $value;
+			return;
+		}
 		$this->literal( $result, $property, $value, $label, array( 'style' ) );
 	}
 
@@ -164,7 +170,9 @@ final class StyleMapper {
 		$has_feature           = $this->caps->has_feature( 'responsive_styles' );
 		$problem               = self::value_problem( $value );
 		$is_preset_only        = 'typography.fontFamily' === $property;
-		$can_keep              = $supported && $has_feature && null === $problem && ! $is_preset_only;
+		$type                  = \WP_Block_Type_Registry::get_instance()->get_registered( $block );
+		$is_attribute_color    = '' !== StyleAnalyzer::color_attribute( $type, $property );
+		$can_keep              = $supported && $has_feature && null === $problem && ! $is_preset_only && ! $is_attribute_color;
 		if ( ! $can_keep ) {
 			$result->drop( $full_label );
 			return;
@@ -316,6 +324,7 @@ final class StyleMapper {
 			'size'     => 'backgroundSize',
 			'position' => 'backgroundPosition',
 			'repeat'   => 'backgroundRepeat',
+			'attachment' => 'backgroundAttachment',
 			'gradient' => 'gradient',
 			default    => null,
 		};
@@ -340,8 +349,15 @@ final class StyleMapper {
 			$result->css_reported[] = $css;
 			return;
 		}
-		$rewritten = (string) preg_replace( '/\bselector\b/', '&', $css );
-		$result->set( array( 'style', 'css' ), $rewritten );
+		$block_css = BlockCss::convert( $css );
+		if ( '' !== $block_css['rest'] ) {
+			$result->drop( 'custom CSS that block CSS cannot hold (reported)' );
+			$result->css_reported[] = $block_css['rest'];
+		}
+		if ( '' === $block_css['css'] ) {
+			return;
+		}
+		$result->set( array( 'style', 'css' ), $block_css['css'] );
 		$targets_builder = (bool) preg_match( '/[.#](elementor|fusion|awb)-/', $css );
 		if ( $targets_builder ) {
 			$result->note( 'custom CSS targets builder classes' );

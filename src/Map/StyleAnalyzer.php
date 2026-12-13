@@ -51,6 +51,9 @@ final class StyleAnalyzer {
 		'border'                    => array( array( array( '__experimentalBorder', 'width' ), array( 'border', 'width' ) ), 'border' ),
 		'dimensions.minHeight'      => array( array( array( 'dimensions', 'minHeight' ) ), 'min height' ),
 		'background.gradient'       => array( array( array( 'background', 'gradient' ) ), 'gradient' ),
+		'background.attachment'     => array( array( array( 'background', 'backgroundImage' ) ), 'fixed background' ),
+		'background.blendMode'      => array( array(), 'background blend mode' ),
+		'background.video'          => array( array(), 'background video' ),
 		'background'                => array( array( array( 'background', 'backgroundImage' ) ), 'background image' ),
 		'shadow'                    => array( array( array( 'shadow' ) ), 'box shadow' ),
 		'layout'                    => array( array(), 'element width' ),
@@ -73,7 +76,13 @@ final class StyleAnalyzer {
 		$type    = \WP_Block_Type_Registry::get_instance()->get_registered( $block );
 		$dropped = array();
 		$base    = $node->styles->get( 'base' );
+		// Over an image the overlay layer always converts: a cover or an inner group (D87).
+		$has_overlay = CoreBuilders::has_overlay( $node );
 		foreach ( array_keys( $base ) as $property ) {
+			$is_overlay = $has_overlay && 'background.gradient' === $property;
+			if ( $is_overlay ) {
+				continue;
+			}
 			[ $supported, $label ] = self::support( $type, $block, $property, $caps );
 			if ( ! $supported ) {
 				$dropped[ $label ] = null;
@@ -156,6 +165,28 @@ final class StyleAnalyzer {
 	}
 
 	/**
+	 * The custom color attribute of a block without color support (core/navigation
+	 * keeps its colors in customTextColor / customBackgroundColor), else ''.
+	 *
+	 * @param \WP_Block_Type|null $type     Block type.
+	 * @param string              $property StyleSet property.
+	 */
+	public static function color_attribute( ?\WP_Block_Type $type, string $property ): string {
+		$attribute = match ( $property ) {
+			'color.text'       => 'customTextColor',
+			'color.background' => 'customBackgroundColor',
+			default            => '',
+		};
+		if ( '' === $attribute || null === $type ) {
+			return '';
+		}
+		$kind          = substr( $property, strlen( 'color.' ) );
+		$has_support   = self::has_support( (array) $type->supports, array( 'color', $kind ) );
+		$has_attribute = isset( $type->attributes[ $attribute ] );
+		return ! $has_support && $has_attribute ? $attribute : '';
+	}
+
+	/**
 	 * Whether a block keeps a StyleSet property, and the property's report label.
 	 *
 	 * @param string       $block    Block name.
@@ -190,14 +221,22 @@ final class StyleAnalyzer {
 			return array( false, $property );
 		}
 		[ $paths, $label ] = $rule;
-		$is_text_align     = 'typography.textAlign' === $property;
-		$has_align_attr    = in_array( $block, self::TEXT_ALIGN_ATTRIBUTE, true );
+		$is_cover_style    = 'core/cover' === $block && in_array( $property, CoreBuilders::cover_styles( $caps ), true );
+		if ( $is_cover_style ) {
+			return array( true, $label );
+		}
+		$is_text_align  = 'typography.textAlign' === $property;
+		$has_align_attr = in_array( $block, self::TEXT_ALIGN_ATTRIBUTE, true );
 		if ( $is_text_align && $has_align_attr ) {
 			return array( true, $label );
 		}
 		$is_background       = str_starts_with( $property, 'background.' );
 		$supports_background = $caps->has_feature( 'background_image' );
 		if ( $is_background && ! $supports_background ) {
+			return array( false, $label );
+		}
+		$is_attachment = 'background.attachment' === $property;
+		if ( $is_attachment && ! $caps->has_feature( 'background_attachment' ) ) {
 			return array( false, $label );
 		}
 		$is_layered_gradient = 'background.gradient' === $property;
@@ -211,6 +250,10 @@ final class StyleAnalyzer {
 		}
 		if ( null === $type ) {
 			return array( false, $label );
+		}
+		$has_color_attribute = '' !== self::color_attribute( $type, $property );
+		if ( $has_color_attribute ) {
+			return array( true, $label );
 		}
 		foreach ( $paths as $path ) {
 			if ( self::has_support( (array) $type->supports, $path ) ) {

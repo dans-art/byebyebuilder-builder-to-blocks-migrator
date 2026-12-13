@@ -74,6 +74,7 @@ final class Factory {
 		'core/comment-template',
 		'core/comments-pagination',
 		'core/query-no-results',
+		'core/navigation-submenu',
 	);
 
 	/**
@@ -94,6 +95,7 @@ final class Factory {
 		'core/query-title',
 		'core/template-part',
 		'core/navigation',
+		'core/navigation-link',
 		'core/term-description',
 		'core/post-navigation-link',
 		'core/avatar',

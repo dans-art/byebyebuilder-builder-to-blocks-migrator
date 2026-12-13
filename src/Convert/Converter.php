@@ -359,7 +359,14 @@ final class Converter {
 			$result->page_css_reported = $css;
 			return $blocks;
 		}
-		$rewritten = (string) preg_replace( '/\bselector\b/', '&', $css );
+		$block_css = BlockCss::convert( $css, true );
+		$rewritten = $block_css['css'];
+		if ( '' !== $block_css['rest'] ) {
+			$result->page_css_reported = $block_css['rest'];
+		}
+		if ( '' === $rewritten ) {
+			return $blocks;
+		}
 		$is_single = 1 === count( $blocks ) && 'core/group' === $blocks[0]->name;
 		if ( $is_single ) {
 			$attrs                 = $blocks[0]->input;

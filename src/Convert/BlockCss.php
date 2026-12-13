@@ -1,0 +1,146 @@
+<?php
+/**
+ * Builder custom CSS rewritten for block custom CSS (D48).
+ *
+ * @package ByeByeBuilder
+ */
+
+declare(strict_types=1);
+
+namespace ByeByeBuilder\Convert;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * WordPress nests block custom CSS (style.css) by splitting it at `&`: it
+ * understands declarations for the block itself and flat `& <selector> { … }`
+ * rules, nothing else. Builder CSS is rewritten into that form: `selector`
+ * (Elementor's name for the element) becomes `&`, selector lists become one
+ * rule per selector. What block CSS cannot hold is returned separately so it
+ * can be reported for copying: at-rules (@media, @keyframes, …), rules that
+ * do not target the element, and values containing `&`.
+ */
+final class BlockCss {
+
+	/**
+	 * Rewrites CSS.
+	 *
+	 * @param string $css  Builder CSS.
+	 * @param bool   $page Page CSS: rules without `selector` apply inside the
+	 *                     page, so they are scoped to the block that wraps it.
+	 * @return array{css: string, rest: string} Block CSS and the CSS it cannot hold.
+	 */
+	public static function convert( string $css, bool $page = false ): array {
+		$css   = (string) preg_replace( '#/\*.*?\*/#s', '', $css );
+		$root  = array();
+		$rules = array();
+		$rest  = array();
+		foreach ( self::statements( $css ) as $statement ) {
+			[ $prelude, $body ] = $statement;
+			$is_at_rule         = str_starts_with( $prelude, '@' );
+			$has_ampersand      = str_contains( $body, '&' );
+			if ( $is_at_rule || $has_ampersand ) {
+				$rest[] = $prelude . ' {' . $body . '}';
+				continue;
+			}
+			foreach ( self::selectors( $prelude ) as $selector ) {
+				$nested = self::nested( $selector, $page );
+				if ( null === $nested ) {
+					$rest[] = $selector . ' {' . $body . '}';
+				} elseif ( '' === $nested ) {
+					$root[] = trim( $body );
+				} else {
+					$rules[] = '&' . $nested . ' {' . trim( $body ) . '}';
+				}
+			}
+		}
+		$block = array();
+		if ( array() !== $root ) {
+			$block[] = implode( "\n", $root );
+		}
+		return array(
+			'css'  => trim( implode( "\n", array_merge( $block, $rules ) ) ),
+			'rest' => trim( implode( "\n", $rest ) ),
+		);
+	}
+
+	/**
+	 * The part of a selector after `&`: '' for the element itself, null when
+	 * the selector does not target the element (or its page).
+	 *
+	 * @param string $selector One selector.
+	 * @param bool   $page     Page CSS.
+	 */
+	private static function nested( string $selector, bool $page ): ?string {
+		$matched = preg_match( '/^selector\b(.*)$/s', $selector, $parts );
+		if ( $matched ) {
+			$tail = (string) $parts[1];
+			// `selector .x` stays a descendant; `selector:hover`, `selector.x` attach to the element.
+			return str_contains( $tail, 'selector' ) ? null : $tail;
+		}
+		$names_document = (bool) preg_match( '/^(html|body|:root)\b/i', $selector );
+		$is_scoped      = $page && ! $names_document && ! str_contains( $selector, 'selector' );
+		return $is_scoped ? ' ' . $selector : null;
+	}
+
+	/**
+	 * Top-level statements: [ prelude, body ] with nested blocks kept whole.
+	 *
+	 * @param string $css CSS without comments.
+	 * @return array<int, array{0: string, 1: string}>
+	 */
+	private static function statements( string $css ): array {
+		$statements = array();
+		$length     = strlen( $css );
+		$start      = 0;
+		$open       = strpos( $css, '{' );
+		while ( false !== $open ) {
+			$depth = 0;
+			$end   = $open;
+			for ( $index = $open; $index < $length; $index++ ) {
+				$char  = $css[ $index ];
+				$depth = '{' === $char ? $depth + 1 : $depth;
+				$depth = '}' === $char ? $depth - 1 : $depth;
+				if ( 0 === $depth ) {
+					$end = $index;
+					break;
+				}
+			}
+			$is_closed = $end > $open;
+			if ( ! $is_closed ) {
+				break;
+			}
+			$prelude = trim( substr( $css, $start, $open - $start ) );
+			if ( '' !== $prelude ) {
+				$statements[] = array( $prelude, substr( $css, $open + 1, $end - $open - 1 ) );
+			}
+			$start = $end + 1;
+			$open  = strpos( $css, '{', $start );
+		}
+		return $statements;
+	}
+
+	/**
+	 * Selectors of a selector list (commas inside parentheses kept).
+	 *
+	 * @param string $prelude Selector list.
+	 * @return array<int, string>
+	 */
+	private static function selectors( string $prelude ): array {
+		$selectors = array();
+		$current   = '';
+		$depth     = 0;
+		foreach ( str_split( $prelude ) as $char ) {
+			$depth = '(' === $char ? $depth + 1 : $depth;
+			$depth = ')' === $char ? $depth - 1 : $depth;
+			if ( ',' === $char && 0 === $depth ) {
+				$selectors[] = trim( $current );
+				$current     = '';
+				continue;
+			}
+			$current .= $char;
+		}
+		$selectors[] = trim( $current );
+		return array_values( array_filter( $selectors, static fn( string $selector ): bool => '' !== $selector ) );
+	}
+}

@@ -41,9 +41,10 @@ final class TemplateBuilder {
 	 *
 	 * @param array{slug: string, header: string, footer: string, title_bar: ThemePart|null, body: ThemePart|null} $template  Planned template.
 	 * @param array<int, array<int, Block>>                                                                        $converted Source part ID → converted blocks.
+	 * @param array<int, string>                                                                                   $hidden    Blocks the pages it shows hide (D24), e.g. core/post-title: left out of the theme's template.
 	 * @return array{markup: string, base: string, errors: array<int, string>}
 	 */
-	public function build( array $template, array $converted ): array {
+	public function build( array $template, array $converted, array $hidden = array() ): array {
 		$title_bar = null !== $template['title_bar'] ? ( $converted[ $template['title_bar']->id ] ?? array() ) : array();
 		if ( null !== $template['body'] ) {
 			return $this->with_body( $template, $title_bar, $converted[ $template['body']->id ] ?? array() );
@@ -57,7 +58,7 @@ final class TemplateBuilder {
 			);
 		}
 		return array(
-			'markup' => $this->swap_parts( (string) $this->theme->template( $base ), $template, $title_bar ),
+			'markup' => $this->swap_parts( (string) $this->theme->template( $base ), $template, $title_bar, $hidden ),
 			'base'   => $base,
 			'errors' => array(),
 		);
@@ -173,9 +174,13 @@ final class TemplateBuilder {
 	 * @param string                                                                                               $markup    Theme template.
 	 * @param array{slug: string, header: string, footer: string, title_bar: ThemePart|null, body: ThemePart|null} $template  Template.
 	 * @param array<int, Block>                                                                                    $title_bar Title bar blocks.
+	 * @param array<int, string>                                                                                   $hidden    Blocks to leave out.
 	 */
-	private function swap_parts( string $markup, array $template, array $title_bar ): string {
+	private function swap_parts( string $markup, array $template, array $title_bar, array $hidden = array() ): string {
 		$blocks = self::drop_removed( $this->replace_parts( parse_blocks( $markup ), $template ) );
+		if ( array() !== $hidden ) {
+			$blocks = self::drop_removed( self::mark_hidden( $blocks, $hidden ) );
+		}
 		if ( array() !== $title_bar ) {
 			$extra  = parse_blocks( Serializer::serialize( $title_bar ) );
 			$extra  = array_values( array_filter( $extra, static fn( array $block ): bool => null !== $block['blockName'] ) );
@@ -377,6 +382,46 @@ final class TemplateBuilder {
 	 * Drops removal markers from a block list and from parents' innerContent.
 	 *
 	 * @param array<int, array<string, mixed>> $blocks Blocks.
+	 * @return array<int, array<string, mixed>>
+	 */
+	/**
+	 * Marks the hidden blocks (post title, featured image; outside query
+	 * loops) as removed, keeping positions so the parents' inner content
+	 * stays aligned.
+	 *
+	 * @param array<int, array<string, mixed>> $blocks Parsed blocks.
+	 * @param array<int, string>               $hidden Block names.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function mark_hidden( array $blocks, array $hidden ): array {
+		$marked = array();
+		foreach ( $blocks as $block ) {
+			$is_hidden = in_array( $block['blockName'], $hidden, true );
+			if ( $is_hidden ) {
+				$marked[] = array(
+					'blockName'    => '__removed',
+					'attrs'        => array(),
+					'innerBlocks'  => array(),
+					'innerHTML'    => '',
+					'innerContent' => array(),
+				);
+				continue;
+			}
+			// Titles and images inside a query loop belong to the listed posts.
+			$is_loop   = 'core/query' === $block['blockName'];
+			$has_inner = array() !== $block['innerBlocks'];
+			if ( ! $is_loop && $has_inner ) {
+				$block = self::without_removed( $block, self::mark_hidden( $block['innerBlocks'], $hidden ) );
+			}
+			$marked[] = $block;
+		}
+		return $marked;
+	}
+
+	/**
+	 * Blocks without the ones marked as removed.
+	 *
+	 * @param array<int, array<string, mixed>> $blocks Parsed blocks.
 	 * @return array<int, array<string, mixed>>
 	 */
 	private static function drop_removed( array $blocks ): array {

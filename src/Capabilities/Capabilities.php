@@ -36,18 +36,19 @@ final class Capabilities {
 	 * Block features with the version that added them.
 	 */
 	public const FEATURES = array(
-		'group_grid'          => '6.3',
-		'background_image'    => '6.5',
-		'font_library'        => '6.5',
-		'block_hidden'        => '6.9', // metadata.blockVisibility: false.
-		'post_date_binding'   => '6.9', // core/post-date datetime bound to core/post-data.
-		'viewport_visibility' => '7.0', // metadata.blockVisibility.viewport.{mobile,tablet,desktop}.
-		'block_custom_css'    => '7.0', // style.css.
-		'core_icon_library'   => '7.0',
-		'query_tax_include'   => '7.0', // query.taxQuery.include.{taxonomy}.
-		'responsive_styles'   => '7.1', // Saved as style @tablet / @mobile.
-		'background_gradient' => '7.1', // style.background.gradient, layered over the background image.
-		'responsive_css'      => '7.2', // style.@tablet.css / style.@mobile.css.
+		'group_grid'            => '6.3',
+		'background_image'      => '6.5',
+		'background_attachment' => '6.7', // style.background.backgroundAttachment (fixed).
+		'font_library'          => '6.5',
+		'block_hidden'          => '6.9', // metadata.blockVisibility: false.
+		'post_date_binding'     => '6.9', // core/post-date datetime bound to core/post-data.
+		'viewport_visibility'   => '7.0', // metadata.blockVisibility.viewport.{mobile,tablet,desktop}.
+		'block_custom_css'      => '7.0', // style.css.
+		'core_icon_library'     => '7.0',
+		'query_tax_include'     => '7.0', // query.taxQuery.include.{taxonomy}.
+		'responsive_styles'     => '7.1', // Saved as style @tablet / @mobile.
+		'background_gradient'   => '7.1', // style.background.gradient, layered over the background image.
+		'responsive_css'        => '7.2', // style.@tablet.css / style.@mobile.css.
 	);
 
 	/**

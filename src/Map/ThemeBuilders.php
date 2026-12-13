@@ -56,16 +56,16 @@ final class ThemeBuilders {
 	private static function menu( Node $node, MapContext $ctx ): array {
 		$props = $node->props;
 		$attrs = array();
-		$menu  = Menus::find( (string) ( $props['menu'] ?? '' ) );
-		if ( null === $menu ) {
-			$ctx->note( 'menu not found; the block shows the site’s first navigation menu' );
+		$items = (array) ( $props['items'] ?? array() );
+		$inner = array();
+		$note  = (string) ( $props['note'] ?? '' );
+		if ( '' !== $note ) {
+			$ctx->note( $note );
+		}
+		if ( array() !== $items ) {
+			$inner = self::menu_links( $items, $ctx, true );
 		} else {
-			$ref = $ctx->menus()->navigation( $menu );
-			if ( $ref > 0 ) {
-				$attrs['ref'] = $ref;
-			} else {
-				$ctx->note( sprintf( 'menu “%s” becomes a navigation menu when written', $menu->name ) );
-			}
+			self::menu_ref( $props, $ctx, $attrs );
 		}
 		$is_always = 'always' === ( $props['overlay'] ?? 'mobile' );
 		if ( $is_always ) {
@@ -78,8 +78,91 @@ final class ThemeBuilders {
 				'orientation' => 'vertical',
 			);
 		}
+		$justify = (string) ( $props['justify'] ?? '' );
+		if ( '' !== $justify ) {
+			$attrs['layout'] = array_merge(
+				(array) ( $attrs['layout'] ?? array() ),
+				array(
+					'type'           => 'flex',
+					'justifyContent' => $justify,
+				)
+			);
+		}
 		$attrs = $ctx->styled( $node, 'core/navigation', $attrs );
-		return array( $ctx->make( 'core/navigation', $attrs ) );
+		return array( $ctx->make( 'core/navigation', $attrs, $inner ) );
+	}
+
+	/**
+	 * Links of a menu the builder keeps in the element itself (e.g. a mega
+	 * menu): navigation links, and submenus for items with children.
+	 *
+	 * @param array<int, mixed> $items     Items: label, url, children.
+	 * @param MapContext        $ctx       Context.
+	 * @param bool              $top_level Items of the menu bar.
+	 * @return array<int, Block>
+	 */
+	private static function menu_links( array $items, MapContext $ctx, bool $top_level ): array {
+		$blocks = array();
+		foreach ( $items as $item ) {
+			$item     = (array) $item;
+			$attrs    = array(
+				'label' => self::menu_label( (string) ( $item['label'] ?? '' ) ),
+				'kind'  => 'custom',
+			);
+			$url      = (string) ( $item['url'] ?? '' );
+			$anchor   = (string) ( $item['anchor'] ?? '' );
+			$children = (array) ( $item['children'] ?? array() );
+			if ( '' !== $url ) {
+				$attrs['url'] = $url;
+			}
+			if ( '' !== $anchor ) {
+				$attrs['anchor'] = $anchor;
+			}
+			if ( array() !== $children ) {
+				$blocks[] = $ctx->make( 'core/navigation-submenu', $attrs, self::menu_links( $children, $ctx, false ) );
+				continue;
+			}
+			if ( $top_level ) {
+				$attrs['isTopLevelLink'] = true;
+			}
+			$blocks[] = $ctx->make( 'core/navigation-link', $attrs );
+		}
+		return $blocks;
+	}
+
+	/**
+	 * Menu label. An image without its own size (a logo between the links)
+	 * would shrink to nothing in the flex row, so it gets a height of two lines.
+	 *
+	 * @param string $label Label HTML.
+	 */
+	private static function menu_label( string $label ): string {
+		return (string) preg_replace_callback(
+			'/<img\b(?![^>]*\b(?:width|height|style)=)/i',
+			static fn(): string => '<img style="height:2em;width:auto;max-width:none;vertical-align:middle"',
+			$label
+		);
+	}
+
+	/**
+	 * Reference to the navigation post made from a classic menu.
+	 *
+	 * @param array<string, mixed> $props Props.
+	 * @param MapContext           $ctx   Context.
+	 * @param array<string, mixed> $attrs Attributes, gets `ref`.
+	 */
+	private static function menu_ref( array $props, MapContext $ctx, array &$attrs ): void {
+		$menu = Menus::find( (string) ( $props['menu'] ?? '' ) );
+		if ( null === $menu ) {
+			$ctx->note( 'menu not found; the block shows the site’s first navigation menu' );
+		} else {
+			$ref = $ctx->menus()->navigation( $menu );
+			if ( $ref > 0 ) {
+				$attrs['ref'] = $ref;
+			} else {
+				$ctx->note( sprintf( 'menu “%s” becomes a navigation menu when written', $menu->name ) );
+			}
+		}
 	}
 
 	/**

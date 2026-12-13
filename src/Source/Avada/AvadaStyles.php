@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Source\Avada;
 
+use ByeByeBuilder\IR\Color;
 use ByeByeBuilder\IR\StyleSet;
 use ByeByeBuilder\IR\Visibility;
 
@@ -99,22 +100,83 @@ final class AvadaStyles {
 				$styles->set( $state, $property, self::unit( $property, $colors->resolve( $value ) ) );
 			}
 		}
+		self::border_sides( $styles );
 		$has_shadow = 'yes' === ( $atts['box_shadow'] ?? '' );
 		if ( $has_shadow ) {
 			$styles->set( 'base', 'shadow', 'custom' );
 		}
 		$gradient = self::gradient( $atts, $colors );
 		if ( '' !== $gradient ) {
-			// Over an image the gradient is a layer of the background (WP 7.1+).
+			// Over an image the gradient is an overlay layer of the background (D87).
 			$has_image = '' !== trim( (string) ( $atts['background_image'] ?? '' ) );
 			$styles->set( 'base', $has_image ? 'background.gradient' : 'color.gradient', $gradient );
 		}
+		self::color_overlay( $atts, $styles );
 		self::effects( $atts, $styles );
 		$hover_color = $atts['hover_color'] ?? $atts['link_hover_color'] ?? '';
 		if ( '' !== $hover_color ) {
 			$styles->set( 'hover', 'color.text', $colors->resolve( $hover_color ) );
 		}
 		return $styles;
+	}
+
+	/**
+	 * Avada draws a border only where it has a width. Without any width the
+	 * color and style are left out (core would draw a medium border); with
+	 * widths on some sides only, color and style go to those sides.
+	 *
+	 * @param StyleSet $styles Target.
+	 */
+	private static function border_sides( StyleSet $styles ): void {
+		$base        = $styles->get( 'base' );
+		$has_all     = isset( $base['border.width'] );
+		$sides       = array_values(
+			array_filter(
+				array( 'top', 'right', 'bottom', 'left' ),
+				static fn( string $side ): bool => isset( $base[ 'border.' . $side . '.width' ] )
+			)
+		);
+		$has_sides   = array() !== $sides;
+		$has_drawing = isset( $base['border.color'] ) || isset( $base['border.style'] );
+		if ( $has_all || ! $has_drawing ) {
+			return;
+		}
+		foreach ( array( 'color', 'style' ) as $field ) {
+			$value = $base[ 'border.' . $field ] ?? null;
+			if ( null === $value ) {
+				continue;
+			}
+			$styles->remove( 'base', 'border.' . $field );
+			foreach ( $has_sides ? $sides : array() as $side ) {
+				$styles->set( 'base', 'border.' . $side . '.' . $field, $value );
+			}
+		}
+	}
+
+	/**
+	 * A semi-transparent background color under an image: Avada blends the
+	 * two (blend mode overlay unless one is set, none hides the color) →
+	 * an overlay layer over the image with that blend mode (D87).
+	 *
+	 * @param array<string, string> $atts   Attributes.
+	 * @param StyleSet              $styles Target.
+	 */
+	private static function color_overlay( array $atts, StyleSet $styles ): void {
+		$base       = $styles->get( 'base' );
+		$color      = (string) ( $base['color.background'] ?? '' );
+		$channels   = Color::channels( $color );
+		$has_image  = isset( $base['background.image'] );
+		$has_layer  = isset( $base['background.gradient'] );
+		$is_clear   = null !== $channels && $channels[3] < 1.0;
+		$blend      = (string) ( $atts['background_blend_mode'] ?? '' );
+		$is_covered = 'none' === $blend;
+		$is_overlay = $has_image && ! $has_layer && $is_clear && ! $is_covered;
+		if ( ! $is_overlay ) {
+			return;
+		}
+		$styles->remove( 'base', 'color.background' );
+		$styles->set( 'base', 'background.gradient', 'linear-gradient(' . $color . ', ' . $color . ')' );
+		$styles->set( 'base', 'background.blendMode', '' !== $blend ? $blend : 'overlay' );
 	}
 
 	/**
@@ -164,7 +226,12 @@ final class AvadaStyles {
 			$styles->add_effect( 'animation', 'entrance animation' );
 		}
 		$parallax = (string) ( $atts['background_parallax'] ?? 'none' );
-		if ( '' !== $parallax && 'none' !== $parallax ) {
+		$is_fixed = 'fixed' === $parallax;
+		if ( $is_fixed ) {
+			$styles->set( 'base', 'background.attachment', 'fixed' );
+		}
+		$is_moving = '' !== $parallax && 'none' !== $parallax && ! $is_fixed;
+		if ( $is_moving ) {
 			$styles->add_effect( 'parallax', 'parallax' );
 		}
 		if ( 'on' === ( $atts['sticky'] ?? '' ) ) {
@@ -188,8 +255,10 @@ final class AvadaStyles {
 		if ( $has_filter ) {
 			$styles->add_effect( 'filters', 'image filters' );
 		}
-		$blend = (string) ( $atts['background_blend_mode'] ?? 'none' );
-		if ( '' !== $blend && 'none' !== $blend ) {
+		$blend      = (string) ( $atts['background_blend_mode'] ?? 'none' );
+		$is_blended = '' !== $blend && 'none' !== $blend;
+		$is_overlay = isset( $styles->get( 'base' )['background.blendMode'] );
+		if ( $is_blended && ! $is_overlay ) {
 			$styles->add_effect( 'blend', 'background blend mode' );
 		}
 	}
@@ -210,6 +279,41 @@ final class AvadaStyles {
 			in_array( 'medium-visibility', $visible, true ),
 			in_array( 'small-visibility', $visible, true )
 		);
+	}
+
+	/**
+	 * Avada's publishing status of a container (Draft, Published Until a date,
+	 * Publish After a date), evaluated now: whether it shows, and a note.
+	 * Core has no scheduling, so a container keeps the state it has today.
+	 *
+	 * @param array<string, string> $atts Attributes.
+	 * @param int                   $now  Unix time.
+	 * @return array{0: bool, 1: string}
+	 */
+	public static function publish_state( array $atts, int $now ): array {
+		$status         = (string) ( $atts['status'] ?? '' );
+		$date           = trim( (string) ( $atts['publish_date'] ?? '' ) );
+		$moment         = '' === $date ? false : date_create_immutable( $date, wp_timezone() );
+		$time           = false === $moment ? 0 : $moment->getTimestamp();
+		$label          = false === $moment ? '' : $moment->format( 'Y-m-d H:i' );
+		$is_dated_until = 'published_until' === $status && $time > 0;
+		$is_dated_after = 'publish_after' === $status && $time > 0;
+		if ( 'draft' === $status ) {
+			return array( false, 'draft container kept hidden' );
+		}
+		if ( $is_dated_until ) {
+			$has_ended = $now > $time;
+			return $has_ended
+				? array( false, sprintf( 'published until %s in Avada; kept hidden', $label ) )
+				: array( true, sprintf( 'published until %s in Avada; stays visible (no scheduling in core)', $label ) );
+		}
+		if ( $is_dated_after ) {
+			$is_waiting = $now < $time;
+			return $is_waiting
+				? array( false, sprintf( 'published after %s in Avada; kept hidden until shown by hand', $label ) )
+				: array( true, '' );
+		}
+		return array( true, '' );
 	}
 
 	/**

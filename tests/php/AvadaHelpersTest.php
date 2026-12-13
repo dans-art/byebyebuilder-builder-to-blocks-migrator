@@ -179,6 +179,95 @@ final class AvadaHelpersTest extends TestCase {
 		$this->assertSame( 'center', $aligned->get( 'base' )['typography.textAlign'] ?? null );
 	}
 
+	public function test_semi_transparent_color_over_an_image_is_an_overlay(): void {
+		$colors  = new AvadaGlobals( array() );
+		$atts    = array(
+			'background_color'    => 'rgba(255,255,255,0.57)',
+			'background_image'    => 'https://example.org/a.jpg',
+			'background_parallax' => 'fixed',
+		);
+		$overlay = \ByeByeBuilder\Source\Avada\AvadaStyles::styles( $atts, $colors );
+		$base    = $overlay->get( 'base' );
+		$this->assertSame( 'linear-gradient(rgba(255,255,255,0.57), rgba(255,255,255,0.57))', $base['background.gradient'] ?? null );
+		$this->assertArrayNotHasKey( 'color.background', $base );
+		$this->assertSame( 'fixed', $base['background.attachment'] ?? null );
+		$this->assertSame( 'overlay', $base['background.blendMode'] ?? null, 'Avada blends the color (overlay unless set)' );
+		$this->assertArrayNotHasKey( 'blend', $overlay->effects() );
+		$this->assertArrayNotHasKey( 'parallax', $overlay->effects() );
+
+		$under = \ByeByeBuilder\Source\Avada\AvadaStyles::styles( array( 'background_blend_mode' => 'none' ) + $atts, $colors );
+		$this->assertSame( 'rgba(255,255,255,0.57)', $under->get( 'base' )['color.background'] ?? null, 'blend mode none: the color lies under the image' );
+		$this->assertArrayNotHasKey( 'background.gradient', $under->get( 'base' ) );
+	}
+
+	public function test_openstreetmap_becomes_an_embedded_map(): void {
+		$marker = static fn( string $lat, string $lon ): array => array(
+			'tag'  => 'fusion_openstreetmap_marker',
+			'atts' => array(
+				'title'     => 'Bakery',
+				'latitude'  => $lat,
+				'longitude' => $lon,
+			),
+		);
+		$props  = \ByeByeBuilder\Source\Avada\AvadaMaps::openstreetmap( array( 'zoom' => '14' ), array( $marker( '46.7543074', '7.628060420897285' ) ) );
+		$this->assertStringContainsString( '<iframe class="bbb-map" title="Bakery" src="https://www.openstreetmap.org/export/embed.html?bbox=', $props['html'] );
+		$this->assertStringContainsString( 'marker=46.754307,7.62806', $props['html'] );
+		$this->assertStringContainsString( 'height:300px', $props['html'] );
+		$this->assertArrayNotHasKey( 'note', $props );
+
+		$two = \ByeByeBuilder\Source\Avada\AvadaMaps::openstreetmap( array( 'height' => '400' ), array( $marker( '46.75', '7.62' ), $marker( '46.73', '7.66' ) ) );
+		$this->assertStringContainsString( 'height:400px', $two['html'] );
+		$this->assertSame( 'map: only the first marker is shown', $two['note'] );
+		$this->assertSame( '', \ByeByeBuilder\Source\Avada\AvadaMaps::openstreetmap( array(), array() )['html'] );
+	}
+
+	public function test_gallery_aspect_ratio(): void {
+		$method = new \ReflectionMethod( \ByeByeBuilder\Source\Avada\AvadaAdapter::class, 'aspect_ratio' );
+		$this->assertSame( '1', $method->invoke( null, '1-1', '' ) );
+		$this->assertSame( '16/9', $method->invoke( null, '16-9', '' ) );
+		$this->assertSame( '1', $method->invoke( null, 'custom', '100' ) );
+		$this->assertSame( '2', $method->invoke( null, 'custom', '50' ) );
+		$this->assertSame( '', $method->invoke( null, '', '100' ) );
+	}
+
+	public function test_hidden_page_title(): void {
+		$hides = array( \ByeByeBuilder\Source\Avada\AvadaAdapter::class, 'hides_title' );
+		$on    = array(
+			'page_title_bar'      => 'bar_and_content',
+			'page_title_bar_text' => '1',
+		);
+		$this->assertFalse( $hides( array(), $on ) );
+		$this->assertTrue( $hides( array( 'page_title_bar' => 'no' ), $on ) );
+		$this->assertTrue( $hides( array( 'page_title_bar' => 'default' ), array( 'page_title_bar' => 'hide' ) + $on ) );
+		$this->assertTrue( $hides( array(), array( 'page_title_bar_text' => '0' ) + $on ), 'title text off globally' );
+		$this->assertFalse( $hides( array( 'page_title_bar_text' => 'yes' ), array( 'page_title_bar_text' => '0' ) + $on ), 'page turns the text on' );
+		$this->assertTrue( $hides( array( 'page_title_bar_text' => 'no' ), $on ) );
+	}
+
+	public function test_border_only_where_it_has_a_width(): void {
+		$colors = new AvadaGlobals( array() );
+		$none   = \ByeByeBuilder\Source\Avada\AvadaStyles::styles(
+			array(
+				'border_color' => '#ffb74d',
+				'border_style' => 'dashed',
+			),
+			$colors
+		)->get( 'base' );
+		$this->assertSame( array(), array_filter( $none, static fn( string $key ): bool => str_starts_with( $key, 'border' ), ARRAY_FILTER_USE_KEY ) );
+		$sides = \ByeByeBuilder\Source\Avada\AvadaStyles::styles(
+			array(
+				'border_color'       => '#ffb74d',
+				'border_sizes_left'  => '1px',
+				'border_sizes_right' => '1px',
+			),
+			$colors
+		)->get( 'base' );
+		$this->assertSame( '#ffb74d', $sides['border.left.color'] ?? null );
+		$this->assertSame( '#ffb74d', $sides['border.right.color'] ?? null );
+		$this->assertArrayNotHasKey( 'border.color', $sides );
+		$this->assertArrayNotHasKey( 'border.top.color', $sides );
+	}
+
 	public function test_typography_set_resolution(): void {
 		$globals = new AvadaGlobals(
 			array(
@@ -230,5 +319,21 @@ final class AvadaHelpersTest extends TestCase {
 		$this->assertTrue( $visibility->tablet );
 		$this->assertFalse( $visibility->mobile );
 		$this->assertTrue( AvadaStyles::visibility( array( 'hide_on_mobile' => 'no' ) )->is_default() );
+	}
+
+	/**
+	 * Container publishing status: what shows today stays as it is.
+	 */
+	public function test_container_publish_state(): void {
+		$now   = (int) date_create_immutable( '2026-12-13 12:00', wp_timezone() )->getTimestamp();
+		$state = static fn( array $atts ): array => AvadaStyles::publish_state( $atts, $now );
+		$this->assertSame( array( true, '' ), $state( array( 'status' => 'published' ) ) );
+		$this->assertSame( array( true, '' ), $state( array() ) );
+		$this->assertFalse( $state( array( 'status' => 'draft' ) )[0] );
+		$this->assertFalse( $state( array( 'status' => 'published_until', 'publish_date' => '2026-05-26' ) )[0] );
+		$this->assertTrue( $state( array( 'status' => 'published_until', 'publish_date' => '2027-01-01' ) )[0] );
+		$this->assertStringContainsString( 'stays visible', $state( array( 'status' => 'published_until', 'publish_date' => '2027-01-01' ) )[1] );
+		$this->assertFalse( $state( array( 'status' => 'publish_after', 'publish_date' => '2026-12-20 10:24:53' ) )[0] );
+		$this->assertSame( array( true, '' ), $state( array( 'status' => 'publish_after', 'publish_date' => '2026-01-01' ) ) );
 	}
 }

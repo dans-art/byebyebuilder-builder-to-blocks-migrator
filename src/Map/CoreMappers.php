@@ -83,6 +83,7 @@ final class CoreMappers {
 		'theme-archive-title'          => 'core/query-title',
 		'theme-page-title'             => 'core/post-title',
 		'nav-menu'                     => 'core/navigation',
+		'mega-menu'                    => 'core/navigation',
 		'search-form'                  => 'core/search',
 		'post-info'                    => 'core/group',
 		'post-navigation'              => 'core/post-navigation-link',
@@ -130,7 +131,7 @@ final class CoreMappers {
 	 */
 	public static function register( MapperRegistry $registry ): void {
 		$rules    = array(
-			'container'     => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/group' ),
+			'container'     => static fn( Node $node ): MapPlan => new MapPlan( MapPlan::MAPPED, CoreBuilders::is_cover( $node ) ? 'core/cover' : 'core/group' ),
 			'columns'       => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/columns' ),
 			'column'        => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/column' ),
 			'heading'       => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/heading' ),

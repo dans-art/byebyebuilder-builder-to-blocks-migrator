@@ -304,12 +304,15 @@ final class Writer {
 	 * @throws \RuntimeException When the update fails.
 	 */
 	private function write_content( int $post_id, string $content, int $item_id, string $mode ): string {
-		$before  = Snapshot::raw_content( $post_id );
+		$before = Snapshot::raw_content( $post_id );
+		// An empty page_template keeps WordPress from checking the stored template
+		// against the active theme (a target theme template is not valid there yet).
 		$updated = wp_update_post(
 			wp_slash(
 				array(
-					'ID'           => $post_id,
-					'post_content' => $content,
+					'ID'            => $post_id,
+					'post_content'  => $content,
+					'page_template' => '',
 				)
 			),
 			true
@@ -343,6 +346,29 @@ final class Writer {
 			)
 		);
 		return self::hash( $after );
+	}
+
+	/**
+	 * Assigns a page template of the target theme (D24). Restoring puts the
+	 * snapshot's template back (overwrite) or trashes the copy.
+	 *
+	 * @param int    $post_id  Post ID.
+	 * @param string $template Template slug.
+	 * @param int    $item_id  Item ID.
+	 */
+	public function page_template( int $post_id, string $template, int $item_id ): void {
+		update_post_meta( $post_id, '_wp_page_template', $template );
+		Logger::change(
+			'meta.update',
+			$this->context(
+				$post_id,
+				$item_id,
+				array(
+					'key'   => '_wp_page_template',
+					'value' => $template,
+				)
+			)
+		);
 	}
 
 	/**

@@ -188,4 +188,35 @@ final class TemplateBuilderTest extends TestCase {
 		$this->assertSame( 'core/group', $top[1]['innerBlocks'][0]['blockName'] );
 		$this->assertSame( array( 'core/post-content' ), array_column( $top[1]['innerBlocks'][0]['innerBlocks'], 'blockName' ) );
 	}
+
+	/**
+	 * A template for pages that hide their title leaves out the theme's post title.
+	 */
+	public function test_hidden_title_is_left_out(): void {
+		$with    = $this->builder->build( self::template( 'page-about', 'header', 'footer' ), array() )['markup'];
+		$without = $this->builder->build( self::template( 'page-about', 'header', 'footer' ), array(), array( 'core/post-title' ) )['markup'];
+		$this->assertStringContainsString( '<!-- wp:post-title', $with );
+		$this->assertStringNotContainsString( '<!-- wp:post-title', $without );
+		$this->assertStringContainsString( '<!-- wp:post-content', $without );
+		$this->assertSame( $without, serialize_blocks( parse_blocks( $without ) ), 'serialization is stable' );
+	}
+
+	/**
+	 * Templates that only reference a theme pattern are expanded, so their parts and title can be changed.
+	 */
+	public function test_theme_patterns_are_expanded(): void {
+		if ( ! wp_get_theme( 'ipsum' )->exists() ) {
+			$this->markTestSkipped( 'Ipsum is not installed.' );
+		}
+		$files  = new ThemeFiles( 'ipsum' );
+		$markup = (string) $files->template( 'page' );
+		$this->assertStringNotContainsString( '<!-- wp:pattern {"slug":"ipsum/', $markup );
+		$this->assertStringContainsString( '<!-- wp:template-part {"slug":"header"} /-->', $markup );
+		$this->assertStringContainsString( '<!-- wp:post-title', $markup );
+		$this->assertStringNotContainsString( '<?php', $markup );
+		$builder = new TemplateBuilder( $this->factory, $files, true );
+		$built   = $builder->build( self::template( 'front-page', 'header-home', 'footer' ), array(), array( 'core/post-title' ) )['markup'];
+		$this->assertStringContainsString( '<!-- wp:template-part {"slug":"header-home"} /-->', $built );
+		$this->assertStringNotContainsString( '<!-- wp:post-title', $built );
+	}
 }

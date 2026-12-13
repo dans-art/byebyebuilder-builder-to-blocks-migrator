@@ -179,7 +179,33 @@ final class MapContext {
 			}
 			$report->css_reported = array_merge( $report->css_reported, $result->css_reported );
 		}
-		return $result->attrs;
+		return self::full_bleed( $result->attrs );
+	}
+
+	/**
+	 * Full-width blocks drop zero side margins: core pulls them over the
+	 * root padding with negative side margins, which a set 0 would cancel.
+	 *
+	 * @param array<string, mixed> $attrs Attributes.
+	 * @return array<string, mixed>
+	 */
+	private static function full_bleed( array $attrs ): array {
+		$is_full = 'full' === ( $attrs['align'] ?? '' );
+		if ( ! $is_full ) {
+			return $attrs;
+		}
+		foreach ( array( 'left', 'right' ) as $side ) {
+			$margin  = (string) ( $attrs['style']['spacing']['margin'][ $side ] ?? '' );
+			$is_zero = '' !== $margin && 0.0 === (float) $margin && 1 === preg_match( '/^0*\.?0*[a-z%]*$/', $margin );
+			if ( $is_zero ) {
+				unset( $attrs['style']['spacing']['margin'][ $side ] );
+			}
+		}
+		$has_margin = isset( $attrs['style']['spacing']['margin'] );
+		if ( $has_margin && array() === $attrs['style']['spacing']['margin'] ) {
+			unset( $attrs['style']['spacing']['margin'] );
+		}
+		return $attrs;
 	}
 
 	/**

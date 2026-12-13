@@ -83,8 +83,75 @@ final class ConverterTest extends TestCase {
 			)
 		);
 		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
-		$this->assertStringContainsString( '<!-- wp:group {"layout":{"type":"constrained","contentSize":"var(\\u002d\\u002dwp\\u002d\\u002dstyle\\u002d\\u002dglobal\\u002d\\u002dwide-size)"},"align":"full"} -->', $result->markup );
+		$this->assertStringContainsString( '<!-- wp:group {"layout":{"type":"constrained","contentSize":"var(\\u002d\\u002dwp\\u002d\\u002dstyle\\u002d\\u002dglobal\\u002d\\u002dwide-size)"},"align":"full","style":{"spacing":{"margin":{"top":"0"}}}} -->', $result->markup, 'sections sit flush: no block gap above' );
 		$this->assertSame( array( 'mapped' => 2 ), $result->counts() );
+	}
+
+	public function test_container_with_image_and_overlay(): void {
+		$styles = static function ( string $overlay, string $height ): StyleSet {
+			$set = ( new StyleSet() )
+				->set( 'base', 'background.image', 'https://example.test/hero.jpg' )
+				->set( 'base', 'background.gradient', 'linear-gradient(' . $overlay . ', ' . $overlay . ')' )
+				->set( 'base', 'background.attachment', 'fixed' )
+				->set( 'base', 'spacing.padding.top', '14%' );
+			return $set->set( 'base', 'dimensions.minHeight', $height );
+		};
+		$heading = self::node( 'heading', array( 'text' => 'Hi' ), array(), '0/0' );
+
+		// A minimum height: a cover with the overlay as color and dim ratio.
+		$result = self::convert( array( self::node( 'container', array( 'layout' => 'legacy' ), array( $heading ), '0', $styles( 'rgba(0,0,0,0.6)', '90vh' ) ) ) );
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertStringContainsString( '<!-- wp:cover {"url":"https://example.test/hero.jpg","hasParallax":true,"dimRatio":60,"minHeight":90,"minHeightUnit":"vh","contentPosition":"top center","customOverlayColor":"#000000"', $result->markup );
+		$this->assertStringContainsString( '"spacing":{"margin":{"top":"0"},"padding":{"top":"14%"}}', $result->markup );
+		$this->assertStringNotContainsString( 'wp:group', $result->markup );
+
+		// The overlay's blend mode as block custom CSS from 7.0, reported before.
+		$blended = $styles( 'rgba(0,0,0,0.6)', '90vh' )->set( 'base', 'background.blendMode', 'overlay' );
+		$result  = self::convert( array( self::node( 'container', array( 'layout' => 'legacy' ), array( $heading ), '0', $blended ) ) );
+		$this->assertStringContainsString( '"css":"\u0026 .wp-block-cover__background{mix-blend-mode:overlay}"', $result->markup );
+		$result = self::convert( array( self::node( 'container', array( 'layout' => 'legacy' ), array( $heading ), '0', $blended ) ), '6.9' );
+		$this->assertStringNotContainsString( 'mix-blend-mode', $result->markup );
+		$this->assertContains( 'background blend mode', array_column( (array) $result->rows[0]['dropped'], 'label' ) );
+
+		// An alpha between tens stays in the color.
+		$result = self::convert( array( self::node( 'container', array( 'layout' => 'legacy' ), array( $heading ), '0', $styles( 'rgba(255,255,255,0.57)', '500px' ) ) ) );
+		$this->assertStringContainsString( '"hasParallax":true,"minHeight":500,"contentPosition":"top center","isDark":false,"customOverlayColor":"rgba(255,255,255,0.57)"', $result->markup );
+
+		// No height before 7.1: the overlay on an inner group with the padding.
+		$result = self::convert( array( self::node( 'container', array( 'layout' => 'legacy' ), array( $heading ), '0', $styles( 'rgba(0,0,0,0.6)', '' ) ) ), '7.0' );
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertSame( 2, substr_count( $result->markup, '<!-- wp:group' ) );
+		$this->assertStringContainsString( '"spacing":{"padding":{"top":"14%"}},"color":{"gradient":"linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0.6))"}', $result->markup );
+
+		// No height from 7.1: one group with the layered background.
+		$result = self::convert( array( self::node( 'container', array( 'layout' => 'legacy' ), array( $heading ), '0', $styles( 'rgba(0,0,0,0.6)', '' ) ) ) );
+		$this->assertSame( 1, substr_count( $result->markup, '<!-- wp:group' ) );
+		$this->assertStringContainsString( '"gradient":"linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0.6))"', $result->markup );
+	}
+
+	public function test_gallery_keeps_its_grid(): void {
+		$images  = array_map( static fn( int $i ): array => array( 'url' => 'https://cdn.example.org/p' . $i . '.jpg' ), range( 1, 4 ) );
+		$gallery = self::node(
+			'gallery',
+			array(
+				'columns'      => 3,
+				'images'       => $images,
+				'aspect_ratio' => '1',
+			)
+		);
+		$result  = self::convert( array( $gallery ) );
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertSame( 4, substr_count( $result->markup, '"aspectRatio":"1","scale":"cover"' ) );
+		$this->assertStringContainsString( 'flex-grow:0', $result->markup, 'short last row keeps the cell size' );
+		$this->assertStringNotContainsString( 'flex-grow:0', self::convert( array( $gallery ), '6.9' )->markup );
+	}
+
+	public function test_column_padding_percentages_are_of_the_column(): void {
+		$padded = ( new StyleSet() )->set( 'base', 'spacing.padding.left', '12%' )->set( 'base', 'spacing.padding.top', '20px' );
+		$column = static fn( string $path ): Node => self::node( 'column', array( 'width' => '33.33%' ), array( self::node( 'heading', array( 'text' => 'Hi' ), array(), $path . '/0' ) ), $path, clone $padded );
+		$result = self::convert( array( self::node( 'columns', array(), array( $column( '0/0' ), $column( '0/1' ), $column( '0/2' ) ) ) ) );
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertSame( 3, substr_count( $result->markup, '"padding":{"left":"4%","top":"var:preset|spacing|30"}' ) );
 	}
 
 	public function test_plain_nested_container_is_unwrapped(): void {
@@ -328,7 +395,7 @@ final class ConverterTest extends TestCase {
 		$css   = array( 'custom_css' => 'selector h2 { color: red; }' );
 		$new   = self::convert( $nodes, '7.0', $css );
 		$old   = self::convert( $nodes, '6.9', $css );
-		$this->assertStringContainsString( '"css":"\\u0026 h2 { color: red; }"', $new->markup );
+		$this->assertStringContainsString( '"css":"\\u0026 h2 {color: red;}"', $new->markup );
 		$this->assertSame( '', $new->page_css_reported );
 		$this->assertSame( 'selector h2 { color: red; }', $old->page_css_reported );
 	}
