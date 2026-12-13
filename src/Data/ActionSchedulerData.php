@@ -161,11 +161,13 @@ final class ActionSchedulerData {
 	 * one request; that one does not count.
 	 */
 	private static function loaded_by_other_plugin(): bool {
-		$is_loaded = class_exists( 'ActionScheduler', false );
-		if ( ! $is_loaded ) {
+		// The library's API functions are loaded from the same copy as its classes.
+		$has_class     = class_exists( 'ActionScheduler', false );
+		$has_functions = function_exists( 'as_schedule_single_action' );
+		if ( ! $has_class || ! $has_functions ) {
 			return false;
 		}
-		$library_file = (string) ( new \ReflectionClass( 'ActionScheduler' ) )->getFileName();
+		$library_file = (string) ( new \ReflectionFunction( 'as_schedule_single_action' ) )->getFileName();
 		$own_copy     = wp_normalize_path( dirname( __DIR__, 2 ) . '/vendor/woocommerce/action-scheduler/' );
 		$is_own_copy  = str_starts_with( wp_normalize_path( $library_file ), $own_copy );
 		return ! $is_own_copy;

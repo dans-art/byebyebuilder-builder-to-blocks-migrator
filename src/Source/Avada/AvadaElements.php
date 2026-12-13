@@ -64,6 +64,7 @@ final class AvadaElements {
 	 * Script-driven elements (D46): stay HTML, flagged "needs JS".
 	 */
 	public const NEEDS_JS = array(
+		'fusion_fusionslider',
 		'fusion_slider',
 		'fusion_images',
 		'fusion_flip_boxes',
@@ -88,6 +89,11 @@ final class AvadaElements {
 		'fusion_stripe_button',
 		'awb_off_canvas_menu',
 	);
+
+	/**
+	 * Elements ByeByeBuilder Pro converts (scan: “Needs ByeByeBuilder Pro”).
+	 */
+	public const PRO_CONVERTED = array( 'fusion_fusionslider', 'fusion_slider', 'fusion_images' );
 
 	/**
 	 * Builder tags that are not fusion_/awb_ prefixed.

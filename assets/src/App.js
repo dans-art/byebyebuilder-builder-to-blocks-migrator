@@ -3,10 +3,18 @@
  */
 import { Notice, Spinner } from '@wordpress/components';
 import { useEffect, useMemo, useState } from '@wordpress/element';
+import { applyFilters } from '@wordpress/hooks';
 import { __ } from '@wordpress/i18n';
 import { addQueryArgs, getQueryArg, removeQueryArgs } from '@wordpress/url';
 import { errorMessage, get } from './api.js';
 import ColorSchemeToggle from './components/ColorScheme.js';
+import {
+	forgetWizard,
+	isResumable,
+	loadWizard,
+	saveWizard,
+} from './components/memory.js';
+import StepCard from './components/StepCard.js';
 import { WizardContext } from './components/wizard.js';
 import CleanupPreview from './steps/CleanupPreview.js';
 import { defaultBuilder } from './steps/Content.js';
@@ -30,12 +38,12 @@ const EMPTY_SELECTION = {
 };
 
 /**
- * Steps of a mode (D60). The welcome screen is not part of the indicator.
+ * Steps of a mode (D60), before extensions add theirs.
  *
  * @param {string} mode Wizard mode.
  * @return {Array<Object>} Steps.
  */
-const stepsFor = ( mode ) => {
+const coreSteps = ( mode ) => {
 	const status = {
 		id: 'status',
 		label: __( 'Status check', 'byebyebuilder' ),
@@ -80,6 +88,26 @@ const stepsFor = ( mode ) => {
 };
 
 /**
+ * Steps of a mode (D60). The welcome screen is not part of the indicator.
+ *
+ * Extensions (e.g. ByeByeBuilder Pro, D72) add steps with the JS filter
+ * `byebyebuilder.wizardSteps`. A step they add is an object with `id`,
+ * `label`, `component` (rendered with the wizard props, see App) and an
+ * optional `intro` ({ lead, notes }) for the step explanation (D69).
+ *
+ * @param {string} mode Wizard mode.
+ * @return {Array<Object>} Steps.
+ */
+const stepsFor = ( mode ) => {
+	const steps = applyFilters(
+		'byebyebuilder.wizardSteps',
+		coreSteps( mode ),
+		mode
+	);
+	return Array.isArray( steps ) ? steps : coreSteps( mode );
+};
+
+/**
  * Step that shows a run of a Complete removal phase.
  */
 const PHASE_STEPS = {
@@ -109,34 +137,118 @@ const startStep = () => {
 	return root && root.dataset.start === 'welcome' ? 'welcome' : 'status';
 };
 
+/**
+ * Whether a step comes after the scan and so needs its report.
+ *
+ * @param {string} step       Step ID.
+ * @param {string} wizardMode Wizard mode.
+ * @return {boolean} Needs the scan.
+ */
+const needsScan = ( step, wizardMode ) => {
+	if ( wizardMode === 'cleanup' ) {
+		return false;
+	}
+	const ids = stepsFor( wizardMode ).map( ( item ) => item.id );
+	return ids.indexOf( step ) > ids.indexOf( 'preview' );
+};
+
+/**
+ * Step to come back to after a reload, '' for none.
+ *
+ * @param {Object|null} saved Saved wizard state.
+ * @return {string} Step ID.
+ */
+const resumeStep = ( saved ) => {
+	const step = saved ? String( saved.step || '' ) : '';
+	if ( ! step || ! isResumable( step ) ) {
+		return '';
+	}
+	const wizardMode = saved.wizardMode || 'convert';
+	const isKnown = stepsFor( wizardMode ).some( ( item ) => item.id === step );
+	if ( ! isKnown ) {
+		return '';
+	}
+	const hasScan = Boolean( saved.scanRun );
+	return needsScan( step, wizardMode ) && ! hasScan ? 'preview' : step;
+};
+
 export default function App() {
+	// Choices from before a reload (sessionStorage, nothing on the site).
+	const [ saved ] = useState( loadWizard );
+	const restore = ( key, fallback ) =>
+		saved && saved[ key ] !== undefined ? saved[ key ] : fallback;
 	const [ status, setStatus ] = useState( null );
 	const [ error, setError ] = useState( '' );
-	const [ step, setStep ] = useState( startStep );
-	const [ wizardMode, setWizardMode ] = useState( 'convert' );
-	const [ backup, setBackup ] = useState( false );
-	const [ theme, setTheme ] = useState( '' );
-	const [ selection, setSelection ] = useState( EMPTY_SELECTION );
+	const [ step, setStep ] = useState(
+		() => resumeStep( saved ) || startStep()
+	);
+	const [ wizardMode, setWizardMode ] = useState( () =>
+		restore( 'wizardMode', 'convert' )
+	);
+	const [ backup, setBackup ] = useState( () => restore( 'backup', false ) );
+	const [ theme, setTheme ] = useState( () => restore( 'theme', '' ) );
+	const [ selection, setSelection ] = useState( () =>
+		restore( 'selection', EMPTY_SELECTION )
+	);
 	const [ scan, setScan ] = useState( null );
-	const [ picked, setPicked ] = useState( [] );
-	const [ reviewed, setReviewed ] = useState( false );
-	const [ mode, setMode ] = useState( 'overwrite' );
-	const [ customCss, setCustomCss ] = useState( 'migrate' );
+	const [ picked, setPicked ] = useState( () => restore( 'picked', [] ) );
+	const [ reviewed, setReviewed ] = useState( () =>
+		restore( 'reviewed', false )
+	);
+	const [ mode, setMode ] = useState( () => restore( 'mode', 'overwrite' ) );
+	const [ customCss, setCustomCss ] = useState( () =>
+		restore( 'customCss', 'migrate' )
+	);
+	// Header, footer and global elements are converted with the posts (D82).
+	const [ siteParts, setSiteParts ] = useState( () =>
+		restore( 'siteParts', true )
+	);
 	const [ runId, setRunId ] = useState( null );
 	// Run of the current Complete removal phase (freeze, finalise, cleanup).
 	const [ phaseRunId, setPhaseRunId ] = useState( null );
+	// Settings of extension steps, sent with the convert run (D72).
+	const [ extensions, setExtensions ] = useState( () =>
+		restore( 'extensions', {} )
+	);
+	// The saved scan report is fetched again before the wizard shows.
+	const [ restoring, setRestoring ] = useState( () =>
+		Boolean( saved && saved.scanRun && resumeStep( saved ) )
+	);
+
+	useEffect( () => {
+		if ( ! restoring ) {
+			return;
+		}
+		get( `/scans/${ saved.scanRun }`, { per_page: 5000 } )
+			.then( ( report ) => setScan( { ...report, key: saved.scanKey } ) )
+			.catch( () => {
+				// Scan gone (e.g. purged): scan again from the preview step.
+				setPicked( [] );
+				setStep( ( current ) =>
+					needsScan( current, saved.wizardMode || 'convert' )
+						? 'preview'
+						: current
+				);
+			} )
+			.finally( () => setRestoring( false ) );
+		// Runs once, on load.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [] );
 
 	useEffect( () => {
 		get( '/status' )
 			.then( ( response ) => {
 				setStatus( response );
-				setSelection( ( current ) => ( {
-					...current,
-					post_type: response.post_types.map(
-						( type ) => type.value
-					),
-					builder: defaultBuilder( response ),
-				} ) );
+				const hasSavedSelection = Boolean( saved && saved.selection );
+				if ( ! hasSavedSelection ) {
+					setSelection( ( current ) => ( {
+						...current,
+						post_type: response.post_types.map(
+							( type ) => type.value
+						),
+						builder: defaultBuilder( response ),
+					} ) );
+				}
 				const fromUrl = parseInt(
 					getQueryArg( window.location.href, 'run' ),
 					10
@@ -165,7 +277,52 @@ export default function App() {
 				}
 			} )
 			.catch( ( failure ) => setError( errorMessage( failure ) ) );
+		// Runs once, on load (`saved` never changes).
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [] );
+
+	// Remembers the choices while the wizard is before its run; a started run
+	// is reopened from the server instead, so the memory ends there.
+	useEffect( () => {
+		const isLoading = ! status || restoring;
+		if ( isLoading || step === 'welcome' ) {
+			return;
+		}
+		if ( ! isResumable( step ) ) {
+			forgetWizard();
+			return;
+		}
+		saveWizard( {
+			step,
+			wizardMode,
+			backup,
+			theme,
+			selection,
+			scanRun: scan ? scan.run.id : null,
+			scanKey: scan ? scan.key : '',
+			picked,
+			reviewed,
+			mode,
+			customCss,
+			siteParts,
+			extensions,
+		} );
+	}, [
+		status,
+		restoring,
+		step,
+		wizardMode,
+		backup,
+		theme,
+		selection,
+		scan,
+		picked,
+		reviewed,
+		mode,
+		customCss,
+		siteParts,
+		extensions,
+	] );
 
 	// After deactivating the builder (Cleanup), the new state shows on the next request.
 	const reloadStatus = () =>
@@ -195,7 +352,7 @@ export default function App() {
 			</Notice>
 		);
 	}
-	if ( ! status ) {
+	if ( ! status || restoring ) {
 		return <Spinner />;
 	}
 
@@ -214,6 +371,8 @@ export default function App() {
 			scan_run: scan.run.id,
 			post__in: picked.map( Number ),
 			wizard_mode: wizardMode,
+			site_parts: wizardMode === 'removal' || siteParts,
+			extensions,
 		} );
 		setRunId( created.id );
 		rememberRun( created.id );
@@ -226,17 +385,46 @@ export default function App() {
 		next();
 	};
 	const restart = () => {
+		forgetWizard();
 		rememberRun( null );
 		setRunId( null );
 		setPhaseRunId( null );
 		setScan( null );
 		setPicked( [] );
 		setBackup( false );
+		setSiteParts( true );
+		setExtensions( {} );
 		setStep( 'welcome' );
 	};
 
+	const setExtension = ( key, value ) =>
+		setExtensions( ( current ) => ( { ...current, [ key ]: value } ) );
+	const extensionStep = steps.find(
+		( item ) => item.id === step && typeof item.component === 'function'
+	);
+
 	let screen;
-	switch ( step ) {
+	switch ( extensionStep ? 'extension' : step ) {
+		case 'extension': {
+			const ExtensionStep = extensionStep.component;
+			screen = (
+				<ExtensionStep
+					StepCard={ StepCard }
+					status={ status }
+					mode={ wizardMode }
+					theme={ theme }
+					scan={ scan }
+					picked={ picked }
+					value={ extensions[ extensionStep.id ] }
+					setValue={ ( value ) =>
+						setExtension( extensionStep.id, value )
+					}
+					onBack={ back }
+					onNext={ next }
+				/>
+			);
+			break;
+		}
 		case 'mode':
 			screen = (
 				<Mode
@@ -289,6 +477,11 @@ export default function App() {
 					setPicked={ setPicked }
 					reviewed={ reviewed }
 					setReviewed={ setReviewed }
+					extensions={ extensions }
+					setExtension={ setExtension }
+					siteParts={ siteParts }
+					setSiteParts={ setSiteParts }
+					isRemoval={ wizardMode === 'removal' }
 					onBack={ back }
 					onNext={ next }
 				/>

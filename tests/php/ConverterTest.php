@@ -46,7 +46,13 @@ final class ConverterTest extends TestCase {
 	 * @param array<string, mixed> $page_settings Page settings.
 	 */
 	private static function convert( array $nodes, string $wp = '7.1', array $page_settings = array() ): ConversionResult {
-		$post = new WP_Post( (object) array( 'ID' => 0, 'post_type' => 'page', 'post_content' => '' ) );
+		$post = new WP_Post(
+			(object) array(
+				'ID'           => 0,
+				'post_type'    => 'page',
+				'post_content' => '',
+			)
+		);
 		$doc  = new Document( 0, 'avada', '7.17', $nodes, $page_settings );
 		return Converter::create( null, 'twentytwentyfive', true, array(), $wp )->convert( $doc, $post );
 	}
@@ -57,7 +63,25 @@ final class ConverterTest extends TestCase {
 	}
 
 	public function test_top_level_container_is_full_width_with_wide_content(): void {
-		$result = self::convert( array( self::node( 'container', array( 'layout' => 'legacy' ), array( self::node( 'heading', array( 'text' => 'Hi', 'level' => 2 ), array(), '0/0' ) ) ) ) );
+		$result = self::convert(
+			array(
+				self::node(
+					'container',
+					array( 'layout' => 'legacy' ),
+					array(
+						self::node(
+							'heading',
+							array(
+								'text'  => 'Hi',
+								'level' => 2,
+							),
+							array(),
+							'0/0'
+						),
+					)
+				),
+			)
+		);
 		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
 		$this->assertStringContainsString( '<!-- wp:group {"layout":{"type":"constrained","contentSize":"var(\\u002d\\u002dwp\\u002d\\u002dstyle\\u002d\\u002dglobal\\u002d\\u002dwide-size)"},"align":"full"} -->', $result->markup );
 		$this->assertSame( array( 'mapped' => 2 ), $result->counts() );
@@ -79,12 +103,187 @@ final class ConverterTest extends TestCase {
 		$this->assertStringContainsString( 'columns wider than 100% split into rows', implode( ' ', $result->rows[0]['notes'] ) );
 	}
 
+	public function test_columns_stack_per_viewport_like_the_source(): void {
+		$spacer  = self::node(
+			'column',
+			array(
+				'width'        => '16.67%',
+				'tablet_width' => '100%',
+				'mobile_width' => '100%',
+			),
+			array(),
+			'0/0'
+		);
+		$content = self::node(
+			'column',
+			array(
+				'width'        => '66.67%',
+				'tablet_width' => '100%',
+				'mobile_width' => '100%',
+			),
+			array( self::node( 'heading', array( 'text' => 'Hi' ), array(), '0/1/0' ) ),
+			'0/1'
+		);
+		$row     = self::node( 'columns', array(), array( $spacer, $content, $spacer ), '0' );
+		$new     = self::convert( array( $row ), '7.2' );
+		$this->assertTrue( $new->is_valid(), implode( '; ', $new->errors ) );
+		$this->assertStringContainsString( '"@tablet":{"css":"\u0026.wp-block-columns { flex-wrap: wrap !important; }', $new->markup );
+		$this->assertStringContainsString( '"@mobile":{"css":"\u0026.wp-block-columns \u003e .wp-block-column:empty { display: none; }"}', $new->markup );
+		$this->assertSame( 3, substr_count( $new->markup, '<!-- wp:column {' ) );
+
+		$old = self::convert( array( $row ), '7.1' );
+		$this->assertStringNotContainsString( '@tablet', $old->markup );
+		$this->assertContains( 'tablet column stacking', array_column( (array) $old->rows[0]['dropped'], 'label' ) );
+
+		$kept = self::node(
+			'column',
+			array(
+				'width'        => '50%',
+				'tablet_width' => '50%',
+				'mobile_width' => '100%',
+			),
+			array( self::node( 'heading', array( 'text' => 'A' ), array(), '0/0/0' ) ),
+			'0/0'
+		);
+		$same = self::convert( array( self::node( 'columns', array(), array( $kept, $kept ), '0' ) ), '7.2' );
+		$this->assertStringContainsString( '<!-- wp:columns -->', $same->markup );
+	}
+
+	public function test_icon_with_svg_becomes_inline_html(): void {
+		$icon   = self::node(
+			'icon',
+			array(
+				'icon'  => 'awb-yoga-peace',
+				'svg'   => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><path d="M0 0z"></path></svg>',
+				'size'  => '80px',
+				'color' => '#ffffff',
+				'align' => 'center',
+			)
+		);
+		$result = self::convert( array( $icon ) );
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertStringContainsString( '<div class="bbb-icon" style="line-height:0;text-align:center;color:#ffffff"><svg width="80px" height="80px" fill="currentColor" xmlns=', $result->markup );
+		$this->assertSame( 'mapped', $result->rows[0]['result'] );
+	}
+
+	public function test_trailing_paragraph_margin_goes_on_the_last_paragraph(): void {
+		$text   = self::node(
+			'text',
+			array(
+				'html'            => '<p>One</p><p>Two</p>',
+				'trailing_margin' => '20px',
+			)
+		);
+		$result = self::convert( array( $text ) );
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertSame( 1, substr_count( $result->markup, '"margin":{"bottom":"20px"}' ) );
+		$this->assertStringContainsString( '<p style="margin-bottom:20px">Two</p>', $result->markup );
+		$list = self::convert(
+			array(
+				self::node(
+					'text',
+					array(
+						'html'            => '<ul><li>a</li></ul>',
+						'trailing_margin' => '20px',
+					)
+				),
+			)
+		);
+		$this->assertStringNotContainsString( '20px', $list->markup );
+	}
+
+	public function test_text_alignment_goes_onto_the_blocks_of_a_multi_block_text(): void {
+		$styles = ( new StyleSet() )->set( 'base', 'typography.textAlign', 'right' );
+		$result = self::convert( array( self::node( 'text', array( 'html' => '<p>One</p><p>Two</p>' ), array(), '0', $styles ) ) );
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertSame( 2, substr_count( $result->markup, '"textAlign":"right"' ) );
+		$this->assertNotContains( 'text alignment', array_column( (array) $result->rows[0]['dropped'], 'label' ) );
+	}
+
+	public function test_elementor_boxed_containers_and_child_widths(): void {
+		$widget  = static fn( string $id, array $settings ): array => array(
+			'id'         => $id,
+			'elType'     => 'widget',
+			'widgetType' => 'text-editor',
+			'settings'   => array( 'editor' => '<p>' . $id . '</p>' ) + $settings,
+			'elements'   => array(),
+		);
+		$custom  = static fn( int $size ): array => array(
+			'_element_width'        => 'initial',
+			'_element_custom_width' => array(
+				'unit' => '%',
+				'size' => $size,
+			),
+		);
+		$row     = array(
+			'id'       => 'r1',
+			'elType'   => 'container',
+			'settings' => array(
+				'flex_direction' => 'row',
+				'content_width'  => 'full',
+			),
+			'elements' => array( $widget( 'a', $custom( 50 ) ), $widget( 'b', $custom( 50 ) ) ),
+		);
+		$section = array(
+			'id'       => 's1',
+			'elType'   => 'container',
+			'settings' => array( 'flex_direction' => 'column' ),
+			'elements' => array( $row, $widget( 'c', $custom( 80 ) + array( '_flex_align_self' => 'center' ) ) ),
+		);
+		$nodes   = ( new \ReflectionMethod( ElementorAdapter::class, 'nodes' ) )->invoke( new ElementorAdapter(), array( $section ), '' );
+		$result  = self::convert( $nodes, '7.2' );
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertStringContainsString( '"layout":{"type":"constrained","contentSize":"1140px"}', $result->markup, 'boxed column container flows like blocks' );
+		$this->assertSame( 2, substr_count( $result->markup, '"layout":{"selfStretch":"fixed","flexSize":"50%"}' ) );
+		$this->assertStringContainsString( '"layout":{"type":"constrained","contentSize":"80%","justifyContent":"center"}', $result->markup, 'custom width in a column is a box' );
+	}
+
+	public function test_template_of_a_converted_site_part_becomes_a_template_part(): void {
+		$post   = new WP_Post(
+			(object) array(
+				'ID'           => 0,
+				'post_type'    => 'page',
+				'post_content' => '',
+			)
+		);
+		$doc    = new Document( 0, 'elementor', '4.0', array( self::node( 'global', array( 'ref' => 230 ) ) ), array() );
+		$parts  = array(
+			230 => array(
+				'slug' => 'header-elementor',
+				'area' => 'header',
+			),
+		);
+		$result = Converter::create( null, 'twentytwentyfive', true, array(), '7.1' )->with_parts( $parts )->convert( $doc, $post );
+		$this->assertStringContainsString( '<!-- wp:template-part {"slug":"header-elementor","tagName":"header"} /-->', $result->markup );
+	}
+
+	public function test_post_grid_keeps_menu_order(): void {
+		$grid   = self::node(
+			'post_grid',
+			array(
+				'title' => true,
+				'query' => array( 'orderby' => 'menu_order' ),
+			)
+		);
+		$result = self::convert( array( $grid ) );
+		$this->assertStringContainsString( '"orderBy":"menu_order"', $result->markup );
+		$this->assertNotContains( 'order by menu_order', array_column( (array) $result->rows[0]['dropped'], 'label' ) );
+	}
+
 	public function test_heading_link_and_text_styles(): void {
 		$styles = ( new StyleSet() )->set( 'base', 'typography.fontSize', '22px' );
 		$boxed  = ( new StyleSet() )->set( 'base', 'spacing.padding.top', '13px' );
 		$result = self::convert(
 			array(
-				self::node( 'heading', array( 'text' => 'Go', 'level' => 3, 'link' => 'https://example.test/', 'target' => '_blank' ) ),
+				self::node(
+					'heading',
+					array(
+						'text'   => 'Go',
+						'level'  => 3,
+						'link'   => 'https://example.test/',
+						'target' => '_blank',
+					)
+				),
 				self::node( 'text', array( 'html' => 'Styled' ), array(), '1', $styles ),
 				self::node( 'text', array( 'html' => 'Boxed' ), array(), '2', $boxed ),
 			)
@@ -139,7 +338,14 @@ final class ConverterTest extends TestCase {
 		$this->assertFalse( $caps->supports_anchor( 'core/embed' ) );
 		$this->assertTrue( Capabilities::for_site( '7.0' )->supports_anchor( 'core/embed' ) );
 		$this->assertFalse( Capabilities::for_site( '7.1' )->supports_anchor( 'core/html' ) );
-		$video = self::node( 'video', array( 'host' => 'youtube', 'url' => 'https://www.youtube.com/watch?v=x', 'anchor' => 'clip' ) );
+		$video = self::node(
+			'video',
+			array(
+				'host'   => 'youtube',
+				'url'    => 'https://www.youtube.com/watch?v=x',
+				'anchor' => 'clip',
+			)
+		);
 		$this->assertStringNotContainsString( 'clip', self::convert( array( $video ), '6.9' )->markup );
 		$this->assertStringContainsString( 'id="clip"', self::convert( array( $video ), '7.0' )->markup );
 	}

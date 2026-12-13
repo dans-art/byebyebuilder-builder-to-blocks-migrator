@@ -55,6 +55,7 @@ final class AvadaStyles {
 		'background_position'            => 'background.position',
 		'background_size'                => 'background.size',
 		'content_align'                  => 'typography.textAlign',
+		'content_alignment'              => 'typography.textAlign',
 		'fusion_font_family_title_font'  => 'typography.fontFamily',
 		'fusion_font_family_text_font'   => 'typography.fontFamily',
 		'fusion_font_variant_title_font' => 'typography.fontWeight',
@@ -102,14 +103,11 @@ final class AvadaStyles {
 		if ( $has_shadow ) {
 			$styles->set( 'base', 'shadow', 'custom' );
 		}
-		$gradient_start   = (string) ( $atts['gradient_start_color'] ?? '' );
-		$gradient_end     = (string) ( $atts['gradient_end_color'] ?? '' );
-		$is_gradient_type = 'gradient' === ( $atts['background_type'] ?? '' );
-		$has_both_stops   = '' !== $gradient_start && '' !== $gradient_end;
-		$stops_differ     = $gradient_start !== $gradient_end;
-		$is_gradient      = $is_gradient_type || ( $has_both_stops && $stops_differ );
-		if ( $is_gradient ) {
-			$styles->set( 'base', 'color.gradient', 'linear-gradient' );
+		$gradient = self::gradient( $atts, $colors );
+		if ( '' !== $gradient ) {
+			// Over an image the gradient is a layer of the background (WP 7.1+).
+			$has_image = '' !== trim( (string) ( $atts['background_image'] ?? '' ) );
+			$styles->set( 'base', $has_image ? 'background.gradient' : 'color.gradient', $gradient );
 		}
 		self::effects( $atts, $styles );
 		$hover_color = $atts['hover_color'] ?? $atts['link_hover_color'] ?? '';
@@ -117,6 +115,41 @@ final class AvadaStyles {
 			$styles->set( 'hover', 'color.text', $colors->resolve( $hover_color ) );
 		}
 		return $styles;
+	}
+
+	/**
+	 * CSS gradient of an element, as Avada builds it
+	 * (Fusion_Builder_Gradient_Helper::get_gradient_string()): a gradient
+	 * exists once either stop is set; a missing stop is transparent. ''
+	 * when there is none or a stop cannot be resolved.
+	 *
+	 * @param array<string, string> $atts   Attributes.
+	 * @param AvadaGlobals          $colors Global value resolver.
+	 */
+	private static function gradient( array $atts, AvadaGlobals $colors ): string {
+		$start = trim( (string) ( $atts['gradient_start_color'] ?? '' ) );
+		$end   = trim( (string) ( $atts['gradient_end_color'] ?? '' ) );
+		if ( '' === $start && '' === $end ) {
+			return '';
+		}
+		$transparent = 'rgba(255,255,255,0)';
+		$start       = '' !== $start ? $colors->resolve( $start ) : $transparent;
+		$end         = '' !== $end ? $colors->resolve( $end ) : $transparent;
+		$unresolved  = str_contains( $start . $end, 'var(' );
+		$both_clear  = $transparent === $start && $transparent === $end;
+		if ( $unresolved || $both_clear ) {
+			return '';
+		}
+		$start_position = (string) ( $atts['gradient_start_position'] ?? '0' );
+		$end_position   = (string) ( $atts['gradient_end_position'] ?? '100' );
+		$stops          = sprintf( '%s %s%%,%s %s%%', $start, '' !== $start_position ? $start_position : '0', $end, '' !== $end_position ? $end_position : '100' );
+		$is_radial      = 'radial' === ( $atts['gradient_type'] ?? 'linear' );
+		if ( $is_radial ) {
+			$direction = (string) ( $atts['radial_direction'] ?? 'center center' );
+			return sprintf( 'radial-gradient(circle at %s,%s)', '' !== $direction ? $direction : 'center center', $stops );
+		}
+		$angle = (string) ( $atts['linear_angle'] ?? '180' );
+		return sprintf( 'linear-gradient(%sdeg,%s)', '' !== $angle ? $angle : '180', $stops );
 	}
 
 	/**

@@ -43,16 +43,17 @@ final class MapContext {
 	/**
 	 * Creates the context.
 	 *
-	 * @param Capabilities    $caps     Target capabilities.
-	 * @param Factory         $factory  Block factory.
-	 * @param StyleMapper     $styles   Style mapper.
-	 * @param HtmlToBlocks    $html     HTML splitter.
-	 * @param \Closure        $convert  fn( Node ): Block[] – converts a child node (own report row).
-	 * @param \Closure        $render   fn( Node ): Block[] – builder-rendered fallback.
-	 * @param array<int, int> $patterns Source template ID → wp_block ID.
-	 * @param \WP_Post|null   $post     Post being converted.
-	 * @param \Closure|null   $document fn( int ): Node[] – nodes of another builder document (loop items, post cards).
-	 * @param Menus|null      $menus    Classic menu → wp_navigation service (null: nothing is created).
+	 * @param Capabilities                                  $caps     Target capabilities.
+	 * @param Factory                                       $factory  Block factory.
+	 * @param StyleMapper                                   $styles   Style mapper.
+	 * @param HtmlToBlocks                                  $html     HTML splitter.
+	 * @param \Closure                                      $convert  fn( Node ): Block[] – converts a child node (own report row).
+	 * @param \Closure                                      $render   fn( Node ): Block[] – builder-rendered fallback.
+	 * @param array<int, int>                               $patterns Source template ID → wp_block ID.
+	 * @param \WP_Post|null                                 $post     Post being converted.
+	 * @param \Closure|null                                 $document fn( int ): Node[] – nodes of another builder document (loop items, post cards).
+	 * @param Menus|null                                    $menus    Classic menu → wp_navigation service (null: nothing is created).
+	 * @param array<int, array{slug: string, area: string}> $parts Source template ID → template part.
 	 */
 	public function __construct(
 		public readonly Capabilities $caps,
@@ -65,6 +66,7 @@ final class MapContext {
 		public readonly ?\WP_Post $post = null,
 		private readonly ?\Closure $document = null,
 		private readonly ?Menus $menus = null,
+		private readonly array $parts = array(),
 	) {}
 
 	/**
@@ -269,6 +271,16 @@ final class MapContext {
 	 */
 	public function drop( string $label, ?string $unlock = null ): void {
 		$this->report()?->drop( $label, $unlock );
+	}
+
+	/**
+	 * Template part converted from a builder template (slug, area), null if none.
+	 *
+	 * @param int $source_id Builder template ID.
+	 * @return array{slug: string, area: string}|null
+	 */
+	public function part( int $source_id ): ?array {
+		return $this->parts[ $source_id ] ?? null;
 	}
 
 	/**

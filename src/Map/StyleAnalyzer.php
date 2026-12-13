@@ -11,6 +11,7 @@ namespace ByeByeBuilder\Map;
 
 use ByeByeBuilder\Capabilities\Capabilities;
 use ByeByeBuilder\IR\Node;
+use ByeByeBuilder\Pro;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -18,6 +19,12 @@ defined( 'ABSPATH' ) || exit;
  * A style value is kept only if the target block declares support for it.
  */
 final class StyleAnalyzer {
+
+	/**
+	 * Effects ByeByeBuilder Pro converts (D74); without it they are noted
+	 * “Needs ByeByeBuilder Pro”.
+	 */
+	public const PRO_EFFECTS = array( 'animation', 'hover_animation', 'hover' );
 
 	/**
 	 * StyleSet property prefix → [ support paths (any), report label ].
@@ -43,8 +50,10 @@ final class StyleAnalyzer {
 		'border.style'              => array( array( array( '__experimentalBorder', 'style' ), array( 'border', 'style' ) ), 'border' ),
 		'border'                    => array( array( array( '__experimentalBorder', 'width' ), array( 'border', 'width' ) ), 'border' ),
 		'dimensions.minHeight'      => array( array( array( 'dimensions', 'minHeight' ) ), 'min height' ),
+		'background.gradient'       => array( array( array( 'background', 'gradient' ) ), 'gradient' ),
 		'background'                => array( array( array( 'background', 'backgroundImage' ) ), 'background image' ),
 		'shadow'                    => array( array( array( 'shadow' ) ), 'box shadow' ),
+		'layout'                    => array( array(), 'element width' ),
 	);
 
 	/**
@@ -86,8 +95,22 @@ final class StyleAnalyzer {
 		if ( array() !== $node->styles->get( 'hover' ) ) {
 			$dropped['hover styles'] = null;
 		}
-		foreach ( $node->styles->effects() as $label ) {
-			$dropped[ $label ] = null;
+		/**
+		 * Effect keys an extension converts itself, so they are not reported as
+		 * dropped (e.g. ByeByeBuilder Pro's animations, D74).
+		 *
+		 * @param string[] $effects Effect keys (StyleSet::add_effect()).
+		 */
+		$handled = (array) apply_filters( 'byebyebuilder_handled_effects', array() );
+		foreach ( $node->styles->effects() as $key => $label ) {
+			$is_handled = in_array( $key, $handled, true );
+			if ( $is_handled ) {
+				continue;
+			}
+			$is_pro_effect          = in_array( $key, self::PRO_EFFECTS, true );
+			$needs_pro              = $is_pro_effect && ! Pro::is_active();
+			$full_label             = $needs_pro ? $label . ' (' . Pro::NOTE . ')' : $label;
+			$dropped[ $full_label ] = null;
 		}
 		$has_css      = '' !== $node->styles->custom_css();
 		$supports_css = $caps->has_feature( 'block_custom_css' );
@@ -176,6 +199,15 @@ final class StyleAnalyzer {
 		$supports_background = $caps->has_feature( 'background_image' );
 		if ( $is_background && ! $supports_background ) {
 			return array( false, $label );
+		}
+		$is_layered_gradient = 'background.gradient' === $property;
+		if ( $is_layered_gradient && ! $caps->has_feature( 'background_gradient' ) ) {
+			return array( false, $label );
+		}
+		// Child layout (width inside a flex row) applies to every block (layout support).
+		$is_child_layout = str_starts_with( $property, 'layout.' );
+		if ( $is_child_layout ) {
+			return array( true, $label );
 		}
 		if ( null === $type ) {
 			return array( false, $label );

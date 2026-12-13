@@ -60,6 +60,13 @@ final class Converter {
 	private readonly Factory $factory;
 
 	/**
+	 * Source template ID → template part (slug, area) for templates that became theme parts.
+	 *
+	 * @var array<int, array{slug: string, area: string}>
+	 */
+	private array $parts = array();
+
+	/**
 	 * Creates the converter.
 	 *
 	 * @param MapperRegistry     $registry    Mappers.
@@ -101,6 +108,17 @@ final class Converter {
 	}
 
 	/**
+	 * Template parts the theme conversion creates, so references to their
+	 * source templates become template-part blocks.
+	 *
+	 * @param array<int, array{slug: string, area: string}> $parts Source template ID → slug and area.
+	 */
+	public function with_parts( array $parts ): self {
+		$this->parts = $parts;
+		return $this;
+	}
+
+	/**
 	 * Converts a document.
 	 *
 	 * @param Document $document Document.
@@ -119,12 +137,23 @@ final class Converter {
 			$this->patterns,
 			$post,
 			\Closure::fromCallable( array( $this, 'document_nodes' ) ),
-			$this->menus
+			$this->menus,
+			$this->parts
 		);
 		$blocks     = array();
 		foreach ( $document->nodes as $node ) {
 			$blocks = array_merge( $blocks, $this->node( $node ) );
 		}
+		/**
+		 * Filters all blocks of a converted document, before the page CSS is
+		 * applied, e.g. to add a block at the end of the page (D74).
+		 *
+		 * @param Block[]    $blocks   Blocks.
+		 * @param Document   $document Document.
+		 * @param \WP_Post   $post     Post.
+		 * @param MapContext $ctx      Context.
+		 */
+		$blocks = array_values( array_filter( (array) apply_filters( 'byebyebuilder_document_blocks', $blocks, $document, $post, $this->ctx ), static fn( $block ): bool => $block instanceof Block ) );
 		$result = new ConversionResult();
 		$blocks = $this->page_css( $blocks, (string) ( $document->page_settings['custom_css'] ?? '' ), $result );
 		$markup = Serializer::serialize( $blocks );

@@ -72,8 +72,14 @@ final class TemplateBuilder {
 	 * @return array{markup: string, base: string, errors: array<int, string>}
 	 */
 	private function with_body( array $template, array $title_bar, array $body ): array {
+		// A body that places the header / footer itself (e.g. an Elementor template widget)
+		// keeps those parts, moved out of <main>; the condition-based parts are not added again.
+		$found  = array();
+		$body   = $this->take_parts( $body, $found );
 		$blocks = array();
-		if ( '' !== $template['header'] ) {
+		if ( isset( $found['header'] ) ) {
+			$blocks[] = $found['header'];
+		} elseif ( '' !== $template['header'] ) {
 			$blocks[] = $this->part_block( $template['header'], 'header' );
 		}
 		$blocks[] = $this->factory->make(
@@ -84,7 +90,9 @@ final class TemplateBuilder {
 			),
 			array_merge( $title_bar, $body )
 		);
-		if ( '' !== $template['footer'] ) {
+		if ( isset( $found['footer'] ) ) {
+			$blocks[] = $found['footer'];
+		} elseif ( '' !== $template['footer'] ) {
 			$blocks[] = $this->part_block( $template['footer'], 'footer' );
 		}
 		$markup = Serializer::serialize( $blocks );
@@ -93,6 +101,38 @@ final class TemplateBuilder {
 			'base'   => '',
 			'errors' => Serializer::round_trip_errors( $markup, $blocks ),
 		);
+	}
+
+	/**
+	 * Removes header / footer template-part blocks from a block tree (first of
+	 * each area wins) and empties wrappers left without content.
+	 *
+	 * @param array<int, Block>    $blocks Blocks.
+	 * @param array<string, Block> $found  Area → part block (by reference).
+	 * @return array<int, Block>
+	 */
+	private function take_parts( array $blocks, array &$found ): array {
+		$kept = array();
+		foreach ( $blocks as $block ) {
+			$area     = (string) ( $block->attrs['tagName'] ?? '' );
+			$is_area  = in_array( $area, array( 'header', 'footer' ), true );
+			$is_part  = 'core/template-part' === $block->name;
+			$is_frame = $is_part && $is_area;
+			if ( $is_frame ) {
+				$found[ $area ] ??= $block;
+				continue;
+			}
+			if ( array() === $block->inner_blocks ) {
+				$kept[] = $block;
+				continue;
+			}
+			$inner = $this->take_parts( $block->inner_blocks, $found );
+			if ( array() === $inner ) {
+				continue;
+			}
+			$kept[] = count( $inner ) === count( $block->inner_blocks ) ? $block : $this->factory->make( $block->name, $block->input, $inner );
+		}
+		return $kept;
 	}
 
 	/**

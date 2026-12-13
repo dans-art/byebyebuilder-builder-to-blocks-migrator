@@ -521,6 +521,7 @@ final class Controller {
 				'environment' => $run['environment'],
 				'summary'     => $run['report'],
 				'elements'    => ReportExporter::element_rows( $run ),
+				'by_post'     => ReportExporter::post_elements( (int) $run['id'] ),
 				'posts'       => $page,
 			)
 		);
@@ -593,11 +594,19 @@ final class Controller {
 					'post__in'     => (array) $request['post__in'],
 					'scan_run'     => (int) $request['scan_run'],
 					'wizard_mode'  => (string) $request['wizard_mode'],
+					'site_parts'   => (bool) $request['site_parts'],
 				)
 			);
 			$selection = ( new ConvertRun( 0, $options ) )->select();
 		} catch ( \InvalidArgumentException | \RuntimeException $error ) {
 			return new WP_Error( 'byebyebuilder_options', $error->getMessage(), array( 'status' => 400 ) );
+		}
+		$extensions = self::run_extensions( (array) $request['extensions'] );
+		if ( $extensions instanceof WP_Error ) {
+			return $extensions;
+		}
+		if ( array() !== $extensions ) {
+			$options['extensions'] = $extensions;
 		}
 		$skipped = self::skipped_rows( $selection['skipped'] );
 		if ( array() === $selection['posts'] ) {
@@ -643,10 +652,14 @@ final class Controller {
 			)
 		);
 		$created = ItemActions::run_created( (int) $run['id'] );
+		$preview = self::preview_theme( $run );
 		return new WP_REST_Response(
 			array(
 				'run'           => self::run_summary( $run ),
-				'items'         => self::run_items( (int) $run['id'] ),
+				'preview_theme' => $preview,
+				'preview_name'  => '' !== $preview ? (string) wp_get_theme( $preview )->get( 'Name' ) : '',
+				'home_url'      => self::with_preview( home_url( '/' ), $preview ),
+				'items'         => self::run_items( (int) $run['id'], $preview ),
 				'created'       => ItemActions::created_counts( $created ),
 				'created_items' => ItemActions::created_summary( $created ),
 				'log'           => array_map( array( self::class, 'log_row' ), $log ),
@@ -665,7 +678,14 @@ final class Controller {
 		if ( null === $run ) {
 			return self::not_found();
 		}
-		$is_background = in_array( $run['type'], array( 'convert', CleanupRun::TYPE, FreezeRun::TYPE, FinaliseRun::TYPE ), true );
+		/**
+		 * Run types that work in steps and may be ticked from the wizard;
+		 * extensions add theirs (Pro: the AI run).
+		 *
+		 * @param string[] $types Run types.
+		 */
+		$stepped_types = (array) apply_filters( 'byebyebuilder_stepped_run_types', array( 'convert', CleanupRun::TYPE, FreezeRun::TYPE, FinaliseRun::TYPE ) );
+		$is_background = in_array( $run['type'], $stepped_types, true );
 		if ( $is_background ) {
 			JobRunner::tick( (int) $run['id'] );
 		}
@@ -802,6 +822,28 @@ final class Controller {
 	}
 
 	/**
+	 * Settings of extension steps for the run options (D72).
+	 *
+	 * @param array<string, mixed> $raw Settings as sent by the wizard.
+	 * @return array<string, mixed>|WP_Error
+	 */
+	private static function run_extensions( array $raw ) {
+		/**
+		 * Validates the settings extension steps sent with a convert run (D72).
+		 * Only keys an extension returns are stored in the run options; the
+		 * rest is dropped. Return a WP_Error to refuse the run.
+		 *
+		 * @param array<string, mixed>|WP_Error $extensions Accepted settings, by step ID, or an error.
+		 * @param array<string, mixed>          $raw        Settings as sent by the wizard.
+		 */
+		$extensions = apply_filters( 'byebyebuilder_run_extensions', array(), $raw );
+		if ( $extensions instanceof WP_Error ) {
+			return $extensions;
+		}
+		return is_array( $extensions ) ? $extensions : array();
+	}
+
+	/**
 	 * Arguments of POST /runs.
 	 *
 	 * @return array<string, array<string, mixed>>
@@ -842,6 +884,14 @@ final class Controller {
 				'type'    => 'string',
 				'enum'    => array( 'convert', 'removal' ),
 				'default' => 'convert',
+			),
+			'site_parts'   => array(
+				'type'    => 'boolean',
+				'default' => true,
+			),
+			'extensions'   => array(
+				'type'    => 'object',
+				'default' => array(),
 			),
 		);
 	}
@@ -972,10 +1022,11 @@ final class Controller {
 	/**
 	 * Review rows for a run's posts.
 	 *
-	 * @param int $run_id Run ID.
+	 * @param int    $run_id  Run ID.
+	 * @param string $preview Theme the converted posts are viewed with ('' = the active one).
 	 * @return array<int, array<string, mixed>>
 	 */
-	private static function run_items( int $run_id ): array {
+	private static function run_items( int $run_id, string $preview = '' ): array {
 		$rows = array();
 		foreach ( Items::for_run( $run_id, 'post' ) as $item ) {
 			$post_id   = (int) $item['object_id'];
@@ -999,13 +1050,39 @@ final class Controller {
 				'dropped'      => (array) ( $report['dropped'] ?? array() ),
 				'page_css'     => (string) ( $report['page_css_reported'] ?? '' ),
 				'error'        => (string) ( $item['error'] ?? '' ),
-				'view_url'     => self::view_url( $shown_id ),
+				'view_url'     => self::with_preview( self::view_url( $shown_id ), $preview ),
 				'edit_url'     => (string) get_edit_post_link( $shown_id, 'raw' ),
 				'original_url' => $is_copy ? (string) get_permalink( $post_id ) : '',
 				'has_snapshot' => null !== $item['snapshot_content'],
 			);
 		}
 		return $rows;
+	}
+
+	/**
+	 * The target theme of a convert run when it is not the active theme: the
+	 * converted posts use its presets and templates, so they are viewed with
+	 * WordPress's theme preview (`wp_theme_preview`) until it is activated.
+	 *
+	 * @param array<string, mixed> $run Run.
+	 */
+	private static function preview_theme( array $run ): string {
+		$target       = (string) ( $run['options']['target_theme'] ?? '' );
+		$is_installed = '' !== $target && wp_get_theme( $target )->exists();
+		$is_active    = get_stylesheet() === $target;
+		$can_preview  = current_user_can( 'switch_themes' );
+		return $is_installed && ! $is_active && $can_preview ? $target : '';
+	}
+
+	/**
+	 * A front-end URL shown with the theme preview.
+	 *
+	 * @param string $url     URL ('' stays '').
+	 * @param string $preview Theme ('' = none).
+	 */
+	private static function with_preview( string $url, string $preview ): string {
+		$has_both = '' !== $url && '' !== $preview;
+		return $has_both ? add_query_arg( 'wp_theme_preview', $preview, $url ) : $url;
 	}
 
 	/**

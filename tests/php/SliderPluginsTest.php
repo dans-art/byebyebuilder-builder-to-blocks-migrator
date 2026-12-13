@@ -1,0 +1,115 @@
+<?php
+/**
+ * Sliders of separate slider plugins stay with that plugin (D75). Posts are
+ * built in memory; Elementor data is served through a meta filter.
+ *
+ * @package ByeByeBuilder
+ */
+
+declare(strict_types=1);
+
+namespace ByeByeBuilder\Tests;
+
+use ByeByeBuilder\IR\Node;
+use ByeByeBuilder\Source\Avada\AvadaAdapter;
+use ByeByeBuilder\Source\Elementor\ElementorAdapter;
+use ByeByeBuilder\Source\SliderPlugins;
+use PHPUnit\Framework\TestCase;
+
+final class SliderPluginsTest extends TestCase {
+
+	private const POST_ID = 987654321;
+
+	private static function post( string $content ): \WP_Post {
+		return new \WP_Post(
+			(object) array(
+				'ID'           => self::POST_ID,
+				'post_type'    => 'page',
+				'post_status'  => 'publish',
+				'post_content' => $content,
+				'filter'       => 'raw',
+			)
+		);
+	}
+
+	/**
+	 * All nodes of a tree, depth first.
+	 *
+	 * @param array<int, Node> $nodes Nodes.
+	 * @return array<int, Node>
+	 */
+	private static function flatten( array $nodes ): array {
+		$all = array();
+		foreach ( $nodes as $node ) {
+			$all[] = $node;
+			array_push( $all, ...self::flatten( $node->children ) );
+		}
+		return $all;
+	}
+
+	public function test_widget_with_stored_shortcode_keeps_it(): void {
+		$text = SliderPlugins::elementor_shortcode( 'slider_revolution', array( 'shortcode' => '[rev_slider alias="home"][/rev_slider]' ) );
+		$this->assertSame( '[rev_slider alias="home"]', $text );
+	}
+
+	public function test_widget_with_id_builds_the_shortcode(): void {
+		$this->assertSame( '[layerslider id="3"]', SliderPlugins::elementor_shortcode( 'layerslider', array( 'identifier' => '3' ) ) );
+		$this->assertSame( '[smartslider3 slider="7"]', SliderPlugins::elementor_shortcode( 'smartslider', array( 'smartsliderid' => 7 ) ) );
+	}
+
+	public function test_other_widgets_and_empty_settings_are_ignored(): void {
+		$this->assertSame( '', SliderPlugins::elementor_shortcode( 'heading', array( 'title' => '[rev_slider alias="x"]' ) ) );
+		$this->assertSame( '', SliderPlugins::elementor_shortcode( 'slider_revolution', array() ) );
+	}
+
+	public function test_avada_slider_plugin_elements_stay_shortcodes(): void {
+		$content = '[fusion_builder_container][fusion_builder_row][fusion_builder_column type="1_1"][rev_slider alias="home"][/rev_slider][/fusion_builder_column][fusion_builder_column type="1_1"][layerslider id="2"][/fusion_builder_column][/fusion_builder_row][/fusion_builder_container]';
+		$nodes   = self::flatten( ( new AvadaAdapter() )->parse( self::post( $content ) )->nodes );
+		$codes   = array();
+		foreach ( $nodes as $node ) {
+			if ( 'shortcode' === $node->type ) {
+				$codes[] = (string) $node->props['tag'];
+			}
+		}
+		$this->assertSame( array( 'rev_slider', 'layerslider' ), $codes );
+	}
+
+	public function test_elementor_slider_widget_becomes_shortcode_node(): void {
+		$data   = array(
+			array(
+				'id'       => 'c1',
+				'elType'   => 'container',
+				'settings' => array(),
+				'elements' => array(
+					array(
+						'id'         => 'w1',
+						'elType'     => 'widget',
+						'widgetType' => 'smartslider',
+						'settings'   => array( 'smartsliderid' => '5' ),
+						'elements'   => array(),
+					),
+				),
+			),
+		);
+		$filter = static function ( $value, $object_id, $meta_key ) use ( $data ) {
+			if ( self::POST_ID !== (int) $object_id ) {
+				return $value;
+			}
+			$values = array(
+				'_elementor_data'      => wp_json_encode( $data ),
+				'_elementor_edit_mode' => 'builder',
+				'_elementor_version'   => '3.30.0',
+			);
+			return array_key_exists( $meta_key, $values ) ? array( $values[ $meta_key ] ) : $value;
+		};
+		add_filter( 'get_post_metadata', $filter, 10, 3 );
+		try {
+			$nodes = self::flatten( ( new ElementorAdapter() )->parse( self::post( '' ) )->nodes );
+		} finally {
+			remove_filter( 'get_post_metadata', $filter, 10 );
+		}
+		$sliders = array_values( array_filter( $nodes, static fn( Node $node ): bool => 'shortcode' === $node->type ) );
+		$this->assertCount( 1, $sliders );
+		$this->assertSame( '[smartslider3 slider="5"]', $sliders[0]->props['text'] );
+	}
+}

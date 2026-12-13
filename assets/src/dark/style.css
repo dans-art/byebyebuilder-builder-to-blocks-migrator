@@ -267,6 +267,11 @@ body.byebyebuilder-dark progress {
 	accent-color: var(--wp-admin-theme-color, #3858e9);
 }
 
+/* Mode slider labels */
+body.byebyebuilder-dark .byebyebuilder-mode-range .components-range-control__mark-label {
+	color: var(--bbb-text);
+}
+
 /* Step indicator */
 body.byebyebuilder-dark .byebyebuilder-steps__label,
 body.byebyebuilder-dark .byebyebuilder-steps__marker {

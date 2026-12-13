@@ -46,9 +46,11 @@ final class JobRunner {
 	private const LOCK = 'byebyebuilder_step_lock';
 
 	/**
-	 * Seconds after which a step lock counts as abandoned.
+	 * Seconds after which a step lock counts as abandoned. Longer than one
+	 * step can take, including an extension's single slow request (Pro's AI
+	 * requests wait up to 170 s).
 	 */
-	private const LOCK_TTL = 90;
+	private const LOCK_TTL = 240;
 
 	/**
 	 * Hooks the step handler.
@@ -184,8 +186,21 @@ final class JobRunner {
 			FinaliseRun::TYPE => new FinaliseRun( $run_id, $options ),
 			default           => null,
 		};
+		if ( null === $stepped ) {
+			/**
+			 * Handler for a run type an extension added (e.g. Pro's `ai` run).
+			 * Without one, the run is a convert run.
+			 *
+			 * @param SteppedRun|null      $handler Handler, null if the type is not the extension's.
+			 * @param string               $type    Run type.
+			 * @param int                  $run_id  Run ID.
+			 * @param array<string, mixed> $options Run options.
+			 */
+			$extension = apply_filters( 'byebyebuilder_stepped_run', null, (string) $run['type'], $run_id, $options );
+			$stepped   = $extension instanceof SteppedRun ? $extension : null;
+		}
 		if ( null !== $stepped ) {
-			self::stepped( $stepped, $counts );
+			self::stepped( $stepped, $run_id, $counts );
 			return;
 		}
 		$handler = new ConvertRun( $run_id, $options );
@@ -226,23 +241,27 @@ final class JobRunner {
 	 * One step of a run that steps itself (cleanup, freeze, finalise); a step
 	 * that throws outside a single row or post fails the run.
 	 *
-	 * @param CleanupRun|FreezeRun|FinaliseRun $handler Run handler.
-	 * @param array<string, mixed>             $counts  Progress counts.
+	 * @param SteppedRun           $handler Run handler.
+	 * @param int                  $run_id  Run ID.
+	 * @param array<string, mixed> $counts  Progress counts.
 	 */
-	private static function stepped( CleanupRun|FreezeRun|FinaliseRun $handler, array $counts ): void {
+	private static function stepped( SteppedRun $handler, int $run_id, array $counts ): void {
 		try {
 			$result = $handler->step( $counts, self::BUDGET );
 		} catch ( \Throwable $error ) {
-			Logger::error( 'run.step', $error, array( 'run_id' => $handler->run_id ) );
-			Runs::finish( $handler->run_id, 'failed', $counts + array( 'error' => $error->getMessage() ) );
+			Logger::error( 'run.step', $error, array( 'run_id' => $run_id ) );
+			Runs::finish( $run_id, 'failed', $counts + array( 'error' => $error->getMessage() ) );
 			return;
 		}
 		if ( $result['finished'] ) {
 			$handler->finish( $result['counts'] );
-			as_unschedule_all_actions( self::HOOK, array( $handler->run_id ), self::GROUP );
+			as_unschedule_all_actions( self::HOOK, array( $run_id ), self::GROUP );
 			return;
 		}
-		self::enqueue( $handler->run_id );
+		if ( ! empty( $result['wait'] ) ) {
+			return;
+		}
+		self::enqueue( $run_id );
 	}
 
 	/**

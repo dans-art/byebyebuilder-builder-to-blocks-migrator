@@ -56,7 +56,7 @@ Every step is also available on the command line: `wp byebyebuilder status`, `sc
 
 = ByeByeBuilder Pro =
 
-The free plugin converts free Elementor and Avada completely. ByeByeBuilder Pro, a separate add-on, also converts Elementor Pro: Pro widgets, Theme Builder templates, popups and Pro custom CSS, and it can rebuild builder forms in a form plugin. The wizard tells you when a site uses something that needs Pro.
+The free plugin converts free Elementor and Avada completely. ByeByeBuilder Pro, a separate add-on, also converts Elementor Pro: Pro widgets, Theme Builder templates, popups and Pro custom CSS, and it can rebuild builder forms in a form plugin. With WordPress 7.0 or later it adds an optional AI conversion, using the AI provider you set up under Settings → Connectors, to get even closer to the original. The wizard tells you when a site uses something that needs Pro.
 
 == Installation ==
 

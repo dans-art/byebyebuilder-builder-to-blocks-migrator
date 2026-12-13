@@ -143,7 +143,15 @@ final class Page {
 			return;
 		}
 		$info = (array) require $asset;
-		wp_enqueue_script( self::HANDLE, $url . 'index.js', (array) ( $info['dependencies'] ?? array() ), (string) ( $info['version'] ?? '' ), true );
+		/**
+		 * Script handles that must load before the wizard, e.g. an extension's
+		 * script that adds wizard steps with the `byebyebuilder.wizardSteps`
+		 * JS filter (D72). Register the handle before adding it here.
+		 *
+		 * @param string[] $dependencies Script handles.
+		 */
+		$dependencies = (array) apply_filters( 'byebyebuilder_wizard_script_dependencies', (array) ( $info['dependencies'] ?? array() ) );
+		wp_enqueue_script( self::HANDLE, $url . 'index.js', $dependencies, (string) ( $info['version'] ?? '' ), true );
 		wp_set_script_translations( self::HANDLE, 'byebyebuilder' );
 		$styles = array( 'wp-components' );
 		if ( is_readable( $dir . 'style-index.css' ) ) {

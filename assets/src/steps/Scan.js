@@ -1,6 +1,11 @@
 /**
  * Select content + Preview (§8, D60): filters on top, the scan report below.
  * Posts to convert are picked here, and the backup is confirmed (point of no return).
+ *
+ * Extensions (e.g. Pro's AI conversion, D72) can add panels below the posts
+ * (`byebyebuilder.previewPanels`), relabel element results
+ * (`byebyebuilder.elementResult`) and explain extra results
+ * (`byebyebuilder.resultHelp`), based on the settings of their wizard steps.
  */
 import {
 	Button,
@@ -14,6 +19,7 @@ import {
 	__experimentalVStack as VStack,
 } from '@wordpress/components';
 import { useEffect, useMemo, useState } from '@wordpress/element';
+import { applyFilters } from '@wordpress/hooks';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { errorMessage, exportUrl, get, post } from '../api.js';
 import StepCard from '../components/StepCard.js';
@@ -105,7 +111,13 @@ function postFields( posts ) {
 	];
 }
 
-const ELEMENT_FIELDS = [
+/**
+ * Element summary fields (selected posts, D82); extensions can relabel the result.
+ *
+ * @param {Object} extensions Settings of extension steps.
+ * @return {Array<Object>} Fields.
+ */
+const elementFields = ( extensions ) => [
 	{
 		id: 'element',
 		label: __( 'Element', 'byebyebuilder' ),
@@ -120,6 +132,13 @@ const ELEMENT_FIELDS = [
 		label: __( 'Result', 'byebyebuilder' ),
 		elements: [ 'mapped', 'degraded', 'html', 'placeholder' ].map( option ),
 		filterBy: { operators: [ 'isAny' ] },
+		render: ( { item } ) =>
+			applyFilters(
+				'byebyebuilder.elementResult',
+				item.result,
+				item,
+				extensions
+			),
 	},
 	{ id: 'blocks', label: __( 'Target block', 'byebyebuilder' ) },
 	{ id: 'needs_js', label: __( 'Needs JS', 'byebyebuilder' ) },
@@ -130,6 +149,75 @@ const ELEMENT_FIELDS = [
 		getValue: ( { item } ) => item.degraded || '',
 	},
 ];
+
+/**
+ * Results from the most to the least lossy; an element shows its worst one.
+ */
+const RESULT_ORDER = [ 'placeholder', 'html', 'degraded' ];
+
+/**
+ * Element rows of the selected posts (D82), shaped like the scan's site-wide
+ * rows: the per-post usage of the scan added up.
+ *
+ * @param {Object}        byPost Post ID => element usage list.
+ * @param {Array<string>} picked Selected post IDs.
+ * @return {Array<Object>} Rows, most used first.
+ */
+const selectedElements = ( byPost, picked ) => {
+	const entries = {};
+	picked.forEach( ( id ) => {
+		const usages = ( byPost && byPost[ id ] ) || [];
+		usages.forEach( ( usage ) => {
+			const key = `${ usage.builder }:${ usage.element }`;
+			const entry = entries[ key ] || {
+				builder: usage.builder,
+				element: usage.element,
+				uses: 0,
+				posts: 0,
+				results: {},
+				blocks: new Set(),
+				needsJs: false,
+				degraded: {},
+			};
+			entry.uses += usage.uses;
+			entry.posts += 1;
+			Object.entries( usage.results || {} ).forEach(
+				( [ result, count ] ) => {
+					entry.results[ result ] =
+						( entry.results[ result ] || 0 ) + count;
+				}
+			);
+			( usage.blocks || [] ).forEach( ( block ) =>
+				entry.blocks.add( block )
+			);
+			entry.needsJs = entry.needsJs || Boolean( usage.needs_js );
+			Object.entries( usage.degraded || {} ).forEach(
+				( [ reason, count ] ) => {
+					entry.degraded[ reason ] =
+						( entry.degraded[ reason ] || 0 ) + count;
+				}
+			);
+			entries[ key ] = entry;
+		} );
+	} );
+	return Object.values( entries )
+		.map( ( entry ) => ( {
+			builder: entry.builder,
+			element: entry.element,
+			uses: entry.uses,
+			posts: entry.posts,
+			result:
+				RESULT_ORDER.find( ( result ) => entry.results[ result ] ) ||
+				'mapped',
+			blocks: [ ...entry.blocks ].join( ' ' ),
+			needs_js: entry.needsJs ? 'yes' : '',
+			degraded: Object.entries( entry.degraded )
+				.sort( ( a, b ) => b[ 1 ] - a[ 1 ] )
+				.map( ( [ reason, count ] ) => `${ reason } (${ count })` )
+				.join( '; ' ),
+		} ) )
+		.sort( ( a, b ) => b.uses - a.uses );
+};
 
 const RESULT_HELP = [
 	[
@@ -162,10 +250,22 @@ const RESULT_HELP = [
 	],
 ];
 
-function ResultHelp() {
+/**
+ * What each result means.
+ *
+ * @param {Object} props
+ * @param {Object} props.extensions Settings of extension steps.
+ * @return {Object} Element.
+ */
+function ResultHelp( { extensions } ) {
+	const rows = applyFilters(
+		'byebyebuilder.resultHelp',
+		RESULT_HELP,
+		extensions
+	);
 	return (
 		<ul>
-			{ RESULT_HELP.map( ( [ result, text ] ) => (
+			{ rows.map( ( [ result, text ] ) => (
 				<li key={ result }>
 					<strong>{ result }</strong>: { text }
 				</li>
@@ -494,6 +594,11 @@ export default function Scan( {
 	setPicked,
 	reviewed,
 	setReviewed,
+	extensions = {},
+	setExtension = () => {},
+	siteParts = true,
+	setSiteParts = () => {},
+	isRemoval = false,
 	onBack,
 	onNext,
 } ) {
@@ -526,6 +631,15 @@ export default function Scan( {
 	};
 
 	const posts = useMemo( () => ( scan ? scan.posts : [] ), [ scan ] );
+	const elementFieldList = useMemo(
+		() => elementFields( extensions ),
+		[ extensions ]
+	);
+	const panels = applyFilters( 'byebyebuilder.previewPanels', [] );
+	const elements = useMemo(
+		() => ( scan ? selectedElements( scan.by_post, picked ) : [] ),
+		[ scan, picked ]
+	);
 	const fields = useMemo( () => postFields( posts ), [ posts ] );
 	const pickedPosts = posts.filter( ( item ) =>
 		picked.includes( String( item.id ) )
@@ -722,35 +836,94 @@ export default function Scan( {
 							onChange={ setReviewed }
 						/>
 					) }
+					{ Array.isArray( panels ) &&
+						panels.map( ( panel ) => {
+							const Panel = panel.component;
+							return (
+								<Panel
+									key={ panel.id }
+									scan={ scan }
+									picked={ picked }
+									value={ extensions[ panel.id ] }
+									setValue={ ( value ) =>
+										setExtension( panel.id, value )
+									}
+								/>
+							);
+						} ) }
 					<Heading level={ 3 }>
-						{ __( 'Site-wide summary', 'byebyebuilder' ) }
+						{ __(
+							'Summary of the selected posts',
+							'byebyebuilder'
+						) }
 					</Heading>
-					<ResultHelp />
-					<Table
-						data={ scan.elements }
-						fields={ ELEMENT_FIELDS }
-						getItemId={ ( item ) =>
-							`${ item.builder }:${ item.element }`
-						}
-						initialView={ {
-							titleField: 'element',
-							fields: [
-								'builder',
-								'uses',
-								'posts',
-								'result',
-								'blocks',
-								'needs_js',
-								'degraded',
-							],
-							sort: { field: 'uses', direction: 'desc' },
-						} }
-					/>
+					{ picked.length === 0 && (
+						<p>
+							{ __(
+								'Select posts above to see what their elements become.',
+								'byebyebuilder'
+							) }
+						</p>
+					) }
+					{ picked.length > 0 && (
+						<ResultHelp extensions={ extensions } />
+					) }
+					{ picked.length > 0 && (
+						<Table
+							data={ elements }
+							fields={ elementFieldList }
+							getItemId={ ( item ) =>
+								`${ item.builder }:${ item.element }`
+							}
+							initialView={ {
+								titleField: 'element',
+								fields: [
+									'builder',
+									'uses',
+									'posts',
+									'result',
+									'blocks',
+									'needs_js',
+									'degraded',
+								],
+								sort: { field: 'uses', direction: 'desc' },
+							} }
+						/>
+					) }
 					{ ( scan.summary.globals || [] ).length > 0 && (
 						<>
 							<Heading level={ 3 }>
 								{ __( 'Global items', 'byebyebuilder' ) }
 							</Heading>
+							{ isRemoval ? (
+								<p>
+									{ __(
+										'Complete removal always converts the header, footer and global elements, because the builder goes away.',
+										'byebyebuilder'
+									) }
+								</p>
+							) : (
+								<CheckboxControl
+									__nextHasNoMarginBottom
+									label={ __(
+										'Convert header, footer and global elements',
+										'byebyebuilder'
+									) }
+									help={
+										siteParts
+											? __(
+													'These items are converted first, whichever posts are selected. Templates that already exist in the target theme are kept.',
+													'byebyebuilder'
+												)
+											: __(
+													'Only the selected posts are converted. Global elements in them use patterns converted earlier; the header and footer stay as they are.',
+													'byebyebuilder'
+												)
+									}
+									checked={ siteParts }
+									onChange={ setSiteParts }
+								/>
+							) }
 							<Table
 								data={ scan.summary.globals }
 								fields={ GLOBAL_FIELDS }

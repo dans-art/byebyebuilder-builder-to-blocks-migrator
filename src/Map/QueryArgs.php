@@ -18,14 +18,21 @@ defined( 'ABSPATH' ) || exit;
 final class QueryArgs {
 
 	/**
-	 * Builder orderby → core/query orderBy.
+	 * Builder orderby → core/query orderBy. Core passes orderBy on to WP_Query
+	 * unchanged, so WP_Query's keys beyond the editor's date/title work as well.
 	 */
 	private const ORDER_BY = array(
-		'date'      => 'date',
-		'post_date' => 'date',
-		'title'     => 'title',
-		'name'      => 'title',
-		'modified'  => 'modified',
+		'date'          => 'date',
+		'post_date'     => 'date',
+		'title'         => 'title',
+		'name'          => 'title',
+		'modified'      => 'modified',
+		'post_modified' => 'modified',
+		'menu_order'    => 'menu_order',
+		'rand'          => 'rand',
+		'random'        => 'rand',
+		'comment_count' => 'comment_count',
+		'id'            => 'ID',
 	);
 
 	/**

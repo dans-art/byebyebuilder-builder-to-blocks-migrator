@@ -14,6 +14,7 @@ use ByeByeBuilder\Data\Items;
 use ByeByeBuilder\Data\Runs;
 use ByeByeBuilder\Detect\Detector;
 use ByeByeBuilder\Freeze\Freezer;
+use ByeByeBuilder\Jobs\SteppedRun;
 use ByeByeBuilder\Log\Logger;
 use ByeByeBuilder\Scan\Environment;
 use ByeByeBuilder\Source\Avada\AvadaAdapter;
@@ -27,7 +28,7 @@ defined( 'ABSPATH' ) || exit;
  * because the builder code is still loaded in the one that deactivated it (§11).
  * Nothing is deleted; the previous theme is kept in the run options.
  */
-final class FinaliseRun {
+final class FinaliseRun implements SteppedRun {
 
 	/**
 	 * Run type.

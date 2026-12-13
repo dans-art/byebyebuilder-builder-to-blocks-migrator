@@ -422,19 +422,23 @@ final class AtomicStyles {
 	}
 
 	/**
-	 * The element type's base styles (Elementor's own defaults).
+	 * The element type's base styles (Elementor's own defaults). Falls back to
+	 * the built-in layout defaults when Elementor is not loaded or does not
+	 * register the type (e.g. its experiment was switched off after the page
+	 * was built).
 	 *
 	 * @param string $type Type.
 	 * @return array<string, array<string, mixed>>
 	 */
 	private static function base_styles( string $type ): array {
+		$fallback = self::BASE_FALLBACK[ $type ] ?? array();
 		if ( ! class_exists( '\Elementor\Plugin' ) ) {
-			return self::BASE_FALLBACK[ $type ] ?? array();
+			return $fallback;
 		}
 		$elementor = \Elementor\Plugin::$instance;
 		$object    = $elementor->widgets_manager->get_widget_types( $type ) ?? $elementor->elements_manager->get_element_types( $type );
 		$has_base  = null !== $object && method_exists( $object, 'get_base_styles' );
-		return $has_base ? (array) $object->get_base_styles() : array();
+		return $has_base ? (array) $object->get_base_styles() : $fallback;
 	}
 
 	/**

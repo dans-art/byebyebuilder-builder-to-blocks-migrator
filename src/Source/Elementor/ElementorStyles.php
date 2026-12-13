@@ -265,7 +265,7 @@ final class ElementorStyles {
 			$size   = $value[ $side ] ?? '';
 			$is_set = is_scalar( $size ) && '' !== (string) $size;
 			if ( $is_set ) {
-				$styles->set( $state, $property . '.' . $key, $size . $unit );
+				$styles->set( $state, $property . '.' . $key, self::with_unit( (string) $size, $unit ) );
 			}
 		}
 	}
@@ -279,8 +279,19 @@ final class ElementorStyles {
 		if ( is_array( $value ) ) {
 			$size      = $value['size'] ?? '';
 			$is_slider = is_scalar( $size ) && '' !== (string) $size;
-			return $is_slider ? $size . (string) ( $value['unit'] ?? '' ) : '';
+			return $is_slider ? self::with_unit( (string) $size, (string) ( $value['unit'] ?? '' ) ) : '';
 		}
 		return is_scalar( $value ) ? trim( (string) $value ) : '';
+	}
+
+	/**
+	 * Size with its unit. Elementor's "custom" unit means the size is a CSS
+	 * value of its own (e.g. calc(), 0, 2rem 1rem), written as is.
+	 *
+	 * @param string $size Size.
+	 * @param string $unit Unit.
+	 */
+	public static function with_unit( string $size, string $unit ): string {
+		return 'custom' === $unit ? trim( $size ) : $size . $unit;
 	}
 }

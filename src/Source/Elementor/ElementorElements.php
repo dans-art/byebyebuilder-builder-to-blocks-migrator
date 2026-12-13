@@ -69,6 +69,9 @@ final class ElementorElements {
 		'post-navigation',
 		'post-comments',
 		'author-box',
+		'image-carousel',
+		'media-carousel',
+		'slides',
 	);
 
 	/**

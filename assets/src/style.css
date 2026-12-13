@@ -106,6 +106,15 @@
 	width: 100%;
 }
 
+/*
+ * Mode slider labels (D25 exception): 10 % bigger than core's 11px and in the
+ * normal text color instead of core's light gray, so they are easy to read.
+ */
+.byebyebuilder-mode-range .components-range-control__mark-label {
+	font-size: 12.1px;
+	color: #1e1e1e;
+}
+
 /* The outer mode labels align with the slider ends instead of overflowing them. */
 .byebyebuilder-mode-range .components-range-control__mark-label[style*="left: 0%"] {
 	transform: none;

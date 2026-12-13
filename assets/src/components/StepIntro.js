@@ -251,15 +251,17 @@ const introFor = ( step, mode ) => {
 };
 
 export default function StepIntro() {
-	const { current, mode } = useContext( WizardContext );
-	const intro = introFor( current, mode );
+	const { steps, current, mode } = useContext( WizardContext );
+	const step = steps.find( ( item ) => item.id === current );
+	// Steps added by extensions bring their own explanation.
+	const intro = step && step.intro ? step.intro : introFor( current, mode );
 	if ( ! intro ) {
 		return null;
 	}
 	return (
 		<div className="byebyebuilder-intro">
 			<p className="byebyebuilder-intro__lead">{ intro.lead }</p>
-			{ intro.notes.length > 0 && (
+			{ Array.isArray( intro.notes ) && intro.notes.length > 0 && (
 				<ul className="byebyebuilder-intro__notes">
 					{ intro.notes.map( ( note ) => (
 						<li key={ note }>{ note }</li>

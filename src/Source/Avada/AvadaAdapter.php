@@ -76,6 +76,13 @@ final class AvadaAdapter implements SourceAdapter {
 	private ?AvadaGlobals $globals = null;
 
 	/**
+	 * Custom icon set resolver (lazy).
+	 *
+	 * @var AvadaIcons|null
+	 */
+	private ?AvadaIcons $icons = null;
+
+	/**
 	 * Avada version of the post being parsed.
 	 *
 	 * @var string
@@ -317,12 +324,63 @@ final class AvadaAdapter implements SourceAdapter {
 		if ( in_array( $tag, AvadaElements::NEEDS_JS, true ) ) {
 			$props['needs_js'] = true;
 		}
+		$is_unmapped   = 'unknown' === $type;
+		$needs_bbb_pro = $is_unmapped && in_array( $tag, AvadaElements::PRO_CONVERTED, true );
+		if ( $needs_bbb_pro ) {
+			$props['needs_bbb_pro'] = true;
+		}
 		$children = $is_layout ? $this->nodes( (array) $item['children'], $path ) : array();
 		$node     = new Node( $type, $source, $props, $styles, $vis, $children, $item, $path );
 		if ( $has_dynamic ) {
 			$node->add_note( $is_layout ? 'dynamic setting dropped' : 'dynamic content frozen' );
 		}
 		return $node;
+	}
+
+	/**
+	 * Icon: class, and for custom icon sets the inline SVG with size, color and alignment.
+	 *
+	 * @param array<string, string> $atts Attributes.
+	 * @return array<string, mixed>
+	 */
+	private function icon_props( array $atts ): array {
+		$icon          = (string) ( $atts['icon'] ?? '' );
+		$this->icons ??= new AvadaIcons();
+		$svg           = $this->icons->svg( $icon );
+		if ( '' === $svg ) {
+			return array( 'icon' => $icon );
+		}
+		$globals  = $this->globals ?? new AvadaGlobals();
+		$defaults = $globals->icon_defaults();
+		$size     = (int) ( $atts['size'] ?? 0 );
+		$color    = $globals->resolve( (string) ( $atts['iconcolor'] ?? '' ) );
+		return array(
+			'icon'  => $icon,
+			'svg'   => $svg,
+			'size'  => ( $size > 0 ? $size : $defaults['size'] ) . 'px',
+			'color' => '' !== $color ? $color : $defaults['color'],
+			'align' => (string) ( $atts['alignment'] ?? '' ),
+		);
+	}
+
+	/**
+	 * Column width on tablet ('medium') or phone ('small'): the column's own
+	 * type_medium / type_small, else the global default (full width unless set
+	 * to inherit the desktop width).
+	 *
+	 * @param array<string, string> $atts    Column attributes.
+	 * @param string                $size    medium or small.
+	 * @param string                $desktop Desktop width (percent).
+	 */
+	private function viewport_width( array $atts, string $size, string $desktop ): string {
+		$fraction = trim( (string) ( $atts[ 'type_' . $size ] ?? '' ) );
+		if ( '' === $fraction ) {
+			$fraction = ( $this->globals ?? new AvadaGlobals() )->column_width( $size );
+		}
+		if ( 'inherit_from_large' === $fraction ) {
+			return $desktop;
+		}
+		return self::fraction_to_percent( $fraction );
 	}
 
 	/**
@@ -375,9 +433,12 @@ final class AvadaAdapter implements SourceAdapter {
 			case 'container':
 				return $this->container_props( $atts );
 			case 'column':
+				$width = self::fraction_to_percent( (string) ( $atts['type'] ?? $atts['layout'] ?? '1_1' ) );
 				return array(
-					'width'  => self::fraction_to_percent( (string) ( $atts['type'] ?? $atts['layout'] ?? '1_1' ) ),
-					'valign' => self::flex_to_valign( (string) ( $atts['align_self'] ?? '' ) ),
+					'width'        => $width,
+					'valign'       => self::flex_to_valign( (string) ( $atts['align_self'] ?? '' ) ),
+					'tablet_width' => $this->viewport_width( $atts, 'medium', $width ),
+					'mobile_width' => $this->viewport_width( $atts, 'small', $width ),
 				);
 			case 'heading':
 				$has_link = 'on' === ( $atts['title_link'] ?? '' );
@@ -388,7 +449,13 @@ final class AvadaAdapter implements SourceAdapter {
 					'target' => (string) ( $atts['link_target'] ?? '' ),
 				);
 			case 'text':
-				return array( 'html' => $inner );
+				// Avada keeps its 20px paragraph margin after the last paragraph unless the
+				// element sets its own bottom margin (fusion-text-no-margin).
+				$has_margin = '' !== trim( (string) ( $atts['margin_bottom'] ?? '' ) );
+				return array(
+					'html'            => $inner,
+					'trailing_margin' => $has_margin ? '' : '20px',
+				);
 			case 'image':
 				return $this->image_props( $atts, $inner );
 			case 'button':
@@ -399,7 +466,7 @@ final class AvadaAdapter implements SourceAdapter {
 					'align'  => (string) ( $atts['alignment'] ?? '' ),
 				);
 			case 'icon':
-				return array( 'icon' => (string) ( $atts['icon'] ?? '' ) );
+				return $this->icon_props( $atts );
 			case 'list':
 				return array( 'items' => $this->child_htmls( $children ) );
 			case 'spacer':
@@ -458,11 +525,12 @@ final class AvadaAdapter implements SourceAdapter {
 	 * @return array<string, mixed>
 	 */
 	private function container_props( array $atts ): array {
-		$is_flex = 'flex' === ( $atts['type'] ?? '' );
+		// type="flex" only makes the row inside lay out its columns with flexbox (core/columns
+		// does that); the container itself stacks its rows at full width, like a plain group.
 		return array(
 			'label'      => (string) ( $atts['admin_label'] ?? '' ),
 			'full_width' => 'yes' === ( $atts['hundred_percent'] ?? '' ),
-			'layout'     => $is_flex ? 'flex' : 'legacy',
+			'layout'     => 'legacy',
 			'tag'        => (string) ( $atts['container_tag'] ?? 'div' ),
 			'valign'     => self::flex_to_valign( (string) ( $atts['flex_align_items'] ?? '' ) ),
 		);
@@ -711,11 +779,13 @@ final class AvadaAdapter implements SourceAdapter {
 	private function gallery_images( array $children ): array {
 		$images = array();
 		foreach ( $this->child_elements( $children ) as $child ) {
-			$atts          = (array) $child['atts'];
-			[ $id, $size ] = array_pad( explode( '|', (string) ( $atts['image_id'] ?? '' ) ), 2, '' );
-			$images[]      = array(
-				'id'     => (int) $id,
-				'size'   => $size,
+			$atts = (array) $child['atts'];
+			// The size saved with the image (often "medium") is only the picker's choice: Avada's gallery
+			// fills its column and loads a fitting file (sizes="auto"), so the large size matches best.
+			$id       = (int) explode( '|', (string) ( $atts['image_id'] ?? '' ) )[0];
+			$images[] = array(
+				'id'     => $id,
+				'size'   => 'large',
 				'url'    => (string) ( $atts['image'] ?? '' ),
 				'alt'    => (string) ( $atts['alt'] ?? '' ),
 				'link'   => (string) ( $atts['link'] ?? '' ),
@@ -844,6 +914,29 @@ final class AvadaAdapter implements SourceAdapter {
 			array(),
 			array( 'fusion_forms', 'fusion_form_submissions', 'fusion_form_entries', 'fusion_form_fields' )
 		);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function breakpoints(): array {
+		return ( $this->globals ?? new AvadaGlobals() )->breakpoints();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function css_variables(): array {
+		return ( $this->globals ?? new AvadaGlobals() )->variables();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * From Avada's Global Options (palette and typography sets resolved).
+	 */
+	public function site_styles(): array {
+		return AvadaSiteStyles::from_options( (array) get_option( 'fusion_options', array() ), $this->globals ?? new AvadaGlobals() );
 	}
 
 	/**

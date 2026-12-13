@@ -37,6 +37,13 @@ final class ThemeConverter {
 	private array $converted = array();
 
 	/**
+	 * Source template ID → planned template part (slug, area).
+	 *
+	 * @var array<int, array{slug: string, area: string}>
+	 */
+	private array $part_map = array();
+
+	/**
 	 * Conversion errors per source part.
 	 *
 	 * @var array<int, array<int, string>>
@@ -110,6 +117,12 @@ final class ThemeConverter {
 	 * @return array{parts: array<string, array<string, mixed>>, templates: array<string, array<string, mixed>>}
 	 */
 	public function build( TemplatePlan $plan ): array {
+		foreach ( $plan->parts as $slug => $planned ) {
+			$this->part_map[ $planned['part']->id ] = array(
+				'slug' => (string) $slug,
+				'area' => (string) $planned['area'],
+			);
+		}
 		$factory = new Factory( Capabilities::for_site( $this->target_wp ) );
 		$builder = new TemplateBuilder( $factory, $this->theme, self::static_front() );
 		$parts   = array();
@@ -210,7 +223,7 @@ final class ThemeConverter {
 		}
 		try {
 			$this->menus ??= new Menus( $this->run_id, $this->run_id > 0 && ! $this->dry_run );
-			$converter     = Converter::create( $adapter, $this->theme->stylesheet, $this->migrate_css, $this->patterns, $this->target_wp, $this->menus );
+			$converter     = Converter::create( $adapter, $this->theme->stylesheet, $this->migrate_css, $this->patterns, $this->target_wp, $this->menus )->with_parts( $this->part_map );
 			$result        = $converter->convert( $adapter->parse( $post ), $post );
 			$blocks        = $result->blocks;
 			if ( ! $result->is_valid() ) {

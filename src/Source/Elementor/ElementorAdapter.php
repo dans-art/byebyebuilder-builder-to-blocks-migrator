@@ -18,6 +18,7 @@ use ByeByeBuilder\IR\Node;
 use ByeByeBuilder\IR\SourceInfo;
 use ByeByeBuilder\Pro;
 use ByeByeBuilder\Source\ParseException;
+use ByeByeBuilder\Source\SliderPlugins;
 use ByeByeBuilder\Source\Avada\AvadaAdapter;
 use ByeByeBuilder\Source\SourceAdapter;
 
@@ -334,6 +335,21 @@ final class ElementorAdapter implements SourceAdapter {
 
 		$type  = $this->type( $el_type, $widget );
 		$props = $this->props( $type, $widget, $settings );
+		// Containers are boxed unless set to full width; inside a narrower parent the box has no effect.
+		$is_boxed = 'container' === $el_type && 'full' !== ( $settings['content_width'] ?? '' );
+		if ( $is_boxed ) {
+			$props['content_size'] = $this->boxed_width( $settings );
+		}
+		// A slider plugin's widget keeps using that plugin (D75).
+		$slider          = 'unknown' === $type ? SliderPlugins::elementor_shortcode( $widget, $settings ) : '';
+		$is_plugin_slide = '' !== $slider;
+		if ( $is_plugin_slide ) {
+			$type  = 'shortcode';
+			$props = array(
+				'text' => $slider,
+				'tag'  => SliderPlugins::tag( $slider ),
+			);
+		}
 		/**
 		 * Filters the normalized props of a classic Elementor element.
 		 * ByeByeBuilder Pro fills in the props of the Elementor Pro widgets (D64).
@@ -370,8 +386,12 @@ final class ElementorAdapter implements SourceAdapter {
 			$type                  = 'dynamic';
 		}
 
-		$child_nodes = $this->child_nodes( $type, $el_type, $children, $path, $source );
-		$node        = new Node( $type, $source, $props, $styles, $vis, $child_nodes, $element, $path );
+		$child_nodes  = $this->child_nodes( $type, $el_type, $children, $path, $source );
+		$is_container = 'container' === $el_type;
+		if ( $is_container ) {
+			$child_nodes = self::child_widths( $settings, $child_nodes );
+		}
+		$node = new Node( $type, $source, $props, $styles, $vis, $child_nodes, $element, $path );
 		if ( $has_dynamic ) {
 			$node->add_note( $is_layout ? 'dynamic setting dropped' : 'dynamic content frozen' );
 		}
@@ -390,6 +410,133 @@ final class ElementorAdapter implements SourceAdapter {
 			}
 		}
 		return $node;
+	}
+
+	/**
+	 * Element widths (Advanced → Width: full, inline, custom) of a container's
+	 * children. In a row they become the child's flex width (core child layout,
+	 * per viewport); in a column a custom width becomes a box of that content
+	 * width around the child, aligned like the child (D84).
+	 *
+	 * @param array<string, mixed> $settings    Container settings.
+	 * @param array<int, Node>     $child_nodes Child nodes.
+	 * @return array<int, Node>
+	 */
+	private static function child_widths( array $settings, array $child_nodes ): array {
+		$is_row = in_array( (string) ( $settings['flex_direction'] ?? '' ), array( 'row', 'row-reverse' ), true );
+		if ( ! $is_row ) {
+			return array_map( static fn( Node $child ): Node => self::column_child_width( $settings, $child ), $child_nodes );
+		}
+		foreach ( $child_nodes as $child ) {
+			$child_settings = (array) ( $child->raw['settings'] ?? array() );
+			$mode           = '';
+			foreach ( array(
+				'base'   => '',
+				'tablet' => '_tablet',
+				'mobile' => '_mobile',
+			) as $state => $suffix ) {
+				$own_mode = (string) ( $child_settings[ '_element_width' . $suffix ] ?? '' );
+				$mode     = '' !== $own_mode || 'base' === $state ? $own_mode : $mode;
+				$size     = ElementorStyles::scalar( $child_settings[ '_element_custom_width' . $suffix ] ?? null );
+				$width    = match ( $mode ) {
+					'inherit' => '100%',
+					'initial' => $size,
+					default   => '',
+				};
+				$is_fit   = 'auto' === $mode;
+				$has_size = '' !== $width && ( 'base' === $state || '' !== $own_mode || '' !== $size );
+				if ( $has_size ) {
+					$child->styles->set( $state, 'layout.selfStretch', 'fixed' );
+					$child->styles->set( $state, 'layout.flexSize', $width );
+				} elseif ( $is_fit && ( 'base' === $state || '' !== $own_mode ) ) {
+					$child->styles->set( $state, 'layout.selfStretch', 'fit' );
+				}
+			}
+		}
+		return $child_nodes;
+	}
+
+	/**
+	 * A custom-width child of a column container: wrapped in a box whose content
+	 * width is the child's width, aligned by the child's (or the container's)
+	 * cross-axis alignment. Core has no per-viewport content width, so tablet
+	 * and mobile widths are reported; inline (auto) widths are reported too.
+	 *
+	 * @param array<string, mixed> $settings Container settings.
+	 * @param Node                 $child    Child node.
+	 */
+	private static function column_child_width( array $settings, Node $child ): Node {
+		$child_settings = (array) ( $child->raw['settings'] ?? array() );
+		$mode           = (string) ( $child_settings['_element_width'] ?? '' );
+		$width          = ElementorStyles::scalar( $child_settings['_element_custom_width'] ?? null );
+		$is_custom      = 'initial' === $mode && '' !== $width;
+		$is_fit         = 'auto' === $mode;
+		$viewport_modes = array_filter( array( $child_settings['_element_width_tablet'] ?? '', $child_settings['_element_width_mobile'] ?? '' ) );
+		$viewport_sizes = array_filter(
+			array(
+				ElementorStyles::scalar( $child_settings['_element_custom_width_tablet'] ?? null ),
+				ElementorStyles::scalar( $child_settings['_element_custom_width_mobile'] ?? null ),
+			)
+		);
+		$has_viewport   = array() !== $viewport_modes || array() !== $viewport_sizes;
+		if ( $is_fit || $has_viewport ) {
+			$child->styles->add_effect( 'element_width', $is_fit ? 'element width' : 'element width per viewport' );
+		}
+		if ( ! $is_custom ) {
+			return $child;
+		}
+		$own_align = (string) ( $child_settings['_flex_align_self'] ?? '' );
+		$align     = '' !== $own_align ? $own_align : (string) ( $settings['flex_align_items'] ?? '' );
+		$justify   = match ( $align ) {
+			'center'           => 'center',
+			'flex-end', 'end'  => 'right',
+			default            => 'left',
+		};
+		$source = new SourceInfo( $child->source->builder, $child->source->element, $child->source->id . '-box', $child->source->version );
+		return new Node(
+			'container',
+			$source,
+			array(
+				'layout'          => 'flex',
+				'direction'       => 'column',
+				'content_size'    => $width,
+				'content_justify' => $justify,
+			),
+			children: array( $child ),
+			path: $child->path
+		);
+	}
+
+	/**
+	 * Displayed width of the site logo in px: its width setting, else the
+	 * width of the chosen image size, limited by its max width (0 = natural
+	 * size / not in px).
+	 *
+	 * @param array<string, mixed> $settings Widget settings.
+	 */
+	private static function logo_width( array $settings ): int {
+		$width = self::px_setting( $settings['width'] ?? null );
+		if ( $width > 0 ) {
+			return $width;
+		}
+		$image_size = (string) ( $settings['image_size'] ?? 'full' );
+		$subsizes   = wp_get_registered_image_subsizes();
+		$size_width = (int) ( $subsizes[ $image_size ]['width'] ?? 0 );
+		$max_width  = self::px_setting( $settings['space'] ?? null );
+		$is_limited = $max_width > 0 && ( 0 === $size_width || $max_width < $size_width );
+		return $is_limited ? $max_width : $size_width;
+	}
+
+	/**
+	 * A slider setting in px, 0 when unset or in another unit.
+	 *
+	 * @param mixed $value Setting value.
+	 */
+	private static function px_setting( mixed $value ): int {
+		$value = is_array( $value ) ? $value : array();
+		$size  = (float) ( $value['size'] ?? 0 );
+		$is_px = 'px' === ( $value['unit'] ?? 'px' );
+		return $size > 0 && $is_px ? (int) round( $size ) : 0;
 	}
 
 	/**
@@ -539,7 +686,12 @@ final class ElementorAdapter implements SourceAdapter {
 					'definition' => self::form_definition( $settings ),
 				);
 			default:
-				return array( 'widget' => $widget );
+				$props   = array( 'widget' => $widget );
+				$is_logo = 'theme-site-logo' === $widget;
+				if ( $is_logo ) {
+					$props['logo_width'] = self::logo_width( $settings );
+				}
+				return $props;
 		}
 	}
 
@@ -552,6 +704,23 @@ final class ElementorAdapter implements SourceAdapter {
 		$scalar     = ElementorStyles::scalar( $value );
 		$is_percent = str_ends_with( $scalar, '%' );
 		return $is_percent ? $scalar : '';
+	}
+
+	/**
+	 * Width of a boxed container's content: its own boxed width, else the kit's
+	 * container width, else Elementor's default of 1140px.
+	 *
+	 * @param array<string, mixed> $settings Container settings.
+	 */
+	private function boxed_width( array $settings ): string {
+		foreach ( array( $settings['boxed_width'] ?? null, $this->kit_settings()['container_width'] ?? null ) as $value ) {
+			$width     = ElementorStyles::scalar( $value );
+			$has_value = (bool) preg_match( '/^\d+(\.\d+)?(px|%|em|rem|vw)$/', $width );
+			if ( $has_value ) {
+				return $width;
+			}
+		}
+		return '1140px';
 	}
 
 	/**
@@ -877,6 +1046,56 @@ final class ElementorAdapter implements SourceAdapter {
 			}
 		}
 		return $this->kit_typography;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * Elementor's defaults are 767px (mobile) and 1024px (tablet); the kit can change them.
+	 */
+	public function breakpoints(): array {
+		$kit    = $this->kit_settings();
+		$mobile = (int) ( $kit['viewport_mobile'] ?? 0 );
+		$tablet = (int) ( $kit['viewport_tablet'] ?? 0 );
+		return array(
+			'mobile' => $mobile > 0 ? $mobile : 767,
+			'tablet' => $tablet > 0 ? $tablet : 1024,
+		);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * From the kit's Site Settings (global colors and fonts resolved).
+	 */
+	public function site_styles(): array {
+		return ElementorSiteStyles::from_kit( $this->resolve_globals( $this->kit_settings() ) );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * Global colors (--e-global-color-{id}) and fonts (--e-global-typography-{id}-{field}) of the kit.
+	 */
+	public function css_variables(): array {
+		$variables = array();
+		foreach ( $this->kit_colors() as $id => $color ) {
+			$variables[ '--e-global-color-' . $id ] = $color;
+		}
+		foreach ( $this->kit_typography() as $id => $preset ) {
+			foreach ( $preset as $field => $value ) {
+				$is_field = str_starts_with( (string) $field, 'typography_' ) && 'typography_typography' !== $field;
+				$scalar   = $is_field ? ElementorStyles::scalar( $value ) : '';
+				if ( '' === $scalar ) {
+					continue;
+				}
+				$name   = str_replace( '_', '-', substr( (string) $field, strlen( 'typography_' ) ) );
+				$scalar = 'font-family' === $name ? '"' . $scalar . '"' : $scalar;
+
+				$variables[ '--e-global-typography-' . $id . '-' . $name ] = $scalar;
+			}
+		}
+		return $variables;
 	}
 
 	/**

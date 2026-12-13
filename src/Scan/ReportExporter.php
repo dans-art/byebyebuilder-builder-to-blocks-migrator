@@ -94,6 +94,24 @@ final class ReportExporter {
 	}
 
 	/**
+	 * Element usage per post, for the summary of the selected posts (D82):
+	 * post ID => list of { builder, element, uses, results, blocks, needs_js, degraded }.
+	 *
+	 * @param int $run_id Scan run ID.
+	 * @return array<int, array<int, array<string, mixed>>>
+	 */
+	public static function post_elements( int $run_id ): array {
+		$elements = array();
+		foreach ( Items::for_run( $run_id, 'post' ) as $item ) {
+			$usage = (array) ( $item['report']['elements'] ?? array() );
+			if ( array() !== $usage ) {
+				$elements[ (int) $item['object_id'] ] = array_values( $usage );
+			}
+		}
+		return $elements;
+	}
+
+	/**
 	 * Degraded reasons as one line, most frequent first: "tabs shown as accordion (3); lost: tablet padding (12)".
 	 *
 	 * @param array<string, int> $reasons Reason => uses.

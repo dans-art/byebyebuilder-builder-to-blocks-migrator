@@ -44,6 +44,7 @@ final class Factory {
 		'core/embed'             => Markup\Embed::class,
 		'core/video'             => Markup\Video::class,
 		'core/gallery'           => Markup\Gallery::class,
+		'core/cover'             => Markup\Cover::class,
 		'core/details'           => Markup\Details::class,
 		'core/preformatted'      => Markup\Preformatted::class,
 		'core/code'              => Markup\Code::class,

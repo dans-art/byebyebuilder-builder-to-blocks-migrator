@@ -12,6 +12,7 @@ namespace ByeByeBuilder\Freeze;
 use ByeByeBuilder\Convert\ConvertRun;
 use ByeByeBuilder\Data\Runs;
 use ByeByeBuilder\Detect\Detector;
+use ByeByeBuilder\Jobs\SteppedRun;
 use ByeByeBuilder\Log\Logger;
 use ByeByeBuilder\Source\SourceAdapter;
 use ByeByeBuilder\Write\Writer;
@@ -24,7 +25,7 @@ defined( 'ABSPATH' ) || exit;
  * snapshotted before it is written, so `restore --run=<id>` undoes it.
  * Text widgets and options with builder shortcodes are only listed.
  */
-final class FreezeRun {
+final class FreezeRun implements SteppedRun {
 
 	/**
 	 * Run type.

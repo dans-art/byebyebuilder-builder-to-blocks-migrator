@@ -12,6 +12,7 @@ namespace ByeByeBuilder\Map;
 use ByeByeBuilder\Blocks\Block;
 use ByeByeBuilder\Convert\Media;
 use ByeByeBuilder\IR\Node;
+use ByeByeBuilder\IR\StyleSet;
 use ByeByeBuilder\IR\SourceInfo;
 
 defined( 'ABSPATH' ) || exit;
@@ -109,8 +110,40 @@ final class CoreBuilders {
 		if ( '' !== $gap ) {
 			$attrs['style']['spacing']['blockGap'] = $gap;
 		}
+		$content_size = (string) ( $props['content_size'] ?? '' );
+		$is_flex      = 'flex' === ( $attrs['layout']['type'] ?? '' );
+		$needs_box    = $is_flex && '' !== $content_size;
+		if ( $needs_box ) {
+			return self::boxed_flex( $node, $attrs, $content_size, $ctx );
+		}
 		$attrs = $ctx->styled( $node, 'core/group', $attrs );
 		return array( $ctx->make( 'core/group', $attrs, $ctx->children( $node ) ) );
+	}
+
+	/**
+	 * A boxed flex container: an outer group (styles, content width) around an
+	 * inner flex group, like the builder's inner box (D84).
+	 *
+	 * @param Node                 $node         Node.
+	 * @param array<string, mixed> $attrs        Group attributes so far (flex layout).
+	 * @param string               $content_size Content width.
+	 * @param MapContext           $ctx          Context.
+	 * @return array<int, Block>
+	 */
+	private static function boxed_flex( Node $node, array $attrs, string $content_size, MapContext $ctx ): array {
+		$inner = array( 'layout' => $attrs['layout'] );
+		$gap   = $attrs['style']['spacing']['blockGap'] ?? null;
+		if ( null !== $gap ) {
+			$inner['style']['spacing']['blockGap'] = $gap;
+			unset( $attrs['style']['spacing']['blockGap'] );
+		}
+		$attrs['layout'] = array(
+			'type'        => 'constrained',
+			'contentSize' => $content_size,
+		);
+		$attrs           = $ctx->styled( $node, 'core/group', $attrs );
+		$box             = $ctx->make( 'core/group', $inner, $ctx->children( $node ) );
+		return array( $ctx->make( 'core/group', $attrs, array( $box ) ) );
 	}
 
 	/**
@@ -133,6 +166,22 @@ final class CoreBuilders {
 				)
 			);
 		}
+		$content_size = (string) ( $props['content_size'] ?? '' );
+		$flows        = 'flex' === $layout && self::flows_like_blocks( $props );
+		if ( $flows ) {
+			// A column whose items stretch is plain block flow (D84).
+			if ( '' === $content_size ) {
+				return array( 'type' => 'default' );
+			}
+			$justify = (string) ( $props['content_justify'] ?? '' );
+			return array_filter(
+				array(
+					'type'           => 'constrained',
+					'contentSize'    => $content_size,
+					'justifyContent' => '' !== $justify ? $justify : null,
+				)
+			);
+		}
 		if ( 'flex' === $layout ) {
 			return self::flex_layout( $props );
 		}
@@ -150,6 +199,19 @@ final class CoreBuilders {
 	}
 
 	/**
+	 * Whether a flex container behaves like normal block flow: a column whose
+	 * items stretch, with no main-axis distribution.
+	 *
+	 * @param array<string, mixed> $props Container props.
+	 */
+	private static function flows_like_blocks( array $props ): bool {
+		$is_column  = in_array( (string) ( $props['direction'] ?? '' ), array( '', 'column' ), true );
+		$stretches  = in_array( (string) ( $props['align'] ?? '' ), array( '', 'stretch' ), true );
+		$no_justify = in_array( (string) ( $props['justify'] ?? '' ), array( '', 'flex-start', 'start' ), true );
+		return $is_column && $stretches && $no_justify;
+	}
+
+	/**
 	 * Flex layout from direction, justify, align and wrap.
 	 *
 	 * @param array<string, mixed> $props Container props.
@@ -163,7 +225,7 @@ final class CoreBuilders {
 		$layout      = array( 'type' => 'flex' );
 		if ( $is_vertical ) {
 			$layout['orientation']       = 'vertical';
-			$layout['justifyContent']    = self::JUSTIFY[ (string) ( $props['align'] ?? '' ) ] ?? null;
+			$layout['justifyContent']    = self::JUSTIFY[ (string) ( $props['align'] ?? '' ) ] ?? 'stretch';
 			$layout['verticalAlignment'] = self::ALIGN_ITEMS[ (string) ( $props['justify'] ?? '' ) ] ?? null;
 			return array_filter( $layout );
 		}
@@ -301,7 +363,92 @@ final class CoreBuilders {
 		if ( array() === $columns ) {
 			return array();
 		}
-		return array( $ctx->make( 'core/columns', array(), $columns ) );
+		return array( $ctx->make( 'core/columns', self::viewport_columns( $row, $ctx ), $columns ) );
+	}
+
+	/**
+	 * Per-viewport custom CSS for a row whose source columns go full width on
+	 * tablet or phone (D83): stacks the columns and hides empty spacer columns.
+	 * Core already stacks below 782px; other width changes are reported.
+	 *
+	 * @param array<int, Node> $row Column nodes.
+	 * @param MapContext       $ctx Context.
+	 * @return array<string, mixed>
+	 */
+	private static function viewport_columns( array $row, MapContext $ctx ): array {
+		$has_several = count( $row ) > 1;
+		if ( ! $has_several ) {
+			return array();
+		}
+		$has_empty = false;
+		foreach ( $row as $child ) {
+			$has_empty = $has_empty || array() === $child->children;
+		}
+		$style = array();
+		foreach ( array( 'tablet', 'mobile' ) as $viewport ) {
+			$change = self::viewport_change( $row, $viewport . '_width' );
+			if ( 'none' === $change ) {
+				continue;
+			}
+			if ( 'stacked' !== $change ) {
+				$ctx->drop( $viewport . ' column widths' );
+				continue;
+			}
+			$is_tablet  = 'tablet' === $viewport;
+			$needs_rule = $is_tablet || $has_empty;
+			if ( ! $needs_rule ) {
+				continue;
+			}
+			$has_css = $ctx->caps->has_feature( 'responsive_css' );
+			if ( ! $has_css ) {
+				$ctx->drop( $viewport . ' column stacking', 'feature:responsive_css' );
+				continue;
+			}
+			$style[ '@' . $viewport ] = array( 'css' => self::stacking_css( $is_tablet ) );
+		}
+		return array() === $style ? array() : array( 'style' => $style );
+	}
+
+	/**
+	 * How the source changes a row's column widths on a viewport:
+	 * none (same as desktop or unknown), stacked (all full width) or other.
+	 *
+	 * @param array<int, Node> $row  Column nodes.
+	 * @param string           $prop tablet_width or mobile_width.
+	 */
+	private static function viewport_change( array $row, string $prop ): string {
+		$all_full = true;
+		$changed  = false;
+		foreach ( $row as $child ) {
+			$value = (string) ( $child->props[ $prop ] ?? '' );
+			if ( '' === $value ) {
+				return 'none';
+			}
+			$width    = self::percent( $value );
+			$desktop  = self::percent( (string) ( $child->props['width'] ?? '' ) );
+			$is_full  = $width >= 99.5;
+			$all_full = $all_full && $is_full;
+			$changed  = $changed || abs( $width - $desktop ) > 0.5;
+		}
+		if ( ! $changed ) {
+			return 'none';
+		}
+		return $all_full ? 'stacked' : 'other';
+	}
+
+	/**
+	 * Custom CSS that stacks a core/columns block and hides empty columns.
+	 *
+	 * @param bool $stack Whether to force stacking (core already stacks on phones).
+	 */
+	private static function stacking_css( bool $stack ): string {
+		$rules = array();
+		if ( $stack ) {
+			$rules[] = '&.wp-block-columns { flex-wrap: wrap !important; }';
+			$rules[] = '&.wp-block-columns > .wp-block-column { flex-basis: 100% !important; }';
+		}
+		$rules[] = '&.wp-block-columns > .wp-block-column:empty { display: none; }';
+		return implode( ' ', $rules );
 	}
 
 	/**
@@ -396,6 +543,7 @@ final class CoreBuilders {
 		if ( array() === $blocks ) {
 			return array();
 		}
+		$blocks = self::trailing_margin( $blocks, (string) ( $node->props['trailing_margin'] ?? '' ), $ctx );
 		if ( self::is_plain( $node ) ) {
 			return $blocks;
 		}
@@ -405,8 +553,69 @@ final class CoreBuilders {
 		if ( $is_single && $restyles && ! $has_box_styles ) {
 			return array( self::restyle( $blocks[0], $node, $ctx ) );
 		}
-		$attrs = $ctx->styled( $node, 'core/group', array( 'layout' => array( 'type' => 'default' ) ) );
-		return array( $ctx->make( 'core/group', $attrs, $blocks ) );
+		$aligned = self::text_aligned( $blocks, $node, $ctx );
+		$options = $aligned === $blocks ? array() : array( 'skip' => array( 'typography.textAlign' ) );
+		$attrs   = $ctx->styled( $node, 'core/group', array( 'layout' => array( 'type' => 'default' ) ), $options );
+		return array( $ctx->make( 'core/group', $attrs, $aligned ) );
+	}
+
+	/**
+	 * Text alignment of a text element made of several blocks. Groups have no
+	 * text alignment, so it goes onto each paragraph and heading inside
+	 * (per viewport, like the element's own setting).
+	 *
+	 * @param array<int, Block> $blocks Blocks of the text.
+	 * @param Node              $node   Text node.
+	 * @param MapContext        $ctx    Context.
+	 * @return array<int, Block>
+	 */
+	private static function text_aligned( array $blocks, Node $node, MapContext $ctx ): array {
+		$align = new StyleSet();
+		foreach ( StyleSet::STATES as $state ) {
+			$value = $node->styles->get( $state )['typography.textAlign'] ?? '';
+			if ( '' !== $value ) {
+				$align->set( $state, 'typography.textAlign', $value );
+			}
+		}
+		if ( $align->is_empty() ) {
+			return $blocks;
+		}
+		$align_node = new Node( $node->type, $node->source, styles: $align, path: $node->path );
+		$aligned    = array();
+		foreach ( $blocks as $block ) {
+			$is_text     = in_array( $block->name, array( 'core/paragraph', 'core/heading' ), true );
+			$has_own     = isset( $block->input['style']['typography']['textAlign'] );
+			$takes_align = $is_text && ! $has_own;
+			$aligned[]   = $takes_align ? self::restyle( $block, $align_node, $ctx ) : $block;
+		}
+		return $aligned;
+	}
+
+	/**
+	 * Space the builder keeps after a text element's last paragraph (e.g. Avada's
+	 * paragraph margin), as the bottom margin of that paragraph. It merges with
+	 * the block gap and with a negative top margin of the next block, as in the builder.
+	 *
+	 * @param array<int, Block> $blocks Blocks of the text.
+	 * @param string            $margin Margin ('' for none).
+	 * @param MapContext        $ctx    Context.
+	 * @return array<int, Block>
+	 */
+	private static function trailing_margin( array $blocks, string $margin, MapContext $ctx ): array {
+		$last         = end( $blocks );
+		$index        = array_key_last( $blocks );
+		$is_paragraph = $last instanceof Block && 'core/paragraph' === $last->name;
+		if ( '' === $margin || ! $is_paragraph ) {
+			return $blocks;
+		}
+		$input   = $last->input;
+		$has_own = isset( $input['style']['spacing']['margin']['bottom'] );
+		if ( $has_own ) {
+			return $blocks;
+		}
+		$input['style']['spacing']['margin']['bottom'] = $margin;
+		$blocks[ $index ]                              = $ctx->make( $last->name, $input, $last->inner_blocks );
+		return $blocks;
 	}
 
 	/**
@@ -713,6 +922,36 @@ final class CoreBuilders {
 	}
 
 	/**
+	 * Icon with inline SVG → core/html (size, color, alignment); others are rendered by the builder.
+	 *
+	 * @param Node       $node Node.
+	 * @param MapContext $ctx  Context.
+	 * @return array<int, Block>
+	 */
+	public static function icon( Node $node, MapContext $ctx ): array {
+		$svg = (string) ( $node->props['svg'] ?? '' );
+		if ( '' === $svg ) {
+			return $ctx->fallback( $node );
+		}
+		$size  = (string) ( $node->props['size'] ?? '' );
+		$color = (string) ( $node->props['color'] ?? '' );
+		$align = (string) ( $node->props['align'] ?? '' );
+		$box   = array( 'line-height:0' );
+		if ( in_array( $align, array( 'left', 'center', 'right' ), true ) ) {
+			$box[] = 'text-align:' . $align;
+		}
+		$is_color = (bool) preg_match( '/^(#[0-9a-f]{3,8}|(rgba?|hsla?)\([0-9.,%\s]+\)|[a-z]+)$/i', $color );
+		if ( $is_color ) {
+			$box[] = 'color:' . $color;
+		}
+		$is_size = (bool) preg_match( '/^\d+(\.\d+)?(px|em|rem)$/', $size );
+		$attrs   = $is_size ? sprintf( ' width="%1$s" height="%1$s"', $size ) : ' width="1em" height="1em"';
+		$svg     = (string) preg_replace( '/^<svg /', '<svg' . $attrs . ' fill="currentColor" ', $svg );
+		$markup  = '<div class="bbb-icon" style="' . esc_attr( implode( ';', $box ) ) . '">' . $svg . '</div>';
+		return array( $ctx->make( 'core/html', array( 'content' => $markup ) ) );
+	}
+
+	/**
 	 * Table → core/table (via the HTML splitter).
 	 *
 	 * @param Node       $node Node.
@@ -977,7 +1216,17 @@ final class CoreBuilders {
 	 * @return array<int, Block>
 	 */
 	public static function global_ref( Node $node, MapContext $ctx ): array {
-		$pattern = $ctx->pattern( (int) ( $node->props['ref'] ?? 0 ) );
+		$source = (int) ( $node->props['ref'] ?? 0 );
+		$part   = $ctx->part( $source );
+		if ( null !== $part ) {
+			$is_area = in_array( $part['area'], array( 'header', 'footer' ), true );
+			$attrs   = array( 'slug' => $part['slug'] );
+			if ( $is_area ) {
+				$attrs['tagName'] = $part['area'];
+			}
+			return array( $ctx->make( 'core/template-part', $attrs ) );
+		}
+		$pattern = $ctx->pattern( $source );
 		if ( $pattern <= 0 ) {
 			return $ctx->fallback( $node, 'pattern not converted' );
 		}

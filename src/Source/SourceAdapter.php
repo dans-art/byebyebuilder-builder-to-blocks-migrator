@@ -115,6 +115,31 @@ interface SourceAdapter {
 	public function theme_parts(): array;
 
 	/**
+	 * The builder's responsive breakpoints in px (largest width of each
+	 * viewport), written to the target theme's viewport settings (D83).
+	 *
+	 * @return array{mobile: int, tablet: int}
+	 */
+	public function breakpoints(): array;
+
+	/**
+	 * Site-wide styles (background, text, links, buttons, headings) per
+	 * element, see SiteStyles; written to the target theme's styles (D85).
+	 *
+	 * @return array<string, array<string, string>>
+	 */
+	public function site_styles(): array;
+
+	/**
+	 * The builder's global CSS custom properties (name with -- → value), e.g.
+	 * Elementor's --e-global-color-primary; theme CSS that is carried over
+	 * may use them (D86).
+	 *
+	 * @return array<string, string>
+	 */
+	public function css_variables(): array;
+
+	/**
 	 * What the builder leaves behind, for Remove Dependency (§4, §5, §10).
 	 */
 	public function inventory(): Inventory;

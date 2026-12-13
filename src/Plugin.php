@@ -28,6 +28,7 @@ final class Plugin {
 		add_action( 'plugins_loaded', array( Schema::class, 'maybe_upgrade' ) );
 		Jobs\JobRunner::register();
 		Rest\Controller::register();
+		Source\Avada\AvadaRuntime::register();
 		if ( is_admin() ) {
 			Admin\Page::register( $plugin_file );
 		}

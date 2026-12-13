@@ -207,8 +207,12 @@ final class CoreMappers {
 	 *
 	 * @param Node $node Node.
 	 */
-	public static function icon( Node $node ): MapPlan { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Mapper callback signature.
-		return ( new MapPlan( MapPlan::HTML ) )->note( 'inline SVG' );
+	public static function icon( Node $node ): MapPlan {
+		$has_svg = '' !== (string) ( $node->props['svg'] ?? '' );
+		if ( $has_svg ) {
+			return ( new MapPlan( MapPlan::MAPPED, 'core/html' ) )->note( 'inline SVG' );
+		}
+		return new MapPlan( MapPlan::HTML );
 	}
 
 	/**

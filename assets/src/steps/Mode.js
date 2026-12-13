@@ -1,10 +1,10 @@
 /**
- * Select mode (D59): Cleanup, Convert only, Complete removal, Complete takeover (Pro).
+ * Select mode (D59): Cleanup, Convert only, Complete removal. Pro adds AI
+ * conversion as a step of the two converting modes (D72), not as a mode.
  */
 import {
 	Button,
 	CheckboxControl,
-	ExternalLink,
 	Notice,
 	RangeControl,
 	__experimentalVStack as VStack,
@@ -14,13 +14,12 @@ import { __, sprintf } from '@wordpress/i18n';
 import { errorMessage, post } from '../api.js';
 import StepCard from '../components/StepCard.js';
 
-export const MODES = [ 'cleanup', 'convert', 'removal', 'takeover' ];
+export const MODES = [ 'cleanup', 'convert', 'removal' ];
 
 export const MODE_LABELS = {
 	cleanup: __( 'Cleanup', 'byebyebuilder' ),
 	convert: __( 'Convert only', 'byebyebuilder' ),
 	removal: __( 'Complete removal', 'byebyebuilder' ),
-	takeover: __( 'Complete takeover (Pro)', 'byebyebuilder' ),
 };
 
 /**
@@ -192,7 +191,6 @@ function Deactivate( { blocker, status, onStatusChange } ) {
 }
 
 function Description( { mode, status } ) {
-	const settings = window.byebyebuilderSettings || {};
 	switch ( mode ) {
 		case 'cleanup':
 			return (
@@ -228,23 +226,6 @@ function Description( { mode, status } ) {
 					) }
 				</Notice>
 			);
-		case 'takeover':
-			return (
-				<Notice status="info" isDismissible={ false }>
-					{ __(
-						'This converts the selected pages and posts into native blocks and tries to keep every function working by keeping the JavaScript of the builder elements. It needs ByeByeBuilder Pro.',
-						'byebyebuilder'
-					) }{ ' ' }
-					{ settings.proUrl && (
-						<ExternalLink href={ settings.proUrl }>
-							{ __(
-								'More about ByeByeBuilder Pro',
-								'byebyebuilder'
-							) }
-						</ExternalLink>
-					) }
-				</Notice>
-			);
 		default:
 			return (
 				<Notice status="success" isDismissible={ false }>
@@ -266,8 +247,7 @@ export default function Mode( {
 	onNext,
 } ) {
 	const blocker = mode === 'cleanup' ? cleanupBlocker( status ) : '';
-	const isPro = mode === 'takeover';
-	const canContinue = ! blocker && ! isPro;
+	const canContinue = ! blocker;
 	return (
 		<StepCard
 			onBack={ onBack }

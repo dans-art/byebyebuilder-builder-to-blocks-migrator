@@ -12,6 +12,7 @@ namespace ByeByeBuilder\Cleanup;
 use ByeByeBuilder\Data\Runs;
 use ByeByeBuilder\Data\Schema;
 use ByeByeBuilder\Detect\Detector;
+use ByeByeBuilder\Jobs\SteppedRun;
 use ByeByeBuilder\Log\Logger;
 
 defined( 'ABSPATH' ) || exit;
@@ -22,7 +23,7 @@ defined( 'ABSPATH' ) || exit;
  * builder's inventory must still own the name. A failing row is logged and
  * skipped; the summary lists it.
  */
-final class CleanupRun {
+final class CleanupRun implements SteppedRun {
 
 	/**
 	 * Run type.

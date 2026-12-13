@@ -1,6 +1,10 @@
 /**
  * Review (D61): success summary, then converted posts with View / Edit /
  * Original, Restore and Apply (§9).
+ *
+ * Extensions (e.g. Pro's AI fixes, D81) add panels below the summary with
+ * the JS filter `byebyebuilder.reviewPanels`: a list of { id, component };
+ * each component gets `runId`, `run` (the run data) and `reload`.
  */
 import {
 	Button,
@@ -12,6 +16,7 @@ import {
 	__experimentalVStack as VStack,
 } from '@wordpress/components';
 import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
+import { applyFilters } from '@wordpress/hooks';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { errorMessage, get, post } from '../api.js';
 import StepCard from '../components/StepCard.js';
@@ -20,6 +25,16 @@ import { MODE_LABELS } from './Mode.js';
 import { CACHE_NOTICE } from './Run.js';
 
 const DONE = [ 'converted', 'copied', 'applied' ];
+
+/**
+ * Parts of the site styles carried over (D85), as sent by the server.
+ */
+const SITE_STYLE_PARTS = {
+	page: __( 'page background and text', 'byebyebuilder' ),
+	links: __( 'links', 'byebyebuilder' ),
+	buttons: __( 'buttons', 'byebyebuilder' ),
+	headings: __( 'headings', 'byebyebuilder' ),
+};
 
 /**
  * Summary lines: converted posts per type and the objects the run created.
@@ -56,6 +71,36 @@ const summaryLines = ( items, created, typeNames ) => {
 				return sprintf(
 					/* translators: %s: template part name, e.g. Header. */
 					__( '“%s” converted', 'byebyebuilder' ),
+					item.title
+				);
+			case 'global_styles':
+				return sprintf(
+					/* translators: %s: breakpoints, e.g. 640px / 1024px. */
+					__(
+						'Breakpoints (mobile / tablet) set to %s',
+						'byebyebuilder'
+					),
+					item.title
+				);
+			case 'site_styles':
+				return sprintf(
+					/* translators: %s: list of style parts, e.g. "page, links, buttons". */
+					__(
+						'Site styles of the builder added to the theme: %s',
+						'byebyebuilder'
+					),
+					item.title
+						.split( ', ' )
+						.map( ( part ) => SITE_STYLE_PARTS[ part ] || part )
+						.join( ', ' )
+				);
+			case 'theme_css':
+				return sprintf(
+					/* translators: %s: name of the previous theme. */
+					__(
+						'CSS of %s for the converted content added to the theme',
+						'byebyebuilder'
+					),
 					item.title
 				);
 			case 'template':
@@ -136,12 +181,24 @@ function Summary( { data, items, typeNames } ) {
 					</ul>
 				) }
 			</Notice>
+			{ data.preview_theme && (
+				<p>
+					{ sprintf(
+						/* translators: %s: theme name. */
+						__(
+							'The posts were converted for %s, which is not active yet. The links below show them with that theme (only you see this preview).',
+							'byebyebuilder'
+						),
+						data.preview_name || data.preview_theme
+					) }
+				</p>
+			) }
 			{ settings.homeUrl && (
 				<HStack justify="flex-end">
 					<Button
 						__next40pxDefaultSize
 						variant="primary"
-						href={ settings.homeUrl }
+						href={ data.home_url || settings.homeUrl }
 						target="_blank"
 					>
 						{ __( 'Check out your website', 'byebyebuilder' ) }
@@ -280,6 +337,16 @@ function Confirm( { title, children, label, onConfirm, onClose } ) {
 		</Modal>
 	);
 }
+
+/**
+ * Panels extensions add to the review (`byebyebuilder.reviewPanels`).
+ *
+ * @return {Array<Object>} Panels with id and component.
+ */
+const reviewPanels = () => {
+	const panels = applyFilters( 'byebyebuilder.reviewPanels', [] );
+	return Array.isArray( panels ) ? panels : [];
+};
 
 export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 	const [ data, setData ] = useState( null );
@@ -477,6 +544,18 @@ export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 					typeNames={ typeNames }
 				/>
 			) }
+			{ data &&
+				reviewPanels().map( ( panel ) => {
+					const Panel = panel.component;
+					return (
+						<Panel
+							key={ panel.id }
+							runId={ runId }
+							run={ data.run }
+							reload={ load }
+						/>
+					);
+				} ) }
 			{ error && (
 				<Notice status="error" isDismissible={ false }>
 					{ error }

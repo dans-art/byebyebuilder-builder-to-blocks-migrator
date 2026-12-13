@@ -239,6 +239,9 @@ final class StyleMapper {
 				return self::border_path( $parts, $value );
 			case 'dimensions':
 				return array( $parts, $value );
+			case 'layout':
+				$is_child = in_array( $parts[1] ?? '', array( 'selfStretch', 'flexSize' ), true );
+				return $is_child ? array( array( 'layout', $parts[1] ), $value ) : null;
 			case 'background':
 				return self::background_path( $parts[1] ?? '', $value );
 			case 'shadow':
@@ -313,6 +316,7 @@ final class StyleMapper {
 			'size'     => 'backgroundSize',
 			'position' => 'backgroundPosition',
 			'repeat'   => 'backgroundRepeat',
+			'gradient' => 'gradient',
 			default    => null,
 		};
 		return null === $key ? null : array( array( 'background', $key ), $value );

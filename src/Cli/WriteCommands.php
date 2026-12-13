@@ -106,6 +106,11 @@ final class WriteCommands {
 	 * [--dry-run]
 	 * : Convert without writing anything; prints what would happen.
 	 *
+	 * [--content-only]
+	 * : Only convert the selected posts: no patterns from saved templates and no
+	 * theme templates (header, footer). Patterns from earlier runs are still
+	 * used (D82).
+	 *
 	 * [--async]
 	 * : Queue the run in Action Scheduler instead of running it now.
 	 *
@@ -116,6 +121,7 @@ final class WriteCommands {
 	 *
 	 *     wp byebyebuilder convert --mode=copy --post__in=12,14 --user=admin
 	 *     wp byebyebuilder convert --mode=overwrite --post_type=page --rescan --yes --user=admin
+	 *     wp byebyebuilder convert --mode=copy --post__in=12 --rescan --content-only --user=admin
 	 *
 	 * @param array<int, string>    $args       Positional arguments.
 	 * @param array<string, string> $assoc_args Options.
@@ -135,6 +141,7 @@ final class WriteCommands {
 					'builder'      => $assoc_args['builder'] ?? '',
 					'rescan'       => Utils\get_flag_value( $assoc_args, 'rescan', false ),
 					'dry_run'      => Utils\get_flag_value( $assoc_args, 'dry-run', false ),
+					'site_parts'   => ! Utils\get_flag_value( $assoc_args, 'content-only', false ),
 				)
 			);
 		} catch ( \InvalidArgumentException $error ) {
@@ -153,7 +160,7 @@ final class WriteCommands {
 			$question = 'overwrite' === $options['mode'] ? 'Overwrite %d posts (snapshots are kept for restore)?' : 'Create a block copy of %d posts?';
 			WP_CLI::confirm( sprintf( $question, count( $posts ) ), $assoc_args );
 		}
-		$async = Utils\get_flag_value( $assoc_args, 'async', false );
+		$async = (bool) Utils\get_flag_value( $assoc_args, 'async', false );
 		if ( $async ) {
 			$this->queue( $options, $posts, max( 1, (int) ( $assoc_args['batch-size'] ?? 25 ) ) );
 			return;
@@ -175,12 +182,26 @@ final class WriteCommands {
 		} catch ( \RuntimeException $error ) {
 			WP_CLI::error( $error->getMessage() );
 		}
-		$patterns = $run->patterns();
-		if ( $patterns['created'] + $patterns['failed'] > 0 ) {
-			WP_CLI::log( sprintf( 'Patterns: %d created, %d failed.', $patterns['created'], $patterns['failed'] ) );
+		$patterns = array(
+			'created' => 0,
+			'failed'  => 0,
+		);
+		$theme    = array(
+			'created' => 0,
+			'skipped' => 0,
+			'failed'  => 0,
+			'notes'   => array(),
+		);
+		if ( ! $run->converts_site_parts() ) {
+			WP_CLI::log( 'Content only: patterns and theme templates are left out.' );
+		} else {
+			$patterns = $run->patterns();
+			if ( $patterns['created'] + $patterns['failed'] > 0 ) {
+				WP_CLI::log( sprintf( 'Patterns: %d created, %d failed.', $patterns['created'], $patterns['failed'] ) );
+			}
+			$theme = $run->theme();
+			$this->print_theme( $theme, $dry_run );
 		}
-		$theme = $run->theme();
-		$this->print_theme( $theme, $dry_run );
 		$bar    = Utils\make_progress_bar( $dry_run ? 'Converting (dry run)' : 'Converting', count( $posts ) );
 		$rows   = array();
 		$totals = array(

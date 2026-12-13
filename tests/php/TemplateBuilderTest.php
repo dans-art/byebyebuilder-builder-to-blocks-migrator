@@ -158,4 +158,34 @@ final class TemplateBuilderTest extends TestCase {
 		$this->assertSame( 'core/post-content', $top[1]['innerBlocks'][0]['blockName'] );
 		$this->assertSame( 'footer-en', $top[2]['attrs']['slug'] );
 	}
+
+	/**
+	 * A body that places header and footer itself (template widgets) keeps
+	 * them around <main>; its empty wrapper goes, the condition parts are not added.
+	 */
+	public function test_body_parts_move_out_of_main(): void {
+		$body    = self::part( 9, ThemePart::BODY );
+		$header  = $this->factory->make(
+			'core/template-part',
+			array(
+				'slug'    => 'header-elementor',
+				'tagName' => 'header',
+			)
+		);
+		$footer  = $this->factory->make(
+			'core/template-part',
+			array(
+				'slug'    => 'footer-elementor',
+				'tagName' => 'footer',
+			)
+		);
+		$wrapper = $this->factory->make( 'core/group', array( 'layout' => array( 'type' => 'default' ) ), array( $header, $this->factory->make( 'core/post-content', array() ), $footer ) );
+		$built   = $this->builder->build( self::template( 'front-page', 'header', 'footer', null, $body ), array( 9 => array( $wrapper ) ) );
+		$top     = self::top( $built['markup'] );
+		$this->assertSame( array( 'core/template-part', 'core/group', 'core/template-part' ), array_column( $top, 'blockName' ) );
+		$this->assertSame( 'header-elementor', $top[0]['attrs']['slug'] );
+		$this->assertSame( 'footer-elementor', $top[2]['attrs']['slug'] );
+		$this->assertSame( 'core/group', $top[1]['innerBlocks'][0]['blockName'] );
+		$this->assertSame( array( 'core/post-content' ), array_column( $top[1]['innerBlocks'][0]['innerBlocks'], 'blockName' ) );
+	}
 }

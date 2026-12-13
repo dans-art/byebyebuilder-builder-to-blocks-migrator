@@ -98,6 +98,14 @@ final class Runs {
 		}
 		$started = isset( $run['started_at'] ) ? strtotime( $run['started_at'] . ' UTC' ) : time();
 		$action  = 'cancelled' === $status ? 'run.cancel' : 'run.finish';
+		/**
+		 * Fires when a run ends (done, failed or cancelled).
+		 *
+		 * @param int    $run_id Run ID.
+		 * @param string $type   Run type.
+		 * @param string $status Final status.
+		 */
+		do_action( 'byebyebuilder_run_finished', $run_id, (string) ( $run['type'] ?? '' ), $status );
 		Logger::change(
 			$action,
 			array(
@@ -140,6 +148,21 @@ final class Runs {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Custom table.
 		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE type = %s AND status = 'done' ORDER BY id DESC LIMIT 1", $type ), ARRAY_A );
 		return is_array( $row ) ? self::hydrate( $row ) : null;
+	}
+
+	/**
+	 * Most recent runs of a type, newest first (any status).
+	 *
+	 * @param string $type  Run type.
+	 * @param int    $limit Most rows.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function recent( string $type, int $limit = 20 ): array {
+		global $wpdb;
+		$table = Schema::table( 'runs' );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Custom table.
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE type = %s ORDER BY id DESC LIMIT %d", $type, max( 1, $limit ) ), ARRAY_A );
+		return array_map( array( self::class, 'hydrate' ), is_array( $rows ) ? $rows : array() );
 	}
 
 	/**

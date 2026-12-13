@@ -470,6 +470,11 @@ final class ThemeBuilders {
 			),
 			default            => array(),
 		};
+		$logo_width   = (int) ( $node->props['logo_width'] ?? 0 );
+		$sizes_a_logo = 'core/site-logo' === $block && $logo_width > 0;
+		if ( $sizes_a_logo ) {
+			$attrs['width'] = $logo_width;
+		}
 		$attrs = $ctx->styled( $node, $block, $attrs );
 		return array( $ctx->make( $block, $attrs ) );
 	}

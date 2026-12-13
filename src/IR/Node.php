@@ -47,6 +47,7 @@ final class Node {
 		'global',
 		'theme_element',
 		'form',
+		'slider',
 		'dynamic',
 		'unknown',
 	);

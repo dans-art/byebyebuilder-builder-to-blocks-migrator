@@ -14,6 +14,7 @@ import {
 } from '@wordpress/components';
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
+import { applyFilters } from '@wordpress/hooks';
 import { check } from '@wordpress/icons';
 import { errorMessage, get, post } from '../api.js';
 import StepCard from '../components/StepCard.js';
@@ -300,6 +301,17 @@ function FinaliseSummary( { run } ) {
 }
 
 /**
+ * Panels extensions add below the run checklist (`byebyebuilder.runPanels`),
+ * e.g. Pro's AI phase that follows a convert run (D81). Each gets `run`.
+ *
+ * @return {Array<Object>} Panels with id and component.
+ */
+const runPanels = () => {
+	const panels = applyFilters( 'byebyebuilder.runPanels', [] );
+	return Array.isArray( panels ) ? panels : [];
+};
+
+/**
  * Run screen. A convert run continues to the review step; a cleanup run ends
  * here, so its finished screen leads back to the start. Freeze and finalise
  * runs continue with the next step of Complete removal.
@@ -310,6 +322,7 @@ function FinaliseSummary( { run } ) {
  * @param {string}   props.doneLabel Label of the next-step button.
  * @param {Function} props.onRestart Back to the start (cleanup runs).
  */
+
 export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 	const [ data, setData ] = useState( null );
 	const [ error, setError ] = useState( '' );
@@ -409,6 +422,11 @@ export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 			) }
 			{ ! run && <Spinner /> }
 			{ run && <Checklist run={ run } /> }
+			{ run &&
+				runPanels().map( ( panel ) => {
+					const Panel = panel.component;
+					return <Panel key={ panel.id } run={ run } />;
+				} ) }
 			{ isRunning && (
 				<p>
 					{ __(
