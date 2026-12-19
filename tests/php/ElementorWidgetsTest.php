@@ -239,7 +239,7 @@ final class ElementorWidgetsTest extends TestCase {
 	 * when the run carries that class CSS to the target theme.
 	 */
 	public function test_container_leaves_spacing_to_carried_class_css_only(): void {
-		$rule = static fn(): array => array( '@import url(x.css); .hero { padding-top: 0 }' );
+		$rule    = static fn(): array => array( '@import url(x.css); .hero { padding-top: 0 }' );
 		add_filter( 'byebyebuilder_elementor_site_css', $rule );
 		$element = self::container(
 			'c1',

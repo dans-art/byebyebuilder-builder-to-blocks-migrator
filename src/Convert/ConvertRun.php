@@ -13,6 +13,8 @@ use ByeByeBuilder\Capabilities\Capabilities;
 use ByeByeBuilder\Data\Items;
 use ByeByeBuilder\Data\Runs;
 use ByeByeBuilder\Detect\Detector;
+use ByeByeBuilder\Fonts\FontInstaller;
+use ByeByeBuilder\Fonts\GoogleFonts;
 use ByeByeBuilder\Log\Logger;
 use ByeByeBuilder\Patterns\PatternConverter;
 use ByeByeBuilder\Scan\Environment;
@@ -24,6 +26,7 @@ use ByeByeBuilder\Theme\Menus;
 use ByeByeBuilder\Theme\ThemeConverter;
 use ByeByeBuilder\Theme\ThemeFiles;
 use ByeByeBuilder\Write\Writer;
+use ByeByeBuilder\Types\BuilderTypes;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -98,7 +101,7 @@ final class ConvertRun {
 	/**
 	 * Validates and completes run options.
 	 *
-	 * @param array<string, mixed> $options mode, custom_css, target_theme, target_wp, post__in, post_type, status, builder, rescan, dry_run, scan_run, wizard_mode (convert or removal, D59), site_parts (patterns and theme templates first, D82; default on).
+	 * @param array<string, mixed> $options mode, custom_css, target_theme, target_wp, post__in, post_type, status, builder, rescan, dry_run, scan_run, wizard_mode (convert or removal, D59), site_parts (patterns and theme templates first, D82; default on), download_fonts (missing Google Fonts, D93; default off).
 	 * @return array<string, mixed>
 	 * @throws \InvalidArgumentException On invalid options.
 	 */
@@ -120,19 +123,21 @@ final class ConvertRun {
 		$is_removal = 'removal' === ( $options['wizard_mode'] ?? '' );
 		$site_parts = $is_removal || ! array_key_exists( 'site_parts', $options ) || ! empty( $options['site_parts'] );
 		return array(
-			'mode'         => $mode,
-			'custom_css'   => $css,
-			'target_theme' => $theme,
-			'target_wp'    => '' !== (string) ( $options['target_wp'] ?? '' ) ? (string) $options['target_wp'] : null,
-			'post__in'     => array_values( array_filter( array_map( 'intval', (array) ( $options['post__in'] ?? array() ) ) ) ),
-			'post_type'    => array_values( array_filter( array_map( 'strval', (array) ( $options['post_type'] ?? array() ) ) ) ),
-			'status'       => array_values( array_filter( array_map( 'strval', (array) ( $options['status'] ?? array() ) ) ) ),
-			'builder'      => (string) ( $options['builder'] ?? '' ),
-			'rescan'       => ! empty( $options['rescan'] ),
-			'dry_run'      => ! empty( $options['dry_run'] ),
-			'scan_run'     => max( 0, (int) ( $options['scan_run'] ?? 0 ) ),
-			'wizard_mode'  => $is_removal ? 'removal' : 'convert',
-			'site_parts'   => $site_parts,
+			'mode'           => $mode,
+			'custom_css'     => $css,
+			'target_theme'   => $theme,
+			'target_wp'      => '' !== (string) ( $options['target_wp'] ?? '' ) ? (string) $options['target_wp'] : null,
+			'post__in'       => array_values( array_filter( array_map( 'intval', (array) ( $options['post__in'] ?? array() ) ) ) ),
+			'post_type'      => array_values( array_filter( array_map( 'strval', (array) ( $options['post_type'] ?? array() ) ) ) ),
+			'status'         => array_values( array_filter( array_map( 'strval', (array) ( $options['status'] ?? array() ) ) ) ),
+			'builder'        => (string) ( $options['builder'] ?? '' ),
+			'rescan'         => ! empty( $options['rescan'] ),
+			'dry_run'        => ! empty( $options['dry_run'] ),
+			'scan_run'       => max( 0, (int) ( $options['scan_run'] ?? 0 ) ),
+			'wizard_mode'    => $is_removal ? 'removal' : 'convert',
+			'site_parts'     => $site_parts,
+			// Nothing is fetched from other servers unless the user asks for it (D93).
+			'download_fonts' => ! empty( $options['download_fonts'] ),
 		);
 	}
 
@@ -245,6 +250,54 @@ final class ConvertRun {
 		$by_status  = array() === $options['status'] || in_array( (string) ( $report['post_status'] ?? '' ), $options['status'], true );
 		$by_builder = '' === $options['builder'] || ( $report['builder'] ?? '' ) === $options['builder'];
 		return $by_id && $by_type && $by_status && $by_builder;
+	}
+
+	/**
+	 * Prepares what the conversion refers to before it exists: categories of
+	 * builder post types that become posts (D94).
+	 *
+	 * @param array<int, int> $post_ids Posts of the run.
+	 */
+	public function prepare( array $post_ids ): void {
+		if ( ! $this->options['dry_run'] ) {
+			BuilderTypes::prepare( $post_ids, $this->run_id );
+		}
+	}
+
+	/**
+	 * Brings the builder's fonts into the Font Library and activates them for
+	 * the target theme (D42), before anything is converted: only fonts the
+	 * theme offers become presets. Repeat with the result until `finished`.
+	 *
+	 * @param array<int, int>      $post_ids Posts of the run.
+	 * @param array<string, mixed> $progress Result of the previous step.
+	 * @return array{handled: array<int, string>, installed: array<int, string>, missing: array<int, string>, notes: array<int, string>, finished: bool}
+	 */
+	public function fonts( array $post_ids, array $progress = array() ): array {
+		$nothing     = array(
+			'handled'   => array(),
+			'installed' => array(),
+			'missing'   => array(),
+			'notes'     => array(),
+			'finished'  => true,
+		);
+		$adapter     = $this->site_adapter();
+		$theme       = wp_get_theme( (string) $this->options['target_theme'] );
+		$has_library = Capabilities::for_site( $this->options['target_wp'] )->has_feature( 'font_library' );
+		$can_install = null !== $adapter && $has_library && $theme->is_block_theme();
+		if ( ! $can_install ) {
+			return $nothing;
+		}
+		$google    = ! empty( $this->options['download_fonts'] ) ? new GoogleFonts() : null;
+		$installer = new FontInstaller( $theme, $adapter->fonts( $post_ids ), $adapter->local_fonts(), $google, $this->run_id );
+		if ( $this->options['dry_run'] ) {
+			$wanted = $installer->wanted();
+			if ( array() !== $wanted ) {
+				$nothing['notes'][] = sprintf( 'Fonts the theme does not offer: %s.', implode( ', ', $wanted ) );
+			}
+			return $nothing;
+		}
+		return $installer->install( $progress );
 	}
 
 	/**
@@ -397,9 +450,11 @@ final class ConvertRun {
 			do_action( 'byebyebuilder_before_write', $post, $adapter, $result, $this->run_id );
 			$writer  = new Writer( $adapter, $this->run_id );
 			$item_id = 'copy' === $this->options['mode'] ? $writer->copy( $post, $result ) : $writer->overwrite( $post, $result );
+			$written = (int) ( Items::get( $item_id )['target_id'] ?? 0 );
 			$hides   = ! empty( $document->page_settings['hide_title'] );
-			if ( $hides ) {
-				$written = (int) ( Items::get( $item_id )['target_id'] ?? 0 );
+			if ( '' !== BuilderTypes::template( $post->post_type ) ) {
+				$this->item_template( $post, $written > 0 ? $written : $post->ID, $writer, $item_id );
+			} elseif ( $hides ) {
 				$this->untitled_template( $post, $written > 0 ? $written : $post->ID, $writer, $item_id, ThemeConverter::hidden_by( $document->page_settings ) );
 			}
 		} catch ( \Throwable $error ) {
@@ -419,6 +474,24 @@ final class ConvertRun {
 		$counts  = $result->counts();
 		$partial = ( $counts['html'] ?? 0 ) + ( $counts['degraded'] ?? 0 ) + ( $counts['placeholder'] ?? 0 ) + ( $counts['omitted'] ?? 0 );
 		return self::outcome( $partial > 0 ? 'partial' : 'converted', '', $item_id, $counts );
+	}
+
+	/**
+	 * Assigns the converted single template of a builder post type (D94),
+	 * unless the item has a template of its own.
+	 *
+	 * @param \WP_Post $post       Source post.
+	 * @param int      $written_id Post that holds the converted content.
+	 * @param Writer   $writer     Writer.
+	 * @param int      $item_id    Item ID.
+	 */
+	private function item_template( \WP_Post $post, int $written_id, Writer $writer, int $item_id ): void {
+		$theme    = new ThemeFiles( (string) $this->options['target_theme'] );
+		$template = BuilderTypes::template( $post->post_type );
+		$has_own  = $theme->has_template( 'single-post-' . $post->post_name );
+		if ( ! $has_own && $theme->has_template( $template ) ) {
+			$writer->page_template( $written_id, $template, $item_id );
+		}
 	}
 
 	/**

@@ -191,7 +191,9 @@ final class AvadaHelpersTest extends TestCase {
 		$this->assertSame( 'linear-gradient(rgba(255,255,255,0.57), rgba(255,255,255,0.57))', $base['background.gradient'] ?? null );
 		$this->assertArrayNotHasKey( 'color.background', $base );
 		$this->assertSame( 'fixed', $base['background.attachment'] ?? null );
-		$this->assertSame( 'overlay', $base['background.blendMode'] ?? null, 'Avada blends the color (overlay unless set)' );
+		$this->assertSame( 'hard-light', $base['background.blendMode'] ?? null, 'Avada blends the image onto the color with overlay; the color on the image needs the mirrored mode' );
+		$multiplied = \ByeByeBuilder\Source\Avada\AvadaStyles::styles( array( 'background_blend_mode' => 'multiply' ) + $atts, $colors );
+		$this->assertSame( 'multiply', $multiplied->get( 'base' )['background.blendMode'] ?? null, 'the same in both directions' );
 		$this->assertArrayNotHasKey( 'blend', $overlay->effects() );
 		$this->assertArrayNotHasKey( 'parallax', $overlay->effects() );
 
@@ -330,10 +332,47 @@ final class AvadaHelpersTest extends TestCase {
 		$this->assertSame( array( true, '' ), $state( array( 'status' => 'published' ) ) );
 		$this->assertSame( array( true, '' ), $state( array() ) );
 		$this->assertFalse( $state( array( 'status' => 'draft' ) )[0] );
-		$this->assertFalse( $state( array( 'status' => 'published_until', 'publish_date' => '2026-05-26' ) )[0] );
-		$this->assertTrue( $state( array( 'status' => 'published_until', 'publish_date' => '2027-01-01' ) )[0] );
-		$this->assertStringContainsString( 'stays visible', $state( array( 'status' => 'published_until', 'publish_date' => '2027-01-01' ) )[1] );
-		$this->assertFalse( $state( array( 'status' => 'publish_after', 'publish_date' => '2026-12-20 10:24:53' ) )[0] );
-		$this->assertSame( array( true, '' ), $state( array( 'status' => 'publish_after', 'publish_date' => '2026-01-01' ) ) );
+		$this->assertFalse(
+			$state(
+				array(
+					'status'       => 'published_until',
+					'publish_date' => '2026-05-26',
+				)
+			)[0]
+		);
+		$this->assertTrue(
+			$state(
+				array(
+					'status'       => 'published_until',
+					'publish_date' => '2027-01-01',
+				)
+			)[0]
+		);
+		$this->assertStringContainsString(
+			'stays visible',
+			$state(
+				array(
+					'status'       => 'published_until',
+					'publish_date' => '2027-01-01',
+				)
+			)[1]
+		);
+		$this->assertFalse(
+			$state(
+				array(
+					'status'       => 'publish_after',
+					'publish_date' => '2026-12-20 10:24:53',
+				)
+			)[0]
+		);
+		$this->assertSame(
+			array( true, '' ),
+			$state(
+				array(
+					'status'       => 'publish_after',
+					'publish_date' => '2026-01-01',
+				)
+			)
+		);
 	}
 }

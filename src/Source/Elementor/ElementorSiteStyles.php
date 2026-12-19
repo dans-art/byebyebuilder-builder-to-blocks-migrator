@@ -36,10 +36,12 @@ final class ElementorSiteStyles {
 	/**
 	 * Site styles from kit settings (globals already resolved).
 	 *
-	 * @param array<string, mixed> $kit Kit settings.
+	 * @param array<string, mixed>  $kit  Kit settings.
+	 * @param string                $gap  Space between elements ('' = leave to the theme).
+	 * @param array<string, string> $body Body styles where the kit sets none.
 	 * @return array<string, array<string, string>>
 	 */
-	public static function from_kit( array $kit ): array {
+	public static function from_kit( array $kit, string $gap = '', array $body = array() ): array {
 		$styles = array(
 			'body'         => self::background( $kit, 'body_background' )
 				+ array( 'color.text' => self::value( $kit, 'body_color' ) )
@@ -55,6 +57,22 @@ final class ElementorSiteStyles {
 			$styles[ $level ] = array( 'color.text' => self::value( $kit, $level . '_color' ) )
 				+ self::typography( $kit, $level . '_typography' );
 		}
+		$styles = SiteStyles::clean( $styles );
+		if ( '' === $gap ) {
+			return $styles;
+		}
+		$width          = self::value( $kit, 'container_width' );
+		$width          = '' !== $width ? $width : '1140px';
+		$styles['body'] = ( $styles['body'] ?? array() ) + $body + array( 'spacing.blockGap' => $gap );
+		// Elementor takes the underline off every link and sets sizes per screen itself.
+		foreach ( array( 'link', 'link:hover' ) as $element ) {
+			$styles[ $element ] = ( $styles[ $element ] ?? array() ) + array( 'typography.textDecoration' => 'none' );
+		}
+		$styles[ SiteStyles::SCALING ] = array( 'fluid' => 'false' );
+		$styles[ SiteStyles::LAYOUT ]  = array(
+			'contentSize' => $width,
+			'wideSize'    => $width,
+		);
 		return SiteStyles::clean( $styles );
 	}
 

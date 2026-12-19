@@ -44,6 +44,7 @@ final class ElementorElements {
 		'icon-box'         => 'feature_box',
 		'social-icons'     => 'social_links',
 		'html'             => 'raw_html',
+		'google_maps'      => 'raw_html',
 		'shortcode'        => 'shortcode',
 		'form'             => 'form',
 	);
@@ -72,6 +73,14 @@ final class ElementorElements {
 		'image-carousel',
 		'media-carousel',
 		'slides',
+		'animated-headline',
+		'flip-box',
+		'call-to-action',
+		'price-list',
+		'testimonial-carousel',
+		'share-buttons',
+		'stripe-button',
+		'paypal-button',
 	);
 
 	/**
@@ -126,16 +135,12 @@ final class ElementorElements {
 	 * Script-driven widgets (D46).
 	 */
 	public const NEEDS_JS = array(
-		'flip-box',
 		'image-carousel',
 		'media-carousel',
 		'slides',
-		'testimonial-carousel',
 		'reviews',
 		'countdown',
-		'google_maps',
 		'lottie',
-		'animated-headline',
 		'hotspot',
 		'video-playlist',
 		'loop-carousel',
@@ -143,7 +148,6 @@ final class ElementorElements {
 		'image-hotspot',
 		'off-canvas',
 		'lightbox',
-		'share-buttons',
 	);
 
 	/**

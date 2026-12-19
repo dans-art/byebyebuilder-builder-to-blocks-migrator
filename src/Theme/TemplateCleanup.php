@@ -70,4 +70,26 @@ final class TemplateCleanup {
 			'kept'    => $kept,
 		);
 	}
+
+	/**
+	 * WordPress files templates under terms for their theme and area. It adds
+	 * them when needed, so the ones without any template can go.
+	 */
+	public static function remove_empty_terms(): void {
+		foreach ( array( 'wp_theme', 'wp_template_part_area' ) as $taxonomy ) {
+			$term_ids = get_terms(
+				array(
+					'taxonomy'   => $taxonomy,
+					'hide_empty' => false,
+					'fields'     => 'ids',
+				)
+			);
+			foreach ( is_array( $term_ids ) ? $term_ids : array() as $term_id ) {
+				$is_empty = array() === (array) get_objects_in_term( (int) $term_id, $taxonomy );
+				if ( $is_empty ) {
+					wp_delete_term( (int) $term_id, $taxonomy );
+				}
+			}
+		}
+	}
 }

@@ -53,6 +53,16 @@ final class Color {
 	}
 
 	/**
+	 * Hex form of a parsed color, with its transparency if it has one.
+	 *
+	 * @param array{0: float, 1: float, 2: float, 3: float} $channels Channels.
+	 */
+	public static function hex_alpha( array $channels ): string {
+		$is_opaque = $channels[3] >= 1.0;
+		return self::hex( $channels ) . ( $is_opaque ? '' : sprintf( '%02x', (int) round( $channels[3] * 255 ) ) );
+	}
+
+	/**
 	 * Whether a color is dark (relative luminance below one half, as the
 	 * cover block decides it).
 	 *

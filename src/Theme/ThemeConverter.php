@@ -16,6 +16,7 @@ use ByeByeBuilder\Capabilities\Capabilities;
 use ByeByeBuilder\Convert\Converter;
 use ByeByeBuilder\Data\Items;
 use ByeByeBuilder\Log\Logger;
+use ByeByeBuilder\Source\PlainTemplates;
 use ByeByeBuilder\Source\SourceAdapter;
 use ByeByeBuilder\Write\Writer;
 
@@ -107,7 +108,26 @@ final class ThemeConverter {
 		foreach ( $this->adapters as $adapter ) {
 			$parts = array_merge( $parts, $adapter->theme_parts() );
 		}
-		return ( new TemplatePlanner( $this->theme->template_slugs(), self::static_front() ) )->plan( $parts );
+		$plan = ( new TemplatePlanner( $this->theme->template_slugs(), self::static_front() ) )->plan( $parts );
+		if ( ! self::owns_frame( $plan ) ) {
+			return $plan;
+		}
+		// Templates nothing else changes still lose the theme's extra parts (e.g. a search bar).
+		foreach ( $this->theme->template_slugs() as $slug ) {
+			$is_planned = isset( $plan->templates[ $slug ] );
+			if ( $is_planned || ! TemplateBuilder::has_extra_part( (string) $this->theme->template( $slug ) ) ) {
+				continue;
+			}
+			$plan->templates[ $slug ] = array(
+				'slug'      => $slug,
+				'header'    => ThemePart::HEADER,
+				'footer'    => ThemePart::FOOTER,
+				'title_bar' => null,
+				'body'      => null,
+			);
+		}
+		ksort( $plan->templates );
+		return $plan;
 	}
 
 	/**
@@ -135,25 +155,31 @@ final class ThemeConverter {
 				'title'  => $part->title,
 				'area'   => $planned['area'],
 				'source' => $part->id,
-				'markup' => $markup,
+				'markup' => $this->without_hooked_blocks( 'wp_template_part', (string) $slug, $markup, (string) $planned['area'] ),
 				'errors' => array_merge( $this->errors[ $part->id ] ?? array(), Serializer::round_trip_errors( $markup, $blocks ) ),
 			);
 		}
 		$templates = array();
-		foreach ( $plan->templates as $slug => $template ) {
+		foreach ( $plan->templates as $key => $template ) {
+			$slug = (string) $key; // PHP turns the key "404" into an integer.
 			foreach ( array( $template['title_bar'], $template['body'] ) as $inline ) {
 				if ( null !== $inline ) {
 					$this->blocks( $inline );
 				}
 			}
-			$built              = $builder->build( $template, $this->converted, $this->hidden_blocks( (string) $slug ) );
+			$hidden = $this->hidden_blocks( $slug );
+			if ( null !== $template['title_bar'] ) {
+				// The title bar shows the title (and often the image) itself.
+				$hidden = array_values( array_unique( array_merge( $hidden, array( 'core/post-title', 'core/post-featured-image' ) ) ) );
+			}
+			$built              = $builder->build( $template, $this->converted, $hidden, $this->content_padding( $slug, $template ), self::owns_frame( $plan ), $this->plain( $slug, $template ) );
 			$source             = self::source( $template, $plan );
 			$templates[ $slug ] = array(
 				'slug'   => $slug,
 				'title'  => self::title( $slug ),
 				'source' => $source,
 				'base'   => $built['base'],
-				'markup' => $built['markup'],
+				'markup' => $this->without_hooked_blocks( 'wp_template', $slug, $built['markup'] ),
 				'errors' => array_merge( $built['errors'], null !== $template['body'] ? ( $this->errors[ $template['body']->id ] ?? array() ) : array() ),
 			);
 		}
@@ -161,6 +187,48 @@ final class ThemeConverter {
 			'parts'     => $parts,
 			'templates' => $templates,
 		);
+	}
+
+	/**
+	 * The page a template is for (front page, page-{slug}), if it is for one.
+	 *
+	 * @param string $slug Template slug.
+	 */
+	private static function page_of( string $slug ): ?\WP_Post {
+		$post = null;
+		if ( 'front-page' === $slug && self::static_front() ) {
+			$post = get_post( (int) get_option( 'page_on_front' ) );
+		} elseif ( str_starts_with( $slug, 'page-' ) ) {
+			$post = get_page_by_path( substr( $slug, strlen( 'page-' ) ) );
+		}
+		return $post instanceof \WP_Post ? $post : null;
+	}
+
+	/**
+	 * Whether the header and the footer both come from the builder.
+	 *
+	 * @param TemplatePlan $plan Plan.
+	 */
+	private static function owns_frame( TemplatePlan $plan ): bool {
+		$areas = array_column( $plan->parts, 'area' );
+		return in_array( ThemePart::HEADER, $areas, true ) && in_array( ThemePart::FOOTER, $areas, true );
+	}
+
+	/**
+	 * Space the builder's theme puts around the content of a template.
+	 *
+	 * @param string               $slug     Template slug.
+	 * @param array<string, mixed> $template Planned template.
+	 * @return array<string, string> Keys top and bottom, empty for none.
+	 */
+	private function content_padding( string $slug, array $template ): array {
+		$part = $template['body'] ?? $template['title_bar'];
+		$page = self::page_of( $slug );
+		if ( null !== $part && isset( $this->adapters[ $part->builder ] ) ) {
+			$has_own_page = null !== $page && null === $template['body'];
+			return $this->adapters[ $part->builder ]->content_padding( $has_own_page ? $page : null );
+		}
+		return array();
 	}
 
 	/**
@@ -173,12 +241,7 @@ final class ThemeConverter {
 	 * @return array<int, string> Block names.
 	 */
 	private function hidden_blocks( string $slug ): array {
-		$post = null;
-		if ( 'front-page' === $slug && self::static_front() ) {
-			$post = get_post( (int) get_option( 'page_on_front' ) );
-		} elseif ( str_starts_with( $slug, 'page-' ) ) {
-			$post = get_page_by_path( substr( $slug, strlen( 'page-' ) ) );
-		}
+		$post = self::page_of( $slug );
 		if ( ! $post instanceof \WP_Post ) {
 			return array();
 		}
@@ -266,19 +329,81 @@ final class ThemeConverter {
 			$this->converted[ $part->id ] = array();
 			return array();
 		}
+		$this->converted[ $part->id ] = $this->convert_post( $adapter, $post, $part->id );
+		return $this->converted[ $part->id ];
+	}
+
+	/**
+	 * Converts a section of a template.
+	 *
+	 * @param SourceAdapter $adapter Builder.
+	 * @param \WP_Post      $post    Section.
+	 * @param int           $id      ID its errors are kept under.
+	 * @return array<int, Block>
+	 */
+	private function convert_post( SourceAdapter $adapter, \WP_Post $post, int $id ): array {
+		$blocks = array();
 		try {
 			$this->menus ??= new Menus( $this->run_id, $this->run_id > 0 && ! $this->dry_run );
 			$converter     = Converter::create( $adapter, $this->theme->stylesheet, $this->migrate_css, $this->patterns, $this->target_wp, $this->menus )->with_parts( $this->part_map );
 			$result        = $converter->convert( $adapter->parse( $post ), $post );
 			$blocks        = $result->blocks;
 			if ( ! $result->is_valid() ) {
-				$this->errors[ $part->id ] = $result->errors;
+				$this->errors[ $id ] = $result->errors;
 			}
 		} catch ( \Throwable $error ) {
-			$this->errors[ $part->id ] = array( $error->getMessage() );
+			$this->errors[ $id ] = array( $error->getMessage() );
 		}
-		$this->converted[ $part->id ] = $blocks;
 		return $blocks;
+	}
+
+	/**
+	 * Content of a template in the design of the builder's theme, when the
+	 * builder has no template of its own for it.
+	 *
+	 * @param string               $slug     Template slug.
+	 * @param array<string, mixed> $template Planned template.
+	 * @return array<int, Block>
+	 */
+	private function plain( string $slug, array $template ): array {
+		$is_planned = null !== $template['body'] || null !== $template['title_bar'];
+		foreach ( $is_planned ? array() : $this->adapters as $adapter ) {
+			$section = $adapter instanceof PlainTemplates ? $adapter->plain_template( $slug ) : null;
+			if ( null !== $section ) {
+				return $this->convert_post( $adapter, $section, 0 );
+			}
+		}
+		return array();
+	}
+
+	/**
+	 * Markup that keeps blocks of other plugins out which WordPress would add
+	 * by itself next to ours (e.g. WooCommerce's account icon after each menu).
+	 *
+	 * @param string $type   wp_template or wp_template_part.
+	 * @param string $slug   Slug.
+	 * @param string $markup Markup.
+	 * @param string $area   Area of a template part.
+	 */
+	private function without_hooked_blocks( string $type, string $slug, string $markup, string $area = 'uncategorized' ): string {
+		$can_do = function_exists( 'apply_block_hooks_to_content' ) && function_exists( 'set_ignored_hooked_blocks_metadata' ) && function_exists( '_remove_theme_attribute_from_template_part_block' );
+		if ( ! $can_do || '' === $markup ) {
+			return $markup;
+		}
+		$template          = new \WP_Block_Template();
+		$template->type    = $type;
+		$template->theme   = $this->theme->stylesheet;
+		$template->slug    = $slug;
+		$template->id      = $this->theme->stylesheet . '//' . $slug;
+		$template->area    = $area;
+		$template->content = $markup;
+		// WooCommerce starts adding its blocks only once the block theme is active.
+		$as_if_on = static fn(): string => defined( 'WC_VERSION' ) ? (string) WC_VERSION : 'no';
+		add_filter( 'pre_option_woocommerce_hooked_blocks_version', $as_if_on );
+		$markup   = apply_block_hooks_to_content( $markup, $template, 'set_ignored_hooked_blocks_metadata' );
+		remove_filter( 'pre_option_woocommerce_hooked_blocks_version', $as_if_on );
+		// WordPress adds the name of the active theme, which is not the theme the template is for.
+		return traverse_and_serialize_blocks( parse_blocks( $markup ), '_remove_theme_attribute_from_template_part_block' );
 	}
 
 	/**

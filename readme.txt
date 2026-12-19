@@ -35,6 +35,7 @@ With **Complete removal** the wizard goes on: anything not converted is saved as
 * Headings, text, images, buttons, icons, lists, dividers, spacers, videos, galleries, tabs and accordions become their core blocks.
 * Global colors and fonts are matched to the theme's presets.
 * Tablet and mobile settings and "hide on device" are carried over where the running WordPress supports them.
+* Avada Portfolio and FAQ items become posts in a category of that name, Elementor landing pages become pages. Post types of other plugins stay as they are.
 * Saved templates and global elements become synced patterns; headers, footers and theme builder layouts become templates of a block theme.
 * Elements without a matching block are kept as HTML, so the page still looks right, and the scan lists each of them.
 
@@ -44,7 +45,7 @@ With **Complete removal** the wizard goes on: anything not converted is saved as
 * You can also write the blocks into a second draft page and only replace the original after checking it.
 * Every change is written to a log you can read and export.
 * Deleting builder data always shows the full list first and needs you to type the site's domain name.
-* No data is sent anywhere. No tracking, no external requests, no ads.
+* No data about your site is sent anywhere. No tracking, no ads. Fonts are only downloaded if you turn that on (see External services).
 
 = After the builder is gone =
 
@@ -57,6 +58,15 @@ Every step is also available on the command line: `wp byebyebuilder status`, `sc
 = ByeByeBuilder Pro =
 
 The free plugin converts free Elementor and Avada completely. ByeByeBuilder Pro, a separate add-on, also converts Elementor Pro: Pro widgets, Theme Builder templates, popups and Pro custom CSS, and it can rebuild builder forms in a form plugin. With WordPress 7.0 or later it adds an optional AI conversion, using the AI provider you set up under Settings → Connectors, to get even closer to the original. The wizard tells you when a site uses something that needs Pro.
+
+== External services ==
+
+The plugin contacts no other server unless you turn on "Download missing Google Fonts" in the wizard (or use `--download-fonts` in WP-CLI). Then, once during the conversion:
+
+* WordPress loads its list of Google Fonts from WordPress.org (s.w.org), the same list the Font Library uses. As with every request WordPress makes to WordPress.org, its version and your site address are part of the request. [Privacy policy](https://wordpress.org/about/privacy/).
+* The font files your site needs are downloaded from Google Fonts (fonts.gstatic.com). Google sees the IP address of your server and which files were requested; no site or visitor data is sent. [Terms of service](https://developers.google.com/fonts/terms), [privacy policy](https://policies.google.com/privacy).
+
+The files are saved in the Font Library of your site. Your visitors load them from your own server, not from Google.
 
 == Installation ==
 

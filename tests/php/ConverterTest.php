@@ -88,7 +88,7 @@ final class ConverterTest extends TestCase {
 	}
 
 	public function test_container_with_image_and_overlay(): void {
-		$styles = static function ( string $overlay, string $height ): StyleSet {
+		$styles  = static function ( string $overlay, string $height ): StyleSet {
 			$set = ( new StyleSet() )
 				->set( 'base', 'background.image', 'https://example.test/hero.jpg' )
 				->set( 'base', 'background.gradient', 'linear-gradient(' . $overlay . ', ' . $overlay . ')' )
@@ -194,8 +194,8 @@ final class ConverterTest extends TestCase {
 		$row     = self::node( 'columns', array(), array( $spacer, $content, $spacer ), '0' );
 		$new     = self::convert( array( $row ), '7.2' );
 		$this->assertTrue( $new->is_valid(), implode( '; ', $new->errors ) );
-		$this->assertStringContainsString( '"@tablet":{"css":"\u0026.wp-block-columns { flex-wrap: wrap !important; }', $new->markup );
-		$this->assertStringContainsString( '"@mobile":{"css":"\u0026.wp-block-columns \u003e .wp-block-column:empty { display: none; }"}', $new->markup );
+		$this->assertStringContainsString( '"@tablet":{"css":"\u0026.wp-block-columns { display: grid !important; grid-template-columns: repeat(1, minmax(0, 1fr)); }', $new->markup );
+		$this->assertStringContainsString( '\u0026.wp-block-columns \u003e .wp-block-column:empty { display: none; }"}', $new->markup );
 		$this->assertSame( 3, substr_count( $new->markup, '<!-- wp:column {' ) );
 
 		$old = self::convert( array( $row ), '7.1' );
@@ -213,7 +213,9 @@ final class ConverterTest extends TestCase {
 			'0/0'
 		);
 		$same = self::convert( array( self::node( 'columns', array(), array( $kept, $kept ), '0' ) ), '7.2' );
-		$this->assertStringContainsString( '<!-- wp:columns -->', $same->markup );
+		// Side by side on tablets, where core would stack; stacked on phones.
+		$this->assertStringContainsString( '"isStackedOnMobile":false', $same->markup );
+		$this->assertStringContainsString( '"@mobile":{"css":', $same->markup );
 	}
 
 	public function test_icon_with_svg_becomes_inline_html(): void {

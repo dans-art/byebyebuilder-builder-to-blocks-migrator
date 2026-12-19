@@ -18,6 +18,7 @@ use ByeByeBuilder\Patterns\PatternCleanup;
 use ByeByeBuilder\Source\SourceAdapter;
 use ByeByeBuilder\Theme\GlobalStyles;
 use ByeByeBuilder\Theme\TemplateCleanup;
+use ByeByeBuilder\Types\BuilderTypes;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -60,7 +61,7 @@ final class ItemActions {
 	/**
 	 * Object types a run creates (patterns, template parts, templates, navigation menus).
 	 */
-	public const CREATED_TYPES = array( 'source_template', 'template_part', 'template', 'navigation', GlobalStyles::OBJECT_TYPE );
+	public const CREATED_TYPES = array( 'source_template', 'template_part', 'template', 'navigation', GlobalStyles::OBJECT_TYPE, BuilderTypes::OBJECT_TYPE );
 
 	/**
 	 * Objects a convert or theme run created that are still in place.
@@ -88,14 +89,15 @@ final class ItemActions {
 
 	/**
 	 * Number of created objects per kind: patterns, and templates (template parts and navigation menus included;
-	 * the breakpoint settings are not counted).
+	 * settings and terms are not counted).
 	 *
 	 * @param array<int, array<string, mixed>> $created Items from run_created().
 	 * @return array{patterns: int, templates: int}
 	 */
 	public static function created_counts( array $created ): array {
 		$patterns = count( array_filter( $created, static fn( array $item ): bool => 'source_template' === $item['object_type'] ) );
-		$settings = count( array_filter( $created, static fn( array $item ): bool => GlobalStyles::OBJECT_TYPE === $item['object_type'] ) );
+		$others   = array( GlobalStyles::OBJECT_TYPE, BuilderTypes::OBJECT_TYPE );
+		$settings = count( array_filter( $created, static fn( array $item ): bool => in_array( $item['object_type'], $others, true ) ) );
 		return array(
 			'patterns'  => $patterns,
 			'templates' => count( $created ) - $patterns - $settings,
@@ -116,6 +118,17 @@ final class ItemActions {
 			$is_settings = GlobalStyles::OBJECT_TYPE === $item['object_type'];
 			if ( $is_settings ) {
 				$rows = array_merge( $rows, self::global_styles_summary( (array) ( $item['report'] ?? array() ) ) );
+				continue;
+			}
+			if ( BuilderTypes::OBJECT_TYPE === $item['object_type'] ) {
+				$is_parent = str_starts_with( (string) ( $item['report']['key'] ?? '' ), 'parent:' );
+				$term      = get_term( $post_id );
+				if ( $is_parent && $term instanceof \WP_Term ) {
+					$rows[] = array(
+						'type'  => 'builder_type',
+						'title' => $term->name,
+					);
+				}
 				continue;
 			}
 			$rows[] = array(
@@ -147,6 +160,12 @@ final class ItemActions {
 			$rows[] = array(
 				'type'  => 'site_styles',
 				'title' => implode( ', ', GlobalStyles::labels( array_map( 'strval', $styles ) ) ),
+			);
+		}
+		if ( isset( $report['font'] ) ) {
+			$rows[] = array(
+				'type'  => 'font',
+				'title' => (string) ( $report['font']['name'] ?? '' ),
 			);
 		}
 		if ( '' !== (string) ( $report['css'] ?? '' ) ) {
@@ -215,12 +234,8 @@ final class ItemActions {
 		$kept      = array();
 		$patterns  = array_filter( $created, static fn( array $item ): bool => 'source_template' === $item['object_type'] );
 		$settings  = array_filter( $created, static fn( array $item ): bool => GlobalStyles::OBJECT_TYPE === $item['object_type'] );
-		$templates = array_diff_key( $created, $patterns, $settings );
-		if ( array() !== $settings ) {
-			$reverted                      = GlobalStyles::restore( array_values( $settings ), $run_id );
-			$kept                         += $reverted['kept'];
-			$counts['global_styles_reset'] = $reverted['removed'];
-		}
+		$terms     = array_filter( $created, static fn( array $item ): bool => BuilderTypes::OBJECT_TYPE === $item['object_type'] );
+		$templates = array_diff_key( $created, $patterns, $settings, $terms );
 		if ( array() !== $templates ) {
 			$removed                     = TemplateCleanup::remove( array_values( $templates ), $run_id );
 			$kept                       += $removed['kept'];
@@ -233,7 +248,19 @@ final class ItemActions {
 			$counts['patterns_removed'] = $removed['removed'];
 			$counts['patterns_kept']    = count( $removed['kept'] );
 		}
+		if ( array() !== $terms ) {
+			$removed                 = BuilderTypes::restore( array_values( $terms ) );
+			$kept                   += $removed['kept'];
+			$counts['terms_removed'] = $removed['removed'];
+		}
+		// After everything that may still use the run's fonts.
+		if ( array() !== $settings ) {
+			$reverted                      = GlobalStyles::restore( array_values( $settings ), $run_id );
+			$kept                         += $reverted['kept'];
+			$counts['global_styles_reset'] = $reverted['removed'];
+		}
 		if ( $from_run > 0 ) {
+			TemplateCleanup::remove_empty_terms();
 			/**
 			 * A whole convert run was restored. Extensions remove what they
 			 * created for it (e.g. Pro's Contact Form 7 forms, D76).

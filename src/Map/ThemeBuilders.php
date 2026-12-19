@@ -12,6 +12,7 @@ namespace ByeByeBuilder\Map;
 use ByeByeBuilder\Blocks\Block;
 use ByeByeBuilder\IR\Node;
 use ByeByeBuilder\Theme\Menus;
+use ByeByeBuilder\Types\BuilderTypes;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -35,12 +36,17 @@ final class ThemeBuilders {
 		return match ( $kind ) {
 			'menu'     => self::menu( $node, $ctx ),
 			'posts'    => self::posts( $node, $ctx ),
-			'meta'     => self::meta( $node, $ctx ),
+			'terms'    => self::terms( $node, $ctx ),
+			'meta' => self::meta( $node, $ctx ),
 			'author'   => self::author( $node, $ctx ),
 			'post_nav' => self::post_navigation( $node, $ctx ),
 			'comments' => self::comments( $node, $ctx ),
 			'search'   => self::search( $node, $ctx ),
 			'title'    => self::title( $node, $ctx, $block ),
+			'related'  => self::related( $node, $ctx ),
+			'widget'   => self::widget( $node, $ctx, $block ),
+			'image_title' => self::image_title( $node, $ctx ),
+			'omit'     => array(),
 			default    => self::simple( $node, $ctx, $block ),
 		};
 	}
@@ -67,9 +73,13 @@ final class ThemeBuilders {
 		} else {
 			self::menu_ref( $props, $ctx, $attrs );
 		}
-		$is_always = 'always' === ( $props['overlay'] ?? 'mobile' );
-		if ( $is_always ) {
-			$attrs['overlayMenu'] = 'always';
+		$overlay = (string) ( $props['overlay'] ?? 'mobile' );
+		if ( in_array( $overlay, array( 'always', 'never' ), true ) ) {
+			$attrs['overlayMenu'] = $overlay;
+		}
+		$gap = (string) ( $props['gap'] ?? '' );
+		if ( '' !== $gap ) {
+			$attrs['style']['spacing']['blockGap'] = $gap;
 		}
 		$is_vertical = 'vertical' === ( $props['orientation'] ?? 'horizontal' );
 		if ( $is_vertical ) {
@@ -78,7 +88,12 @@ final class ThemeBuilders {
 				'orientation' => 'vertical',
 			);
 		}
-		$justify = (string) ( $props['justify'] ?? '' );
+		$is_spread = ! empty( $props['spread'] ) && ! $is_vertical;
+		if ( $is_spread && '' === $gap ) {
+			// Where the links fill the row on smaller screens they keep some space.
+			$attrs['style']['spacing']['blockGap'] = '20px';
+		}
+		$justify = $is_spread ? 'space-between' : (string) ( $props['justify'] ?? '' );
 		if ( '' !== $justify ) {
 			$attrs['layout'] = array_merge(
 				(array) ( $attrs['layout'] ?? array() ),
@@ -88,8 +103,30 @@ final class ThemeBuilders {
 				)
 			);
 		}
-		$attrs = $ctx->styled( $node, 'core/navigation', $attrs );
-		return array( $ctx->make( 'core/navigation', $attrs, $inner ) );
+		$button      = (string) ( $props['button_place'] ?? '' );
+		$collapses   = 'mobile' === $overlay && ! $is_vertical;
+		$is_replaced = '' !== $button && $button !== $justify && $collapses;
+		if ( $is_replaced && $ctx->caps->has_feature( 'responsive_styles' ) ) {
+			// Where the button that opens the menu stands on phones.
+			$attrs['style']['@mobile']['layout']['justifyContent'] = $button;
+		}
+		$attrs  = $ctx->styled( $node, 'core/navigation', $attrs );
+		$menu   = $ctx->make( 'core/navigation', $attrs, $inner );
+		$height = self::pixels( (string) ( $props['min_height'] ?? '' ) );
+		if ( '' === $height || 0.0 === (float) $height ) {
+			return array( $menu );
+		}
+		// The height of the menu bar, with the links in the middle.
+		$bar = array(
+			'style'  => array( 'dimensions' => array( 'minHeight' => $height ) ),
+			'layout' => array(
+				'type'              => 'flex',
+				'orientation'       => 'vertical',
+				'justifyContent'    => 'stretch',
+				'verticalAlignment' => 'center',
+			),
+		);
+		return array( $ctx->make( 'core/group', $bar, array( $menu ) ) );
 	}
 
 	/**
@@ -152,7 +189,7 @@ final class ThemeBuilders {
 	 * @param array<string, mixed> $attrs Attributes, gets `ref`.
 	 */
 	private static function menu_ref( array $props, MapContext $ctx, array &$attrs ): void {
-		$menu = Menus::find( (string) ( $props['menu'] ?? '' ) );
+		$menu = Menus::find( (string) ( $props['menu'] ?? '' ) ) ?? Menus::first();
 		if ( null === $menu ) {
 			$ctx->note( 'menu not found; the block shows the site’s first navigation menu' );
 		} else {
@@ -178,10 +215,11 @@ final class ThemeBuilders {
 		foreach ( (array) ( $props['unsupported'] ?? array() ) as $label ) {
 			$ctx->drop( 'query ' . (string) $label );
 		}
-		$inherit = ! empty( $props['inherit'] );
-		$query   = $inherit ? self::inherited_query() : QueryArgs::from_props( (array) ( $props['query'] ?? array() ), $ctx );
-		$inner   = array( self::post_template( $node, $ctx ) );
-		$paging  = self::pagination( $props, $ctx );
+		$inherit  = ! empty( $props['inherit'] );
+		$query    = $inherit ? self::inherited_query() : QueryArgs::from_props( (array) ( $props['query'] ?? array() ), $ctx );
+		$has_card = ! empty( $props['card'] );
+		$inner    = array( $has_card ? PostCards::template( $node, $ctx ) : self::post_template( $node, $ctx ) );
+		$paging   = self::pagination( $props, $ctx );
 		if ( null !== $paging ) {
 			$inner[] = $paging;
 		}
@@ -193,8 +231,8 @@ final class ThemeBuilders {
 			'queryId' => $ctx->next_query_id(),
 			'query'   => $query,
 		);
-		$attrs = $ctx->styled( $node, 'core/query', $attrs );
-		return array( $ctx->make( 'core/query', $attrs, $inner ) );
+		// The query block has no styles of its own.
+		return CoreBuilders::wrapped( $node, $ctx->make( 'core/query', $attrs, $inner ), $ctx );
 	}
 
 	/**
@@ -241,7 +279,129 @@ final class ThemeBuilders {
 				'columnCount' => min( 6, $columns ),
 			),
 		) : array();
+		$gaps    = array_filter( array_map( array( self::class, 'pixels' ), array( (string) ( $props['row_gap'] ?? '' ), (string) ( $props['column_gap'] ?? '' ) ) ) );
+		if ( 2 === count( $gaps ) ) {
+			$attrs['style']['spacing']['blockGap'] = $gaps[0] === $gaps[1] ? $gaps[0] : array(
+				'top'  => $gaps[0],
+				'left' => $gaps[1],
+			);
+		}
+		$tablet  = (int) ( $props['tablet'] ?? 0 );
+		$changes = $tablet > 0 && $tablet < $columns && $ctx->caps->has_feature( 'responsive_css' );
+		if ( $changes ) {
+			$attrs['style']['@tablet']['css'] = sprintf( '&.wp-block-post-template { grid-template-columns: repeat(%d, minmax(0, 1fr)) !important; }', $tablet );
+		}
+		$phone     = (int) ( $props['phone'] ?? 1 );
+		$has_lines = $phone > 1 && $columns > 1 && $ctx->caps->has_feature( 'responsive_css' );
+		if ( $has_lines ) {
+			$attrs['style']['@mobile']['css'] = sprintf( '&.wp-block-post-template { grid-template-columns: repeat(%d, minmax(0, 1fr)) !important; }', $phone );
+		}
 		return $ctx->make( 'core/post-template', $attrs, $blocks );
+	}
+
+	/**
+	 * A list of terms as cards. Core's term list cannot show pictures, so each
+	 * term chosen in the builder gets a card of its own.
+	 *
+	 * @param Node       $node Node.
+	 * @param MapContext $ctx  Context.
+	 * @return array<int, Block>
+	 */
+	private static function terms( Node $node, MapContext $ctx ): array {
+		$props = $node->props;
+		$cards = array();
+		foreach ( (array) ( $props['terms'] ?? array() ) as $term_id ) {
+			$term   = get_term( (int) $term_id );
+			$blocks = $term instanceof \WP_Term ? $ctx->document( (int) ( $props['template'] ?? 0 ), $term ) : null;
+			if ( null === $blocks || array() === $blocks ) {
+				continue;
+			}
+			$cards[] = 1 === count( $blocks ) ? $blocks[0] : $ctx->make( 'core/group', array( 'layout' => array( 'type' => 'default' ) ), $blocks );
+		}
+		if ( array() === $cards ) {
+			$ctx->note( 'no terms to show' );
+			return array();
+		}
+		$ctx->note( 'the terms are listed as they are now; new ones have to be added by hand' );
+		$columns = max( 1, (int) ( $props['columns'] ?? 1 ) );
+		$top     = self::pixels( (string) ( $props['row_gap'] ?? '' ) );
+		$left    = self::pixels( (string) ( $props['column_gap'] ?? '' ) );
+		$attrs   = array(
+			'layout' => array(
+				'type'        => 'grid',
+				'columnCount' => $columns,
+			),
+			'style'  => array(
+				'spacing' => array(
+					'blockGap' => array(
+						'top'  => '' !== $top ? $top : '0px',
+						'left' => '' !== $left ? $left : '0px',
+					),
+				),
+			),
+		);
+		$can_do  = $ctx->caps->has_feature( 'responsive_styles' );
+		foreach ( $can_do ? array(
+			'tablet' => (int) ( $props['tablet'] ?? $columns ),
+			'mobile' => (int) ( $props['phone'] ?? 1 ),
+		) : array() as $screen => $count ) {
+			$attrs['style'][ '@' . $screen ]['layout']['columnCount'] = max( 1, $count );
+		}
+		$attrs = $ctx->styled( $node, 'core/group', $attrs );
+		return array( $ctx->make( 'core/group', $attrs, $cards ) );
+	}
+
+	/**
+	 * A length in px ('' when it is not one).
+	 *
+	 * @param string $value Value.
+	 */
+	private static function pixels( string $value ): string {
+		return 1 === preg_match( '/^\d+(\.\d+)?(px)?$/', $value ) ? (float) $value . 'px' : '';
+	}
+
+	/**
+	 * A post's image with its title on top: a cover with the featured image.
+	 *
+	 * @param Node       $node Node.
+	 * @param MapContext $ctx  Context.
+	 * @return array<int, Block>
+	 */
+	private static function image_title( Node $node, MapContext $ctx ): array {
+		$props = $node->props;
+		$title = array(
+			'level' => (int) ( $props['level'] ?? 2 ),
+			'style' => array( 'color' => array( 'text' => (string) ( $props['color'] ?? '' ) ) ),
+		);
+		if ( ! empty( $props['link'] ) ) {
+			$title['isLink']                                     = true;
+			$title['style']['elements']['link']['color']['text'] = $title['style']['color']['text'];
+		}
+		$title   = CoreBuilders::part_styles( $node, 'core/post-title', (array) ( $props['style'] ?? array() ), $title, $ctx );
+		$overlay = (string) ( $props['overlay'] ?? '' );
+		$attrs   = array(
+			'useFeaturedImage' => true,
+			// Avada shows these pictures at 80% on the overlay color.
+			'dimRatio'         => '' !== $overlay ? 20 : 0,
+			'isDark'           => false,
+			'contentPosition'  => (string) ( $props['position'] ?? 'top left' ),
+			'layout'           => array( 'type' => 'default' ),
+			'style'            => array(
+				'dimensions' => array( 'aspectRatio' => (string) ( $props['ratio'] ?? '4/3' ) ),
+				'spacing'    => array(
+					'padding' => array(
+						'top'    => '2em',
+						'right'  => '2em',
+						'bottom' => '2em',
+						'left'   => '2em',
+					),
+				),
+			),
+		);
+		if ( '' !== $overlay ) {
+			$attrs['customOverlayColor'] = $overlay;
+		}
+		return array( $ctx->make( 'core/cover', $attrs, array( $ctx->make( 'core/post-title', $title ) ) ) );
 	}
 
 	/**
@@ -316,9 +476,24 @@ final class ThemeBuilders {
 	 * @return array<int, Block>
 	 */
 	private static function meta( Node $node, MapContext $ctx ): array {
-		$blocks = array();
-		foreach ( (array) ( $node->props['items'] ?? array() ) as $item ) {
-			$block = self::meta_item( (string) $item, $ctx );
+		$blocks     = array();
+		$has_labels = ! empty( $node->props['labels'] );
+		$gap        = (string) ( $node->props['item_gap'] ?? '' );
+		$divider    = (string) ( $node->props['divider'] ?? '' );
+		$style      = (array) ( $node->props['item_style'] ?? array() );
+		foreach ( array_values( (array) ( $node->props['items'] ?? array() ) ) as $index => $item ) {
+			$label    = $has_labels ? self::meta_label( (string) $item ) : (string) ( $node->props['prefixes'][ $index ] ?? '' );
+			$block    = self::meta_item( (string) $item, $ctx, $label, (string) ( $node->props['date_format'] ?? '' ) );
+			$has_line = '' !== $divider && array() !== $blocks;
+			$own      = $has_line ? $style + array(
+				'border.left.width'    => '1px',
+				'border.left.style'    => 'solid',
+				'border.left.color'    => $divider,
+				'spacing.padding.left' => 'calc(' . $gap . ' / 2)',
+			) : $style;
+			if ( null !== $block && array() !== $own ) {
+				$block = $ctx->make( $block->name, CoreBuilders::part_styles( $node, $block->name, $own, $block->input, $ctx ), $block->inner_blocks );
+			}
 			if ( null !== $block ) {
 				$blocks[] = $block;
 			}
@@ -332,8 +507,63 @@ final class ThemeBuilders {
 				'flexWrap' => 'wrap',
 			),
 		);
+		if ( ! empty( $node->props['stacked'] ) ) {
+			$attrs['layout'] = array(
+				'type'        => 'flex',
+				'orientation' => 'vertical',
+			);
+		}
+		if ( $has_labels || ! empty( $node->props['item_style'] ) ) {
+			$attrs['style']['spacing']['blockGap'] = '10px';
+		}
+		if ( '' !== $gap ) {
+			$attrs['style']['spacing']['blockGap'] = '' !== $divider ? 'calc(' . $gap . ' / 2)' : $gap;
+		}
+		$justify = (string) ( $node->props['justify'] ?? '' );
+		if ( '' !== $justify ) {
+			$attrs['layout']['justifyContent'] = $justify;
+		}
 		$attrs = $ctx->styled( $node, 'core/group', $attrs );
 		return array( $ctx->make( 'core/group', $attrs, $blocks ) );
+	}
+
+	/**
+	 * Words in front of a post detail.
+	 *
+	 * @param string $item Item key.
+	 */
+	private static function meta_label( string $item ): string {
+		$taxonomy = str_starts_with( $item, 'terms:' ) ? get_taxonomy( substr( $item, strlen( 'terms:' ) ) ) : false;
+		if ( false !== $taxonomy ) {
+			return $taxonomy->label . ': ';
+		}
+		return match ( $item ) {
+			'author'   => __( 'By', 'byebyebuilder' ),
+			'date'     => __( 'Published On:', 'byebyebuilder' ),
+			'modified' => __( 'Last Updated:', 'byebyebuilder' ),
+			default    => '',
+		};
+	}
+
+	/**
+	 * A post detail with words in front, for blocks without a prefix setting.
+	 *
+	 * @param Block      $block Post detail.
+	 * @param string     $label Words in front ('' = none).
+	 * @param MapContext $ctx   Context.
+	 */
+	private static function labelled_item( Block $block, string $label, MapContext $ctx ): Block {
+		if ( '' === $label ) {
+			return $block;
+		}
+		$attrs = array(
+			'style'  => array( 'spacing' => array( 'blockGap' => '0.3em' ) ),
+			'layout' => array(
+				'type'     => 'flex',
+				'flexWrap' => 'nowrap',
+			),
+		);
+		return $ctx->make( 'core/group', $attrs, array( $ctx->make( 'core/paragraph', array( 'content' => esc_html( $label ) ) ), $block ) );
 	}
 
 	/**
@@ -341,25 +571,31 @@ final class ThemeBuilders {
 	 *
 	 * @param string     $item Item: author, date, modified, time or terms:{taxonomy}.
 	 * @param MapContext $ctx  Context.
+	 * @param string     $label Words in front ('' = none).
+	 * @param string     $format Date format ('' = the site's).
 	 */
-	private static function meta_item( string $item, MapContext $ctx ): ?Block {
+	public static function meta_item( string $item, MapContext $ctx, string $label = '', string $format = '' ): ?Block {
+		$date     = '' !== $format ? array( 'format' => $format ) : array();
 		$taxonomy = str_starts_with( $item, 'terms:' ) ? substr( $item, strlen( 'terms:' ) ) : '';
 		if ( '' !== $taxonomy ) {
 			if ( ! taxonomy_exists( $taxonomy ) ) {
 				$ctx->drop( 'meta ' . $item );
 				return null;
 			}
-			return $ctx->make( 'core/post-terms', array( 'term' => $taxonomy ) );
+			$attrs = array( 'term' => $taxonomy );
+			return $ctx->make( 'core/post-terms', '' !== $label ? $attrs + array( 'prefix' => $label ) : $attrs );
 		}
 		switch ( $item ) {
 			case 'author':
-				return $ctx->make( 'core/post-author-name' );
+				return self::labelled_item( $ctx->make( 'core/post-author-name' ), $label, $ctx );
 			case 'date':
-				return $ctx->make( 'core/post-date' );
+				return self::labelled_item( $ctx->make( 'core/post-date', $date ), $label, $ctx );
+			case 'comments':
+				return $ctx->can_make( 'core/post-comments-link' ) ? $ctx->make( 'core/post-comments-link' ) : null;
 			case 'time':
 				return $ctx->make( 'core/post-date', array( 'format' => (string) get_option( 'time_format', 'H:i' ) ) );
 			case 'modified':
-				return $ctx->make( 'core/post-date', self::modified_attrs( $ctx ) );
+				return self::labelled_item( $ctx->make( 'core/post-date', self::modified_attrs( $ctx ) + $date ), $label, $ctx );
 			default:
 				$ctx->drop( 'meta ' . $item );
 				return null;
@@ -452,7 +688,12 @@ final class ThemeBuilders {
 				$attrs['showTitle'] = true;
 				$attrs['linkLabel'] = '' !== $label;
 			}
-			$links[] = $ctx->make( 'core/post-navigation-link', $attrs );
+			$arrow = (string) ( $props['arrow'] ?? '' );
+			if ( '' !== $arrow ) {
+				$attrs['arrow'] = $arrow;
+			}
+			$attrs   = CoreBuilders::part_styles( $node, 'core/post-navigation-link', (array) ( $props['item_style'] ?? array() ), $attrs, $ctx );
+			$links[] = $ctx->make( 'core/post-navigation-link', PostCards::with_link_color( $attrs ) );
 		}
 		$attrs = array(
 			'layout' => array(
@@ -472,20 +713,50 @@ final class ThemeBuilders {
 	 * @return array<int, Block>
 	 */
 	private static function comments( Node $node, MapContext $ctx ): array {
-		$comment    = array(
-			$ctx->make( 'core/comment-author-name' ),
-			$ctx->make( 'core/comment-date' ),
-			$ctx->make( 'core/comment-content' ),
-			$ctx->make( 'core/comment-reply-link' ),
-			$ctx->make( 'core/comment-edit-link' ),
+		$row     = static fn( string $gap, string $wrap ): array => array(
+			'style'  => array( 'spacing' => array( 'blockGap' => $gap ) ),
+			'layout' => array(
+				'type'              => 'flex',
+				'flexWrap'          => $wrap,
+				'verticalAlignment' => 'nowrap' === $wrap ? 'top' : 'center',
+			),
 		);
+		$flow    = array(
+			'style'  => array(
+				'layout'  => array(
+					'selfStretch' => 'fill',
+					'flexSize'    => null,
+				),
+				'spacing' => array( 'blockGap' => '5px' ),
+			),
+			'layout' => array( 'type' => 'default' ),
+		);
+		$small   = array( 'style' => array( 'typography' => array( 'fontSize' => '12px' ) ) );
+		$details = array(
+			$ctx->make( 'core/comment-author-name', $small ),
+			$ctx->make( 'core/comment-date', $small ),
+			$ctx->make( 'core/comment-edit-link', $small ),
+			$ctx->make( 'core/comment-reply-link', $small ),
+		);
+		$text    = $ctx->make( 'core/group', $flow, array( $ctx->make( 'core/group', $row( '10px', 'wrap' ), $details ), $ctx->make( 'core/comment-content' ) ) );
+		$avatar  = $ctx->make( 'core/avatar', array( 'size' => 54 ) );
+		$comment = array( $ctx->make( 'core/group', $row( '20px', 'nowrap' ), array( $avatar, $text ) ) );
+		$level   = (int) ( $node->props['level'] ?? 0 );
+		$heading = $level > 0 ? array(
+			'level'         => $level,
+			'showPostTitle' => false,
+		) : array();
+		$size    = (string) ( $node->props['size'] ?? '' );
+		if ( '' !== $size ) {
+			$heading = CoreBuilders::part_styles( $node, 'core/comments-title', array( 'typography.fontSize' => $size ), $heading, $ctx );
+		}
 		$pagination = array(
 			$ctx->make( 'core/comments-pagination-previous' ),
 			$ctx->make( 'core/comments-pagination-numbers' ),
 			$ctx->make( 'core/comments-pagination-next' ),
 		);
 		$inner      = array(
-			$ctx->make( 'core/comments-title' ),
+			$ctx->make( 'core/comments-title', $heading ),
 			$ctx->make( 'core/comment-template', array(), $comment ),
 			$ctx->make( 'core/comments-pagination', array(), $pagination ),
 			$ctx->make( 'core/post-comments-form' ),
@@ -511,6 +782,22 @@ final class ThemeBuilders {
 		if ( '' !== $placeholder ) {
 			$attrs['placeholder'] = $placeholder;
 		}
+		if ( ! empty( $node->props['icon_button'] ) ) {
+			$attrs['showLabel']      = false;
+			$attrs['buttonPosition'] = 'button-inside';
+			$attrs['buttonUseIcon']  = true;
+			$attrs['style']          = array( 'border' => array( 'radius' => '0px' ) );
+		}
+		if ( ! empty( $node->props['no_label'] ) ) {
+			$attrs['showLabel'] = false;
+		}
+		if ( ! empty( $node->props['icon_only'] ) ) {
+			// A click on the icon opens the field.
+			$attrs['buttonPosition'] = 'button-only';
+			$attrs['buttonUseIcon']  = true;
+			$attrs['style']          = array( 'border' => array( 'width' => '0px' ) );
+		}
+		$attrs = CoreBuilders::part_styles( $node, 'core/search', (array) ( $node->props['icon_style'] ?? array() ), $attrs, $ctx );
 		$attrs = $ctx->styled( $node, 'core/search', $attrs );
 		return array( $ctx->make( 'core/search', $attrs ) );
 	}
@@ -531,7 +818,7 @@ final class ThemeBuilders {
 		} elseif ( ! empty( $node->props['link'] ) ) {
 			$attrs['isLink'] = true;
 		}
-		$attrs = $ctx->styled( $node, $block, $attrs );
+		$attrs = CoreBuilders::with_link_color( $node, $ctx->styled( $node, $block, $attrs ) );
 		return array( $ctx->make( $block, $attrs ) );
 	}
 
@@ -544,6 +831,17 @@ final class ThemeBuilders {
 	 * @return array<int, Block>
 	 */
 	private static function simple( Node $node, MapContext $ctx, string $block ): array {
+		$lacks_logo = 'core/site-logo' === $block && ! has_custom_logo();
+		if ( $lacks_logo ) {
+			$ctx->note( 'the site has no logo yet: its title is shown' );
+			$title = array(
+				'level' => 0,
+				// The color of the texts around it, not the theme's color for links.
+				'style' => array( 'elements' => array( 'link' => array( 'color' => array( 'text' => 'inherit' ) ) ) ),
+			);
+			$title = $ctx->styled( $node, 'core/site-title', $title );
+			return array( $ctx->make( 'core/site-title', $title ) );
+		}
 		$attrs = match ( $block ) {
 			'core/post-title'  => array( 'level' => 1 ),
 			'core/query-title' => array( 'type' => 'archive' ),
@@ -553,6 +851,15 @@ final class ThemeBuilders {
 			),
 			default            => array(),
 		};
+		$attrs = array_merge( $attrs, (array) ( $node->props['attrs'] ?? array() ) );
+		$attrs = ! empty( $attrs['modified'] ) ? self::modified_attrs( $ctx ) + $attrs : $attrs;
+		unset( $attrs['modified'] );
+		$is_natural = ! empty( $attrs['natural'] ) && $ctx->caps->has_feature( 'block_custom_css' );
+		unset( $attrs['natural'] );
+		if ( $is_natural ) {
+			// Core stretches featured images to the full width.
+			$attrs['style']['css'] = '& { text-align: center; } & img { width: auto; }';
+		}
 		$logo_width   = (int) ( $node->props['logo_width'] ?? 0 );
 		$sizes_a_logo = 'core/site-logo' === $block && $logo_width > 0;
 		if ( $sizes_a_logo ) {
@@ -560,5 +867,204 @@ final class ThemeBuilders {
 		}
 		$attrs = $ctx->styled( $node, $block, $attrs );
 		return array( $ctx->make( $block, $attrs ) );
+	}
+
+	/**
+	 * Related posts (D94): core cannot look for related posts, so the list shows
+	 * the latest other posts (or portfolio items).
+	 *
+	 * @param Node       $node Node.
+	 * @param MapContext $ctx  Context.
+	 * @return array<int, Block>
+	 */
+	private static function related( Node $node, MapContext $ctx ): array {
+		$props   = $node->props;
+		$columns = max( 1, min( 6, (int) ( $props['columns'] ?? 3 ) ) );
+		$query   = QueryArgs::from_props(
+			array(
+				'post_type'    => (string) ( $props['type'] ?? 'post' ),
+				'number_posts' => $columns,
+			),
+			$ctx
+		);
+		if ( $ctx->caps->wp_at_least( '7.1' ) ) {
+			$query['excludeCurrent'] = true;
+		}
+		$ctx->note( 'related posts show the latest other posts' );
+		$image = array( 'isLink' => true );
+		if ( ! empty( $props['crop'] ) ) {
+			$image['aspectRatio'] = '4/3';
+		}
+		$two_up = $columns > 1 && $ctx->caps->has_feature( 'responsive_styles' );
+		$phone  = $two_up ? array( '@mobile' => array( 'css' => '&.wp-block-post-template { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }' ) ) : array();
+		$item   = array( $ctx->make( 'core/post-featured-image', $image ) );
+		if ( ! empty( $props['below'] ) ) {
+			$item[] = $ctx->make(
+				'core/post-title',
+				array(
+					'isLink' => true,
+					'level'  => 4,
+					'style'  => array( 'spacing' => array( 'margin' => array( 'top' => '12px' ) ) ),
+				)
+			);
+			$format = (string) ( $props['date_format'] ?? '' );
+			$item[] = $ctx->make( 'core/post-date', ( '' !== $format ? array( 'format' => $format ) : array() ) + array( 'style' => array( 'typography' => array( 'fontSize' => '12px' ) ) ) );
+		}
+		$template = $ctx->make(
+			'core/post-template',
+			array(
+				'style'  => array( 'spacing' => array( 'blockGap' => (string) ( $props['gap'] ?? '' ) ) ) + $phone,
+				'layout' => array(
+					'type'        => 'grid',
+					'columnCount' => $columns,
+				),
+			),
+			$item
+		);
+		$blocks   = array();
+		$title    = (string) ( $props['title'] ?? '' );
+		if ( '' !== $title ) {
+			$blocks[] = $ctx->make(
+				'core/heading',
+				array(
+					'content' => esc_html( $title ),
+					'level'   => (int) ( $props['level'] ?? 3 ),
+					'style'   => array( 'spacing' => array( 'margin' => array( 'bottom' => '10px' ) ) ),
+				)
+			);
+		}
+		$blocks[] = $ctx->make(
+			'core/query',
+			array(
+				'queryId' => $ctx->next_query_id(),
+				'query'   => $query,
+			),
+			array( $template )
+		);
+		$attrs    = $ctx->styled( $node, 'core/group', array( 'layout' => array( 'type' => 'default' ) ) );
+		return array( $ctx->make( 'core/group', $attrs, $blocks ) );
+	}
+
+	/**
+	 * A widget: its title and the core block that shows the same list.
+	 *
+	 * @param Node       $node  Node.
+	 * @param MapContext $ctx   Context.
+	 * @param string     $block Core block.
+	 * @return array<int, Block>
+	 */
+	private static function widget( Node $node, MapContext $ctx, string $block ): array {
+		$props = $node->props;
+		$note  = (string) ( $props['note'] ?? '' );
+		if ( '' !== $note ) {
+			$ctx->note( $note );
+		}
+		// The latest posts block cannot leave out the portfolio items that are posts now.
+		$is_titles = 'core/latest-posts' === $block && array() !== BuilderTypes::parent_terms() && empty( $props['attrs']['displayFeaturedImage'] );
+		$list      = match ( true ) {
+			$is_titles              => self::titles( (array) ( $props['attrs'] ?? array() ), $ctx ),
+			'core/query' === $block => self::thumbnails( (string) ( $props['type'] ?? 'post' ), (int) ( $props['number'] ?? 6 ), $ctx ),
+			default                 => $ctx->make( $block, (array) ( $props['attrs'] ?? array() ) ),
+		};
+		$inner = array( $list );
+		$title = (string) ( $props['title'] ?? '' );
+		if ( '' !== $title ) {
+			$heading = $ctx->make(
+				'core/heading',
+				array(
+					'content' => esc_html( $title ),
+					'level'   => 4,
+					'style'   => array( 'spacing' => array( 'margin' => array( 'bottom' => '20px' ) ) ),
+				)
+			);
+			$inner   = array( $heading, $list );
+		}
+		$attrs = $ctx->styled( $node, 'core/group', array( 'layout' => array( 'type' => 'default' ) ) );
+		return array( $ctx->make( 'core/group', $attrs, $inner ) );
+	}
+
+	/**
+	 * The titles of the latest posts.
+	 *
+	 * @param array<string, mixed> $settings Settings of the latest posts block.
+	 * @param MapContext           $ctx      Context.
+	 */
+	private static function titles( array $settings, MapContext $ctx ): Block {
+		$query = QueryArgs::from_props(
+			array(
+				'post_type'    => 'post',
+				'number_posts' => (int) ( $settings['postsToShow'] ?? 5 ),
+			),
+			$ctx
+		);
+		$item  = array(
+			$ctx->make(
+				'core/post-title',
+				array(
+					'level'  => 0,
+					'isLink' => true,
+				)
+			),
+		);
+		if ( ! empty( $settings['displayPostDate'] ) ) {
+			$item[] = $ctx->make( 'core/post-date' );
+		}
+		$list = array(
+			'style'  => array( 'spacing' => array( 'blockGap' => '10px' ) ),
+			'layout' => array( 'type' => 'default' ),
+		);
+		return $ctx->make(
+			'core/query',
+			array(
+				'queryId' => $ctx->next_query_id(),
+				'query'   => $query,
+			),
+			array( $ctx->make( 'core/post-template', $list, $item ) )
+		);
+	}
+
+	/**
+	 * A grid of small linked featured images.
+	 *
+	 * @param string     $type   Post type.
+	 * @param int        $number Number of posts.
+	 * @param MapContext $ctx    Context.
+	 */
+	private static function thumbnails( string $type, int $number, MapContext $ctx ): Block {
+		$query    = QueryArgs::from_props(
+			array(
+				'post_type'    => $type,
+				'number_posts' => $number,
+			),
+			$ctx
+		);
+		$image    = $ctx->make(
+			'core/post-featured-image',
+			array(
+				'isLink'      => true,
+				'aspectRatio' => '4/3',
+				'sizeSlug'    => 'thumbnail',
+			)
+		);
+		$template = $ctx->make(
+			'core/post-template',
+			array(
+				'style'  => array( 'spacing' => array( 'blockGap' => '6px' ) ),
+				// Small pictures on every screen: as many in a row as fit.
+				'layout' => array(
+					'type'               => 'grid',
+					'minimumColumnWidth' => '60px',
+				),
+			),
+			array( $image )
+		);
+		return $ctx->make(
+			'core/query',
+			array(
+				'queryId' => $ctx->next_query_id(),
+				'query'   => $query,
+			),
+			array( $template )
+		);
 	}
 }

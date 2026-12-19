@@ -51,9 +51,10 @@ final class MapContext {
 	 * @param \Closure                                      $render   fn( Node ): Block[] – builder-rendered fallback.
 	 * @param array<int, int>                               $patterns Source template ID → wp_block ID.
 	 * @param \WP_Post|null                                 $post     Post being converted.
-	 * @param \Closure|null                                 $document fn( int ): Node[] – nodes of another builder document (loop items, post cards).
+	 * @param \Closure|null                                 $document fn( int, ?WP_Term ): Node[] – nodes of another builder document (loop items, post cards).
 	 * @param Menus|null                                    $menus    Classic menu → wp_navigation service (null: nothing is created).
 	 * @param array<int, array{slug: string, area: string}> $parts Source template ID → template part.
+	 * @param array<string, string>                         $heading_colors Colors of the site's headings (heading or h1–h6), where they differ from its texts.
 	 */
 	public function __construct(
 		public readonly Capabilities $caps,
@@ -67,7 +68,22 @@ final class MapContext {
 		private readonly ?\Closure $document = null,
 		private readonly ?Menus $menus = null,
 		private readonly array $parts = array(),
+		private readonly array $heading_colors = array(),
 	) {}
+
+	/**
+	 * Keeps the site's heading colors in a cover: core gives headings in a cover
+	 * the color of its texts.
+	 *
+	 * @param array<string, mixed> $attrs Cover attributes.
+	 * @return array<string, mixed>
+	 */
+	public function with_heading_colors( array $attrs ): array {
+		foreach ( $this->heading_colors as $element => $color ) {
+			$attrs['style']['elements'][ $element ]['color']['text'] = $color;
+		}
+		return $attrs;
+	}
 
 	/**
 	 * Documents being converted inline (cycle guard).
@@ -88,10 +104,11 @@ final class MapContext {
 	 * Avada post card), or returns null when it cannot be read or is already
 	 * being converted.
 	 *
-	 * @param int $post_id Document post ID.
+	 * @param int           $post_id Document post ID.
+	 * @param \WP_Term|null $term    Term the card shows instead of a post.
 	 * @return array<int, Block>|null
 	 */
-	public function document( int $post_id ): ?array {
+	public function document( int $post_id, ?\WP_Term $term = null ): ?array {
 		$is_open     = isset( $this->open_documents[ $post_id ] );
 		$can_convert = null !== $this->document && $post_id > 0 && ! $is_open;
 		if ( ! $can_convert ) {
@@ -99,12 +116,16 @@ final class MapContext {
 		}
 		$this->open_documents[ $post_id ] = true;
 		try {
-			$nodes = ( $this->document )( $post_id );
+			$nodes = ( $this->document )( $post_id, $term );
 			if ( null === $nodes ) {
 				return null;
 			}
 			$blocks = array();
 			foreach ( $nodes as $node ) {
+				// A card is a box in a list, not a section as wide as the page.
+				$node = $node->inside( 'card' . $post_id );
+				// A card can be a single column, without the row around it.
+				$node   = 'column' === $node->type ? CoreBuilders::column_as_container( $node ) : $node;
 				$blocks = array_merge( $blocks, $this->convert( $node ) );
 			}
 			return $blocks;

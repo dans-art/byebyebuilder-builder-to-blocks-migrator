@@ -61,10 +61,12 @@ final class ThemeElementsTest extends TestCase {
 	}
 
 	/**
-	 * A missing menu becomes an empty navigation block.
+	 * A missing menu on a site without menus becomes an empty navigation block.
 	 */
 	public function test_missing_menu(): void {
+		add_filter( 'wp_get_nav_menus', '__return_empty_array' );
 		$missing = self::convert( array( self::avada( 'fusion_menu', array( 'menu' => 'no-such-menu' ) ) ) );
+		remove_filter( 'wp_get_nav_menus', '__return_empty_array' );
 		$this->assertStringContainsString( '<!-- wp:navigation /-->', $missing->markup );
 		$this->assertStringContainsString( 'menu not found', self::notes( $missing ) );
 	}
@@ -88,7 +90,7 @@ final class ThemeElementsTest extends TestCase {
 		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
 		$this->assertStringContainsString( 'wp:post-author-name', $markup );
 		$this->assertStringContainsString( '"field":"modified"', $markup );
-		$this->assertStringContainsString( '<!-- wp:post-terms {"term":"category"} /-->', $markup );
+		$this->assertStringContainsString( '<!-- wp:post-terms {"term":"category","prefix":', $markup );
 		$this->assertStringNotContainsString( 'read_time', $markup );
 
 		$legacy = self::convert( array( self::avada( 'fusion_tb_meta', array( 'meta' => 'modified_date' ) ) ), '6.6' );

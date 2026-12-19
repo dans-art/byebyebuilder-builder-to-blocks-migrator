@@ -590,13 +590,14 @@ final class Controller {
 		try {
 			$options   = ConvertRun::normalize(
 				array(
-					'mode'         => (string) $request['mode'],
-					'custom_css'   => (string) $request['custom_css'],
-					'target_theme' => (string) $request['target_theme'],
-					'post__in'     => (array) $request['post__in'],
-					'scan_run'     => (int) $request['scan_run'],
-					'wizard_mode'  => (string) $request['wizard_mode'],
-					'site_parts'   => (bool) $request['site_parts'],
+					'mode'           => (string) $request['mode'],
+					'custom_css'     => (string) $request['custom_css'],
+					'target_theme'   => (string) $request['target_theme'],
+					'post__in'       => (array) $request['post__in'],
+					'scan_run'       => (int) $request['scan_run'],
+					'wizard_mode'    => (string) $request['wizard_mode'],
+					'site_parts'     => (bool) $request['site_parts'],
+					'download_fonts' => (bool) $request['download_fonts'],
 				)
 			);
 			$selection = ( new ConvertRun( 0, $options ) )->select();
@@ -852,46 +853,50 @@ final class Controller {
 	 */
 	private static function run_args(): array {
 		return array(
-			'type'         => array(
+			'type'           => array(
 				'type'    => 'string',
 				'enum'    => array( 'convert' ),
 				'default' => 'convert',
 			),
-			'mode'         => array(
+			'mode'           => array(
 				'type'     => 'string',
 				'enum'     => array( 'overwrite', 'copy' ),
 				'required' => true,
 			),
-			'custom_css'   => array(
+			'custom_css'     => array(
 				'type'    => 'string',
 				'enum'    => array( 'migrate', 'report' ),
 				'default' => 'migrate',
 			),
-			'target_theme' => array(
+			'target_theme'   => array(
 				'type'    => 'string',
 				'default' => '',
 			),
-			'scan_run'     => array(
+			'scan_run'       => array(
 				'type'     => 'integer',
 				'minimum'  => 1,
 				'required' => true,
 			),
-			'post__in'     => array(
+			'post__in'       => array(
 				'type'     => 'array',
 				'items'    => array( 'type' => 'integer' ),
 				'minItems' => 1,
 				'required' => true,
 			),
-			'wizard_mode'  => array(
+			'wizard_mode'    => array(
 				'type'    => 'string',
 				'enum'    => array( 'convert', 'removal' ),
 				'default' => 'convert',
 			),
-			'site_parts'   => array(
+			'site_parts'     => array(
 				'type'    => 'boolean',
 				'default' => true,
 			),
-			'extensions'   => array(
+			'download_fonts' => array(
+				'type'    => 'boolean',
+				'default' => false,
+			),
+			'extensions'     => array(
 				'type'    => 'object',
 				'default' => array(),
 			),
@@ -1022,6 +1027,23 @@ final class Controller {
 	}
 
 	/**
+	 * Notes of a converted post, with its new address when its type changed (D94).
+	 *
+	 * @param array<string, mixed> $report Item report.
+	 * @return array<int, string>
+	 */
+	private static function item_notes( array $report ): array {
+		$notes  = (array) ( $report['notes'] ?? array() );
+		$before = (string) ( $report['url_before'] ?? '' );
+		$after  = (string) ( $report['url_after'] ?? '' );
+		if ( '' !== $before && $before !== $after ) {
+			/* translators: 1: old address, 2: new address. */
+			$notes[] = sprintf( __( 'The address changed from %1$s to %2$s. Add a redirect if it is linked from outside.', 'byebyebuilder' ), $before, $after );
+		}
+		return $notes;
+	}
+
+	/**
 	 * Review rows for a run's posts.
 	 *
 	 * @param int    $run_id  Run ID.
@@ -1048,7 +1070,7 @@ final class Controller {
 				'status'       => $status,
 				'current'      => $is_newest,
 				'counts'       => (array) ( $report['counts'] ?? array() ),
-				'notes'        => (array) ( $report['notes'] ?? array() ),
+				'notes'        => self::item_notes( $report ),
 				'dropped'      => (array) ( $report['dropped'] ?? array() ),
 				'page_css'     => (string) ( $report['page_css_reported'] ?? '' ),
 				'error'        => (string) ( $item['error'] ?? '' ),

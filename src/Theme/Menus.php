@@ -12,6 +12,7 @@ namespace ByeByeBuilder\Theme;
 use ByeByeBuilder\Data\Items;
 use ByeByeBuilder\Log\Logger;
 use ByeByeBuilder\Write\Writer;
+use ByeByeBuilder\Types\BuilderTypes;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -61,6 +62,19 @@ final class Menus {
 	}
 
 	/**
+	 * First menu with items: what wp_nav_menu() shows for a menu that does not exist.
+	 */
+	public static function first(): ?\WP_Term {
+		foreach ( wp_get_nav_menus() as $menu ) {
+			$items = wp_get_nav_menu_items( $menu->term_id, array( 'update_post_term_cache' => false ) );
+			if ( ! empty( $items ) ) {
+				return $menu;
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * Navigation post for a menu: existing, newly created, or 0 (dry run, failure).
 	 *
 	 * @param \WP_Term $menu Classic menu.
@@ -106,8 +120,9 @@ final class Menus {
 	 */
 	private function create( \WP_Term $menu ): int {
 		$has_converter = class_exists( 'WP_Classic_To_Block_Menu_Converter' );
-		$content       = $has_converter ? \WP_Classic_To_Block_Menu_Converter::convert( $menu ) : '';
-		$is_usable     = is_string( $content ) && '' !== $content;
+		$content       = $has_converter ? MenuItems::convert( $menu ) : '';
+		$content       = BuilderTypes::update_links( $content );
+		$is_usable     = '' !== $content;
 		if ( ! $is_usable ) {
 			return 0;
 		}

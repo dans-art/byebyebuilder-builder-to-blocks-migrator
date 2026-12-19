@@ -58,6 +58,8 @@ final class HtmlToBlocks {
 	 * @param bool   $autop Run wpautop() first (builders do this when rendering).
 	 */
 	public function convert( string $html, bool $autop = true ): Fragment {
+		// Markers of blocks someone pasted into a builder text have no meaning there.
+		$html             = (string) preg_replace( '/<!--\s*\/?wp:.*?-->/s', '', $html );
 		$html             = $autop ? shortcode_unautop( wpautop( $html ) ) : $html;
 		$this->html       = $html;
 		$fragment         = new Fragment();
@@ -179,8 +181,26 @@ final class HtmlToBlocks {
 		if ( null !== $image ) {
 			return array( $this->factory->make( 'core/image', $image ) );
 		}
-		$block_attrs = array( 'content' => self::rich_text( $content ) );
-		return array( $this->factory->make( 'core/paragraph', self::with_align( $block_attrs, $attrs ) ) );
+		$floating = $this->floating_image( $content );
+		if ( null !== $floating ) {
+			return array_merge( array( $this->factory->make( 'core/image', $floating[0] ) ), $this->inline_block( $floating[1], $attrs ) );
+		}
+		return array( $this->factory->make( 'core/paragraph', self::text_attrs( $content, array(), $attrs ) ) );
+	}
+
+	/**
+	 * A picture at the start of a paragraph that the text flows around, and the text after it.
+	 *
+	 * @param string $content Inline HTML.
+	 * @return array{0: array<string, mixed>, 1: string}|null
+	 */
+	private function floating_image( string $content ): ?array {
+		$found = preg_match( '#^((?:<a\b[^>]*>\s*)?<img\b[^>]*\balign(?:left|right)\b[^>]*>(?:\s*</a>)?)(.+)$#is', $content, $parts );
+		if ( 1 !== $found ) {
+			return null;
+		}
+		$image = $this->lone_image( trim( $parts[1] ) );
+		return null !== $image ? array( $image, trim( $parts[2] ) ) : null;
 	}
 
 	/**
@@ -223,11 +243,8 @@ final class HtmlToBlocks {
 		if ( '' === trim( wp_strip_all_tags( $content ) ) ) {
 			return array();
 		}
-		$attrs = array(
-			'content' => self::rich_text( $content ),
-			'level'   => (int) substr( (string) $node['tag'], 1 ),
-		);
-		return array( $this->factory->make( 'core/heading', self::with_align( $attrs, $node['attrs'] ) ) );
+		$attrs = self::text_attrs( $content, array( 'level' => (int) substr( (string) $node['tag'], 1 ) ), $node['attrs'] );
+		return array( $this->factory->make( 'core/heading', $attrs ) );
 	}
 
 	/**
@@ -505,6 +522,62 @@ final class HtmlToBlocks {
 	 */
 	private function inner( array $node ): string {
 		return substr( $this->html, $node['inner_start'], $node['inner_end'] - $node['inner_start'] );
+	}
+
+	/**
+	 * Inline styles of a text that its block has a setting for.
+	 */
+	private const TEXT_STYLES = array(
+		'font-family'    => array( 'fontFamily', '/^[\w\s,\'-]+$/' ),
+		'font-size'      => array( 'fontSize', '/^\d*\.?\d+(px|r?em)$/' ),
+		'line-height'    => array( 'lineHeight', '/^\d*\.?\d+(px|r?em|%)?$/' ),
+		'letter-spacing' => array( 'letterSpacing', '/^-?\d*\.?\d+(px|r?em)$/' ),
+		'font-weight'    => array( 'fontWeight', '/^([1-9]00|normal|bold)$/' ),
+		'font-style'     => array( 'fontStyle', '/^(normal|italic)$/' ),
+		'text-transform' => array( 'textTransform', '/^(uppercase|lowercase|capitalize|none)$/' ),
+	);
+
+	/**
+	 * Attributes of a paragraph or heading: content, alignment and the inline
+	 * text styles of the element or of one <span> around all of its text.
+	 *
+	 * @param string                $content Inline HTML.
+	 * @param array<string, mixed>  $attrs   Other attributes.
+	 * @param array<string, string> $html    HTML attributes of the element.
+	 * @return array<string, mixed>
+	 */
+	private static function text_attrs( string $content, array $attrs, array $html ): array {
+		$styles  = (string) ( $html['style'] ?? '' );
+		$is_span = 1 === preg_match( '#^<span\b([^>]*)>((?:(?!</?span\b).)*)</span>$#is', $content, $parts );
+		$own     = $is_span && 1 === preg_match( '/style=(["\'])(.*?)\1/is', $parts[1], $found ) ? $found[2] : '';
+		$attrs   = self::with_align( array( 'content' => self::rich_text( $content ) ) + $attrs, $html );
+		$look    = array_merge( self::text_styles( $styles ), self::text_styles( $own ) );
+		if ( array() !== self::text_styles( $own ) && ! str_contains( $own, 'color' ) ) {
+			$attrs['content'] = self::rich_text( trim( $parts[2] ) );
+		}
+		if ( array() !== $look ) {
+			$attrs['style']['typography'] = $look + (array) ( $attrs['style']['typography'] ?? array() );
+		}
+		return $attrs;
+	}
+
+	/**
+	 * Text styles of a style attribute as block settings.
+	 *
+	 * @param string $style Style attribute.
+	 * @return array<string, string>
+	 */
+	private static function text_styles( string $style ): array {
+		$styles = array();
+		foreach ( explode( ';', $style ) as $rule ) {
+			[ $property, $value ] = array_map( 'trim', array_pad( explode( ':', $rule, 2 ), 2, '' ) );
+			$known                = self::TEXT_STYLES[ strtolower( $property ) ] ?? null;
+			$value                = strtolower( $value );
+			if ( null !== $known && 1 === preg_match( $known[1], $value ) ) {
+				$styles[ $known[0] ] = $value;
+			}
+		}
+		return $styles;
 	}
 
 	/**

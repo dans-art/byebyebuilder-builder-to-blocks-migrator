@@ -91,6 +91,9 @@ final class CoreBuilders {
 	 */
 	public static function container( Node $node, MapContext $ctx ): array {
 		$props = $node->props;
+		if ( ! empty( $props['featured_background'] ) ) {
+			return self::featured_cover( $node, $ctx );
+		}
 		if ( self::is_cover( $node ) ) {
 			return self::cover( $node, $ctx );
 		}
@@ -109,7 +112,7 @@ final class CoreBuilders {
 		$attrs = array( 'layout' => self::container_layout( $node, $is_top_level ) );
 		if ( $is_top_level ) {
 			$attrs['align'] = 'full';
-			$attrs          = self::flush_top( $attrs );
+			$attrs          = self::sticky( $node->props, self::flush_top( $attrs ) );
 		}
 		$tag = strtolower( (string) ( $props['tag'] ?? 'div' ) );
 		if ( 'div' !== $tag && in_array( $tag, self::GROUP_TAGS, true ) ) {
@@ -118,9 +121,19 @@ final class CoreBuilders {
 		if ( $has_label ) {
 			$attrs['metadata'] = array( 'name' => (string) $props['label'] );
 		}
-		$gap = (string) ( $props['gap'] ?? '' );
+		$gap      = (string) ( $props['gap'] ?? '' );
+		$line_gap = (string) ( $props['line_gap'] ?? '' );
+		$wraps    = 'wrap' === ( $attrs['layout']['flexWrap'] ?? '' ) && '' !== $line_gap && $line_gap !== $gap;
 		if ( '' !== $gap ) {
-			$attrs['style']['spacing']['blockGap'] = $gap;
+			$attrs['style']['spacing']['blockGap'] = $wraps ? array(
+				'top'  => $line_gap,
+				'left' => $gap,
+			) : $gap;
+		}
+		$attrs      = self::viewport_layout( $props, $attrs, $ctx );
+		$link_color = (string) ( $props['link_color'] ?? '' );
+		if ( '' !== $link_color ) {
+			$attrs['style']['elements']['link']['color']['text'] = $link_color;
 		}
 		$content_size = (string) ( $props['content_size'] ?? '' );
 		$is_flex      = 'flex' === ( $attrs['layout']['type'] ?? '' );
@@ -138,6 +151,78 @@ final class CoreBuilders {
 	}
 
 	/**
+	 * A section with the featured image of the shown post as its background:
+	 * a cover. The section's own image stays behind it, for posts without one.
+	 *
+	 * @param Node       $node Container.
+	 * @param MapContext $ctx  Context.
+	 * @return array<int, Block>
+	 */
+	private static function featured_cover( Node $node, MapContext $ctx ): array {
+		$is_top_level = ! str_contains( $node->path, '/' );
+		$base         = $node->styles->get( 'base' );
+		$has_fallback = isset( $base['background.image'] ) || isset( $base['color.background'] );
+		$behind       = array( 'background.image', 'background.position', 'background.size', 'background.repeat', 'color.background' );
+		$height       = self::cover_height( (string) ( $base['dimensions.minHeight'] ?? '' ) );
+		$has_height   = null !== $height && '%' !== $height[1];
+		$heights      = $node->styles;
+		$on_screens   = isset( $heights->get( 'tablet' )['dimensions.minHeight'] ) || isset( $heights->get( 'mobile' )['dimensions.minHeight'] );
+		$is_inside    = $on_screens && array() === $node->children;
+		$inside       = array();
+		if ( $is_inside ) {
+			// A cover has one height for all screens: an empty box inside has the height of each.
+			$has_height = false;
+			$styles     = new StyleSet();
+			foreach ( self::take_height( clone $node->styles ) as $state => $own ) {
+				$styles->set( $state, 'dimensions.minHeight', $own );
+			}
+			$inside = $ctx->convert( new Node( 'container', $node->source, array( 'layout' => 'legacy' ), $styles, path: $node->path . '/height' ) );
+		}
+		$attrs = array(
+			'useFeaturedImage' => true,
+			'dimRatio'         => 0,
+			'isDark'           => false,
+			// Core's covers are 430px high unless set; the builder's are as high as their content.
+			'minHeight'        => $has_height ? $height[0] : 50,
+			'layout'           => self::container_layout( $node, $is_top_level ),
+			'style'            => array( 'color' => array( 'text' => 'inherit' ) ),
+		);
+		if ( $has_height && 'px' !== $height[1] ) {
+			$attrs['minHeightUnit'] = $height[1];
+		}
+		if ( $is_top_level ) {
+			$attrs['align'] = 'full';
+			$attrs          = self::sticky( $node->props, self::flush_top( $attrs ) );
+		}
+		$attrs = array_merge( $attrs, self::cover_overlay( (string) ( $base['background.gradient'] ?? '' ) ) );
+		$skip  = array_merge( $behind, array( 'dimensions.minHeight', 'background.gradient', 'background.blendMode' ) );
+		$attrs = $ctx->styled( $node, 'core/cover', $attrs, array( 'skip' => $skip ) );
+		$attrs = $ctx->with_heading_colors( self::blended( $attrs, (string) ( $base['background.blendMode'] ?? '' ), $ctx ) );
+		$cover = $ctx->make( 'core/cover', $attrs, $is_inside ? $inside : $ctx->children( $node ) );
+		if ( ! $has_fallback ) {
+			return array( $cover );
+		}
+		$group = array( 'layout' => array( 'type' => 'default' ) );
+		if ( $is_top_level ) {
+			$group['align'] = 'full';
+			$group          = self::flush_top( $group );
+		}
+		$group = $ctx->styled(
+			$node,
+			'core/group',
+			$group,
+			array(
+				'only'       => $behind,
+				'user'       => false,
+				'visibility' => false,
+				'css'        => false,
+				'effects'    => false,
+			)
+		);
+		return array( $ctx->make( 'core/group', $group, array( $cover ) ) );
+	}
+
+	/**
 	 * Top-level sections sit flush in the builder: no block gap above them
 	 * unless they set their own top margin (the node's margin overrides this).
 	 *
@@ -146,6 +231,24 @@ final class CoreBuilders {
 	 */
 	private static function flush_top( array $attrs ): array {
 		$attrs['style']['spacing']['margin']['top'] = '0';
+		return $attrs;
+	}
+
+	/**
+	 * A section that stays at the top while scrolling, and above the sections
+	 * after it (block support "position").
+	 *
+	 * @param array<string, mixed> $props Container props: is_sticky.
+	 * @param array<string, mixed> $attrs Attributes.
+	 * @return array<string, mixed>
+	 */
+	private static function sticky( array $props, array $attrs ): array {
+		if ( ! empty( $props['is_sticky'] ) ) {
+			$attrs['style']['position'] = array(
+				'type' => 'sticky',
+				'top'  => '0px',
+			);
+		}
 		return $attrs;
 	}
 
@@ -209,7 +312,9 @@ final class CoreBuilders {
 		$is_fixed   = 'fixed' === ( $base['background.attachment'] ?? '' );
 		$has_height = null !== self::cover_height( (string) ( $base['dimensions.minHeight'] ?? '' ) );
 		$has_effect = self::has_overlay( $node ) || $is_fixed;
-		$is_image   = $has_image && $has_effect;
+		// A group can only center content that is as wide as itself; a cover keeps the content width.
+		$is_placed = in_array( (string) ( $node->props['valign'] ?? '' ), array( 'center', 'bottom' ), true ) && 'legacy' === ( $node->props['layout'] ?? '' );
+		$is_image  = $has_image && ( $has_effect || $is_placed );
 		return ( $has_video || $is_image ) && $has_height;
 	}
 
@@ -252,7 +357,7 @@ final class CoreBuilders {
 		$attrs             = array_merge( $attrs, $overlay );
 		if ( $is_top_level ) {
 			$attrs['align'] = 'full';
-			$attrs          = self::flush_top( $attrs );
+			$attrs          = self::sticky( $node->props, self::flush_top( $attrs ) );
 		}
 		$tag = strtolower( (string) ( $props['tag'] ?? 'div' ) );
 		if ( 'div' !== $tag && in_array( $tag, self::GROUP_TAGS, true ) ) {
@@ -291,18 +396,31 @@ final class CoreBuilders {
 		if ( ! $has_text_color ) {
 			$attrs['style']['color']['text'] = 'inherit';
 		}
-		$blend = strtolower( trim( (string) ( $base['background.blendMode'] ?? '' ) ) );
+		$attrs = $ctx->with_heading_colors( self::blended( $attrs, (string) ( $base['background.blendMode'] ?? '' ), $ctx ) );
+		return array( $ctx->make( 'core/cover', $attrs, $inner ) );
+	}
+
+	/**
+	 * Blend mode of a cover's overlay.
+	 *
+	 * @param array<string, mixed> $attrs Cover attributes.
+	 * @param string               $mode  CSS blend mode.
+	 * @param MapContext           $ctx   Context.
+	 * @return array<string, mixed>
+	 */
+	private static function blended( array $attrs, string $mode, MapContext $ctx ): array {
+		$blend = strtolower( trim( $mode ) );
 		$keeps = in_array( 'background.blendMode', self::cover_styles( $ctx->caps ), true );
 		// A keyword only: the value goes into the block's CSS as is.
 		$is_blend_mode = in_array( $blend, self::BLEND_MODES, true );
 		if ( $is_blend_mode && $keeps ) {
-			$attrs = self::with_css( $attrs, '& .wp-block-cover__background{mix-blend-mode:' . $blend . '}' );
+			return self::with_css( $attrs, '& .wp-block-cover__background{mix-blend-mode:' . $blend . '}' );
 		}
 		$is_unknown_blend = '' !== $blend && ! $is_blend_mode;
 		if ( $is_unknown_blend && $keeps ) {
 			$ctx->drop( 'background blend mode' );
 		}
-		return array( $ctx->make( 'core/cover', $attrs, $inner ) );
+		return $attrs;
 	}
 
 	/**
@@ -317,7 +435,7 @@ final class CoreBuilders {
 	 */
 	private static function cover_inner( Node $node, bool $is_top_level, MapContext $ctx ): array {
 		if ( self::is_container_row( $node ) ) {
-			return array( self::row_layout( $is_top_level ), self::row_columns( $node, $ctx ), true );
+			return array( self::row_layout( $node, $is_top_level ), self::row_columns( $node, $ctx ), true );
 		}
 		$layout  = self::container_layout( $node, $is_top_level );
 		$is_flow = in_array( (string) ( $layout['type'] ?? 'default' ), array( 'default', 'constrained' ), true );
@@ -527,10 +645,24 @@ final class CoreBuilders {
 			$inner['style']['spacing']['blockGap'] = $gap;
 			unset( $attrs['style']['spacing']['blockGap'] );
 		}
+		// The inner box places the content: changes per screen and the height belong to it.
+		foreach ( array( '@tablet', '@mobile' ) as $screen ) {
+			if ( isset( $attrs['style'][ $screen ] ) ) {
+				$inner['style'][ $screen ] = $attrs['style'][ $screen ];
+				unset( $attrs['style'][ $screen ] );
+			}
+		}
+		$styles      = clone $node->styles;
+		$is_vertical = 'vertical' === ( $attrs['layout']['orientation'] ?? '' );
+		$is_placed   = $is_vertical ? isset( $attrs['layout']['verticalAlignment'] ) : 'top' !== ( $attrs['layout']['verticalAlignment'] ?? 'top' );
+		if ( $is_placed ) {
+			$inner = self::with_heights( self::take_height( $styles ), $inner, $ctx );
+		}
 		$attrs['layout'] = array(
 			'type'        => 'constrained',
 			'contentSize' => $content_size,
 		);
+		$node            = new Node( $node->type, $node->source, $node->props, $styles, $node->visibility, $node->children, $node->raw, $node->path );
 		$attrs           = $ctx->styled( $node, 'core/group', $attrs );
 		$box             = $ctx->make( 'core/group', $inner, $ctx->children( $node ) );
 		return array( $ctx->make( 'core/group', $attrs, array( $box ) ) );
@@ -586,6 +718,140 @@ final class CoreBuilders {
 			'type'        => 'constrained',
 			'contentSize' => 'var(--wp--style--global--wide-size)',
 		);
+	}
+
+	/**
+	 * Gap, direction and wrapping of a container on tablets and phones, where
+	 * they differ from the desktop (WordPress 7.1+).
+	 *
+	 * @param array<string, mixed> $props Container props: gap_*, direction_*, wrap_* per screen.
+	 * @param array<string, mixed> $attrs Attributes so far, with the layout.
+	 * @param MapContext           $ctx   Context.
+	 * @return array<string, mixed>
+	 */
+	private static function viewport_layout( array $props, array $attrs, MapContext $ctx ): array {
+		$layout    = (array) ( $attrs['layout'] ?? array() );
+		$is_flex   = 'flex' === ( $layout['type'] ?? '' );
+		$is_row    = $is_flex && 'vertical' !== ( $layout['orientation'] ?? 'horizontal' );
+		$can_do    = $ctx->caps->has_feature( 'responsive_styles' );
+		$gap       = '';
+		$size      = '';
+		$direction = '';
+		$wrap      = '';
+		$place     = '';
+		$align     = (string) ( $props['align'] ?? '' );
+		$justify   = (string) ( $props['justify'] ?? '' );
+		foreach ( array( 'tablet', 'mobile' ) as $state ) {
+			$changes = array();
+			// What phones do not set they take over from tablets.
+			$gap       = self::own_or( $props, 'gap_' . $state, $gap );
+			$size      = self::own_or( $props, 'content_size_' . $state, $size );
+			$direction = self::own_or( $props, 'direction_' . $state, $direction );
+			$wrap      = self::own_or( $props, 'wrap_' . $state, $wrap );
+			if ( '' !== $gap ) {
+				$changes['spacing']['blockGap'] = $gap;
+			}
+			$is_narrow = 'constrained' === ( $layout['type'] ?? '' );
+			$has_size  = '' !== $size && $is_narrow;
+			if ( $has_size ) {
+				$changes['layout']['contentSize'] = $size;
+			}
+			$place    = self::own_or( $props, 'content_justify_' . $state, $place );
+			$is_moved = $is_narrow && '' !== $place && ( $layout['justifyContent'] ?? '' ) !== $place;
+			if ( $is_moved ) {
+				$changes['layout']['justifyContent'] = $place;
+			}
+			$align       = self::own_or( $props, 'align_' . $state, $align );
+			$justify     = self::own_or( $props, 'justify_' . $state, $justify );
+			$is_vertical = '' === $direction ? ! $is_row : str_starts_with( $direction, 'column' );
+			$turns       = $is_flex && $is_vertical === $is_row;
+			$main        = self::JUSTIFY[ $is_row ? $justify : $align ] ?? '';
+			$is_moved    = $is_flex && ! $turns && '' !== $main && ( $layout['justifyContent'] ?? '' ) !== $main;
+			if ( $is_moved ) {
+				$changes['layout']['justifyContent'] = $main;
+			}
+			if ( $turns ) {
+				$changes['layout']['orientation']    = $is_vertical ? 'vertical' : 'horizontal';
+				$changes['layout']['justifyContent'] = $is_vertical ? ( self::JUSTIFY[ $align ] ?? 'stretch' ) : ( self::JUSTIFY[ $justify ] ?? 'left' );
+			}
+			$knows_wrap = '' !== $direction;
+			$wraps      = $knows_wrap && $is_row && ! $is_vertical && ( 'wrap' === $wrap || ( 'mobile' === $state && 'nowrap' !== $wrap ) );
+			$wraps_now  = $wraps && 'nowrap' === ( $layout['flexWrap'] ?? '' );
+			if ( $wraps_now && $ctx->caps->has_feature( 'responsive_css' ) ) {
+				// Core can turn wrapping off for one screen size, not on.
+				$changes['css'] = '&{flex-wrap:wrap !important}';
+			}
+			if ( array() === $changes ) {
+				continue;
+			}
+			if ( ! $can_do ) {
+				$ctx->drop( $state . ' layout', 'feature:responsive_styles' );
+				continue;
+			}
+			$attrs['style'][ '@' . $state ] = array_replace_recursive( (array) ( $attrs['style'][ '@' . $state ] ?? array() ), $changes );
+		}
+		return $attrs;
+	}
+
+	/**
+	 * A prop's value, or another one where it is not set.
+	 *
+	 * @param array<string, mixed> $props    Props.
+	 * @param string               $key      Key.
+	 * @param string               $fallback Value where it is not set.
+	 */
+	private static function own_or( array $props, string $key, string $fallback ): string {
+		$own = (string) ( $props[ $key ] ?? '' );
+		return '' !== $own ? $own : $fallback;
+	}
+
+	/**
+	 * The minimum height of a box for the block inside that places the content
+	 * in it. Space around the content is part of the box's height.
+	 *
+	 * @param StyleSet $styles Styles of the box; the height is taken off.
+	 * @return array<string, string> Height per state.
+	 */
+	private static function take_height( StyleSet $styles ): array {
+		$heights = array();
+		$around  = array();
+		foreach ( array( 'base', 'tablet', 'mobile' ) as $state ) {
+			$values = $styles->get( $state );
+			$height = (string) ( $values['dimensions.minHeight'] ?? '' );
+			foreach ( array( 'top', 'bottom' ) as $side ) {
+				$padding         = (string) ( $values[ 'spacing.padding.' . $side ] ?? $around[ $side ] ?? '' );
+				$around[ $side ] = $padding;
+			}
+			if ( '' === $height ) {
+				continue;
+			}
+			// Percentages of a padding are of the width, those of a height are not.
+			$paddings = array_filter( $around, static fn( string $padding ): bool => (float) $padding > 0 );
+			$paddings = array_map( static fn( string $padding ): string => (string) preg_replace( '/%$/', 'vw', $padding ), $paddings );
+			$styles->remove( $state, 'dimensions.minHeight' );
+			$heights[ $state ] = array() === $paddings ? $height : 'calc(' . implode( ' - ', array( $height, ...array_values( $paddings ) ) ) . ')';
+		}
+		return $heights;
+	}
+
+	/**
+	 * Attributes with minimum heights per screen size.
+	 *
+	 * @param array<string, string> $heights Height per state.
+	 * @param array<string, mixed>  $attrs   Attributes so far.
+	 * @param MapContext            $ctx     Context.
+	 * @return array<string, mixed>
+	 */
+	private static function with_heights( array $heights, array $attrs, MapContext $ctx ): array {
+		foreach ( $heights as $state => $height ) {
+			if ( 'base' === $state ) {
+				$attrs['style']['dimensions']['minHeight'] = $height;
+			} elseif ( $ctx->caps->has_feature( 'responsive_styles' ) ) {
+				$attrs['style'][ '@' . $state ]['dimensions']['minHeight'] = $height;
+			}
+		}
+		$reaches_phones = isset( $heights['tablet'] ) && ! isset( $heights['mobile'] );
+		return $reaches_phones ? self::with_heights( array( 'mobile' => $heights['tablet'] ), $attrs, $ctx ) : $attrs;
 	}
 
 	/**
@@ -648,44 +914,54 @@ final class CoreBuilders {
 	 */
 	private static function container_row( Node $node, MapContext $ctx ): array {
 		$is_top_level = ! str_contains( $node->path, '/' );
-		$attrs        = array( 'layout' => self::row_layout( $is_top_level ) );
+		$attrs        = array( 'layout' => self::row_layout( $node, $is_top_level ) );
 		if ( $is_top_level ) {
 			$attrs['align'] = 'full';
-			$attrs          = self::flush_top( $attrs );
+			$attrs          = self::sticky( $node->props, self::flush_top( $attrs ) );
 		}
 		if ( self::is_plain( $node ) && ! $is_top_level ) {
 			return self::row_columns( $node, $ctx );
 		}
-		$attrs = $ctx->styled( $node, 'core/group', $attrs );
-		return array( $ctx->make( 'core/group', $attrs, self::row_columns( $node, $ctx ) ) );
+		$styles  = clone $node->styles;
+		$heights = isset( $node->props['direction_tablet'] ) ? self::take_height( $styles ) : array();
+		$node    = new Node( $node->type, $node->source, $node->props, $styles, $node->visibility, $node->children, $node->raw, $node->path );
+		$attrs   = $ctx->styled( $node, 'core/group', $attrs );
+		return array( $ctx->make( 'core/group', $attrs, self::row_columns( $node, $ctx, $heights ) ) );
 	}
 
 	/**
-	 * Layout of the group around a row of containers.
+	 * Layout of the group around a row of containers: the container's own
+	 * content width, the whole width, or the theme's wide size when unknown.
 	 *
+	 * @param Node $node         Row container.
 	 * @param bool $is_top_level Top-level container.
 	 * @return array<string, string>
 	 */
-	private static function row_layout( bool $is_top_level ): array {
-		if ( ! $is_top_level ) {
+	private static function row_layout( Node $node, bool $is_top_level ): array {
+		$content_size = (string) ( $node->props['content_size'] ?? '' );
+		$is_boxed     = '' !== $content_size;
+		$is_full      = ! $is_boxed && ! empty( $node->props['full_width'] );
+		if ( $is_full || ! ( $is_top_level || $is_boxed ) ) {
 			return array( 'type' => 'default' );
 		}
 		return array(
 			'type'        => 'constrained',
-			'contentSize' => 'var(--wp--style--global--wide-size)',
+			'contentSize' => $is_boxed ? $content_size : 'var(--wp--style--global--wide-size)',
 		);
 	}
 
 	/**
 	 * The containers of a row as core/columns.
 	 *
-	 * @param Node       $node Row container.
-	 * @param MapContext $ctx  Context.
+	 * @param Node                  $node    Row container.
+	 * @param MapContext            $ctx     Context.
+	 * @param array<string, string> $heights Minimum height of the row per state.
 	 * @return array<int, Block>
 	 */
-	private static function row_columns( Node $node, MapContext $ctx ): array {
+	private static function row_columns( Node $node, MapContext $ctx, array $heights = array() ): array {
 		$columns = array();
-		foreach ( $node->children as $child ) {
+		$widths  = self::row_widths( $node );
+		foreach ( $node->children as $index => $child ) {
 			// A side margin in percent (a box pushed right or left in the row) becomes an empty column as wide.
 			$styles  = clone $child->styles;
 			$margins = array();
@@ -700,18 +976,23 @@ final class CoreBuilders {
 			if ( $margins['left'] > 0 ) {
 				$columns[] = self::spacer_column( $child, 'left', $margins['left'] );
 			}
+			$own_align = (string) ( $child->props['self_align'] ?? '' );
+			$row_align = self::ALIGN_ITEMS[ '' !== $own_align ? $own_align : (string) ( $node->props['align'] ?? '' ) ] ?? '';
+			$width     = self::margins_inside( $child, $styles, $widths[ $index ] );
+			$content   = self::column_content( $child, $styles, $widths[ $index ]['width'] );
+			$gaps      = $content === $child->children ? array_intersect_key( $child->props, array_flip( array( 'gap', 'gap_tablet', 'gap_mobile' ) ) ) : array();
 			$columns[] = new Node(
 				'column',
 				$child->source,
 				array(
-					'width'         => (string) ( $child->props['width'] ?? '' ),
-					'valign'        => self::ALIGN_ITEMS[ (string) ( $node->props['align'] ?? '' ) ] ?? '',
+					'valign'        => self::column_place( $child, $row_align ),
 					// A container pads itself: its percentages are of the row already.
 					'outer_padding' => true,
-				) + array_intersect_key( $child->props, array_flip( array( 'className', 'anchor' ) ) ),
+					'row_px'        => str_ends_with( (string) ( $node->props['content_size'] ?? '' ), 'px' ) ? (float) $node->props['content_size'] : self::ROW,
+				) + $width + $gaps + array_intersect_key( $child->props, array_flip( array( 'className', 'anchor' ) ) ),
 				$styles,
 				$child->visibility,
-				$child->children,
+				$content,
 				$child->raw,
 				$child->path
 			);
@@ -719,9 +1000,292 @@ final class CoreBuilders {
 				$columns[] = self::spacer_column( $child, 'right', $margins['right'] );
 			}
 		}
-		$row = new Node( 'columns', new SourceInfo( $node->source->builder, $node->source->element, $node->source->id . '-row', $node->source->version ), array(), children: $columns, path: $node->path . '/row' );
+		$props = array_intersect_key( $node->props, array_flip( array( 'gap_tablet', 'gap_mobile', 'flip_tablet', 'flip_mobile' ) ) );
+		$gap   = (string) ( $node->props['gap'] ?? '' );
+		if ( '' !== $gap ) {
+			$props['row_gap'] = $gap;
+		}
+		if ( array() !== $heights ) {
+			$props['heights'] = $heights;
+		}
+		$justify   = self::JUSTIFY[ (string) ( $node->props['justify'] ?? '' ) ] ?? '';
+		$is_placed = in_array( $justify, array( 'center', 'right', 'space-between' ), true );
+		$total     = array_sum( array_map( static fn( array $width ): float => self::percent( $width['width'] ), $widths ) );
+		$fills_row = $total > 99 || in_array( '', array_column( $widths, 'width' ), true );
+		$wraps     = 'wrap' === ( $node->props['wrap'] ?? '' );
+		if ( $wraps && $fills_row ) {
+			// Each line of a wrapping row is placed by itself.
+			$lines     = self::column_rows( $columns );
+			$totals    = array_map( static fn( array $line ): float => array_sum( array_map( static fn( Node $column ): float => self::percent( (string) ( $column->props['width'] ?? '' ) ), $line ) ), $lines );
+			$has_sizes = ! in_array( '', array_column( $widths, 'width' ), true );
+			$fills_row = ! $has_sizes || max( $totals ) > 99;
+		}
+		$needs_placed = $is_placed && ! $fills_row;
+		if ( $needs_placed ) {
+			$props['justify'] = $justify;
+		}
+		$row = new Node( 'columns', new SourceInfo( $node->source->builder, $node->source->element, $node->source->id . '-row', $node->source->version ), $props, children: $columns, path: $node->path . '/row' );
 		$ctx->note( 'row of containers shown as columns' );
 		return $ctx->convert( $row );
+	}
+
+	/**
+	 * Margins of a box as padding of its column, which has no margins. Only
+	 * where no background or border shows the difference.
+	 *
+	 * @param Node                  $child  Box.
+	 * @param StyleSet              $styles Styles of the column, changed in place.
+	 * @param array<string, string> $width  Widths per screen size.
+	 * @return array<string, string> Widths with side margins in px included.
+	 */
+	private static function margins_inside( Node $child, StyleSet $styles, array $width ): array {
+		$knows_all = isset( $child->props['direction_tablet'] );
+		$base      = $styles->get( 'base' );
+		$is_shown  = array() !== array_filter( array_keys( $base ), static fn( string $property ): bool => (bool) preg_match( '/^(color\.(background|gradient)|background|border|shadow)/', $property ) );
+		if ( ! $knows_all || $is_shown ) {
+			return $width;
+		}
+		$screens = array(
+			'base'   => 'width',
+			'tablet' => 'tablet_width',
+			'mobile' => 'mobile_width',
+		);
+		$margins = array();
+		foreach ( $screens as $state => $key ) {
+			$values     = $styles->get( $state );
+			$side_space = 0.0;
+			foreach ( array( 'top', 'right', 'bottom', 'left' ) as $side ) {
+				$own              = (string) ( $values[ 'spacing.margin.' . $side ] ?? '' );
+				$margins[ $side ] = '' !== $own ? $own : ( $margins[ $side ] ?? '' );
+				$styles->remove( $state, 'spacing.margin.' . $side );
+				$margin  = $margins[ $side ];
+				$padding = (string) ( $values[ 'spacing.padding.' . $side ] ?? '' );
+				$has_own = '' !== $own || '' !== $padding;
+				if ( ! $has_own ) {
+					continue;
+				}
+				$inner   = self::padding_at( $child->styles, $state, $side );
+				$has_pad = (float) $inner > 0;
+				if ( (float) $margin <= 0 ) {
+					// A margin taken off on smaller screens leaves only the padding.
+					$styles->set( $state, 'spacing.padding.' . $side, $has_pad ? $inner : '0px' );
+					continue;
+				}
+				$styles->set( $state, 'spacing.padding.' . $side, $has_pad ? 'calc(' . $margin . ' + ' . $inner . ')' : $margin );
+				$is_side     = in_array( $side, array( 'left', 'right' ), true ) && str_ends_with( $margin, 'px' );
+				$side_space += $is_side ? (float) $margin : 0.0;
+			}
+			$has_pixels = str_ends_with( (string) ( $width[ $key ] ?? '' ), 'px' );
+			if ( $has_pixels && $side_space > 0 ) {
+				$width[ $key ] = ( (float) $width[ $key ] + $side_space ) . 'px';
+			}
+		}
+		return $width;
+	}
+
+	/**
+	 * Padding of a box on a screen size, taken over from larger screens.
+	 *
+	 * @param StyleSet $styles Styles.
+	 * @param string   $state  base, tablet or mobile.
+	 * @param string   $side   Side.
+	 */
+	private static function padding_at( StyleSet $styles, string $state, string $side ): string {
+		$value = '';
+		foreach ( array( 'base', 'tablet', 'mobile' ) as $screen ) {
+			$value = (string) ( $styles->get( $screen )[ 'spacing.padding.' . $side ] ?? $value );
+			if ( $screen === $state ) {
+				break;
+			}
+		}
+		return $value;
+	}
+
+	/**
+	 * Widths of the boxes of a row on each screen size. A box without a width
+	 * asks for the whole row; boxes that do not fit next to each other shrink
+	 * in proportion, except the ones that keep their size.
+	 *
+	 * @param Node $node Row container.
+	 * @return array<int, array<string, string>> Per box: width, and tablet_width and mobile_width where known.
+	 */
+	private static function row_widths( Node $node ): array {
+		$boxes     = array_map( static fn( Node $child ): array => $child->props, $node->children );
+		$knows_all = isset( $node->props['direction_tablet'] );
+		$desktop   = array_map( static fn( array $props ): string => (string) ( $props['width'] ?? '' ), $boxes );
+		if ( ! $knows_all ) {
+			return array_map( static fn( string $width ): array => array( 'width' => $width ), $desktop );
+		}
+		$is_stuck = array_map( static fn( array $props ): bool => ! empty( $props['no_shrink'] ), $boxes );
+		$wraps    = 'wrap' === ( $node->props['wrap'] ?? '' );
+		$tablet   = array();
+		$mobile   = array();
+		foreach ( $boxes as $index => $props ) {
+			$own      = (string) ( $props['tablet_width'] ?? '' );
+			$tablet[] = '' !== $own ? $own : $desktop[ $index ];
+			$phone    = (string) ( $props['mobile_width'] ?? '' );
+			$mobile[] = '' !== $phone ? $phone : '100%';
+		}
+		$wraps_tablet = '' !== (string) $node->props['wrap_tablet'] ? 'wrap' === $node->props['wrap_tablet'] : $wraps;
+		$keeps_lines  = 'nowrap' === $node->props['wrap_mobile'];
+		$is_column    = static fn( string $state ): bool => str_starts_with( (string) $node->props[ 'direction_' . $state ], 'column' );
+		$full         = array_fill( 0, count( $boxes ), '100%' );
+		$desktop      = $wraps ? self::whole_row( $desktop ) : self::shrunk( $desktop, $is_stuck );
+		$tablet       = $wraps_tablet ? self::whole_row( $tablet ) : self::shrunk( $tablet, $is_stuck );
+		$tablet       = $is_column( 'tablet' ) ? $full : $tablet;
+		$mobile       = $keeps_lines ? self::shrunk( $mobile, $is_stuck ) : $mobile;
+		$mobile       = $is_column( 'mobile' ) ? $full : $mobile;
+		$stacks       = ! $keeps_lines && self::needs_lines( $mobile, self::PHONE_ROW );
+		$mobile       = $stacks ? $full : $mobile;
+		$tablet       = $wraps_tablet && self::needs_lines( $tablet, self::TABLET_ROW ) ? $full : $tablet;
+		$widths       = array();
+		foreach ( array_keys( $boxes ) as $index ) {
+			$widths[] = array(
+				'width'        => $desktop[ $index ],
+				'tablet_width' => $tablet[ $index ],
+				'mobile_width' => $mobile[ $index ],
+			);
+		}
+		return $widths;
+	}
+
+	/**
+	 * Width of a row on small screens in px, to tell whether fixed widths fit next to each other.
+	 */
+	private const PHONE_ROW  = 340.0;
+	private const TABLET_ROW = 740.0;
+
+	/**
+	 * Whether widths with units do not fit on one line.
+	 *
+	 * @param array<int, string> $widths Widths.
+	 * @param float              $row    Width of the row in px.
+	 */
+	private static function needs_lines( array $widths, float $row ): bool {
+		$shares    = array_map( static fn( string $width ): float => self::percent( $width ), $widths );
+		$has_units = in_array( 0.0, $shares, true );
+		$total     = array_sum( array_map( static fn( string $width ): float => self::pixels( $width, $row ), $widths ) );
+		return $has_units && $total > $row + 1;
+	}
+
+	/**
+	 * Roughly how many px a length takes: px, percent of the row, sums of them.
+	 *
+	 * @param string $length Length or calc() sum.
+	 * @param float  $row    Width of the row in px.
+	 */
+	private static function pixels( string $length, float $row ): float {
+		preg_match_all( '/(\d+(?:\.\d+)?)(px|%|vw|r?em)/', $length, $parts, PREG_SET_ORDER );
+		$total = 0.0;
+		foreach ( $parts as $part ) {
+			$total += (float) $part[1] * match ( $part[2] ) {
+				'px'    => 1,
+				'%'     => $row / 100,
+				'vw'    => 14.4,
+				default => 16,
+			};
+		}
+		return $total;
+	}
+
+	/**
+	 * Widths where an unset one is the whole row.
+	 *
+	 * @param array<int, string> $widths Widths.
+	 * @return array<int, string>
+	 */
+	private static function whole_row( array $widths ): array {
+		return array_map( static fn( string $width ): string => '' !== $width ? $width : '100%', $widths );
+	}
+
+	/**
+	 * Percentages that together are wider than the row, shrunk like flex items.
+	 * Rows with other units keep theirs; a box without a width fills the rest.
+	 *
+	 * @param array<int, string> $widths   Widths ('' = whole row).
+	 * @param array<int, bool>   $is_stuck Boxes that do not shrink.
+	 * @return array<int, string>
+	 */
+	private static function shrunk( array $widths, array $is_stuck ): array {
+		$shares    = array_map( static fn( string $width ): float => '' === $width ? 100.0 : self::percent( $width ), $widths );
+		$has_units = in_array( 0.0, $shares, true );
+		if ( $has_units ) {
+			return $widths;
+		}
+		$over   = array_sum( $shares ) - 100;
+		$flex   = 0.0;
+		$result = array();
+		foreach ( $shares as $index => $share ) {
+			$flex += $is_stuck[ $index ] ? 0.0 : $share;
+		}
+		$shrinks = $over > 0.5 && $flex > $over;
+		foreach ( $shares as $index => $share ) {
+			$width    = $shrinks && ! $is_stuck[ $index ] ? $share * ( 1 - $over / $flex ) : $share;
+			$result[] = round( $width, 2 ) . '%';
+		}
+		return $result;
+	}
+
+	/**
+	 * Vertical place of a box in its row. A box as high as the row that puts
+	 * its content in the middle or at the end is placed there itself, as long
+	 * as no background shows how high it is.
+	 *
+	 * @param Node   $child     Box.
+	 * @param string $row_align Alignment of the row.
+	 */
+	private static function column_place( Node $child, string $row_align ): string {
+		$base           = $child->styles->get( 'base' );
+		$has_background = isset( $base['color.background'] ) || isset( $base['background.image'] ) || isset( $base['color.gradient'] );
+		$is_column      = in_array( (string) ( $child->props['direction'] ?? '' ), array( '', 'column' ), true );
+		$own            = self::ALIGN_ITEMS[ (string) ( $child->props['justify'] ?? '' ) ] ?? '';
+		$is_stretched   = in_array( $row_align, array( '', 'stretch' ), true );
+		$is_moved       = in_array( $own, array( 'center', 'bottom' ), true );
+		$places_itself  = $is_stretched && $is_column && $is_moved && ! $has_background;
+		return $places_itself ? $own : $row_align;
+	}
+
+	/**
+	 * Content of a box shown as a column. A column only stacks its content: a
+	 * box with a layout or height of its own keeps them in a group inside.
+	 *
+	 * @param Node     $child  Box.
+	 * @param StyleSet $styles Styles of the column; the height moves to the group.
+	 * @param string   $width  Width of the column.
+	 * @return array<int, Node>
+	 */
+	private static function column_content( Node $child, StyleSet $styles, string $width ): array {
+		$props      = $child->props;
+		$knows_all  = isset( $props['direction_tablet'] );
+		$has_layout = in_array( $props['layout'] ?? '', array( 'flex', 'grid' ), true );
+		$is_stacked = 'flex' === ( $props['layout'] ?? '' ) && self::flows_like_blocks( array( 'justify' => '' ) + $props );
+		$inner      = new StyleSet();
+		foreach ( self::take_height( clone $child->styles ) as $state => $height ) {
+			$inner->set( $state, 'dimensions.minHeight', $height );
+		}
+		$is_centered = in_array( self::ALIGN_ITEMS[ (string) ( $props['justify'] ?? '' ) ] ?? '', array( 'center', 'bottom' ), true );
+		$is_column   = in_array( (string) ( $props['direction'] ?? '' ), array( '', 'column' ), true );
+		$fills       = $is_centered && $is_column && $has_layout && $inner->is_empty();
+		if ( $fills ) {
+			// The content is placed in the whole height of the column.
+			$inner->set( 'base', 'dimensions.minHeight', '100%' );
+		}
+		$has_height = ! $inner->is_empty();
+		$needs_box  = $knows_all && ( $has_height || ( $has_layout && ! $is_stacked ) );
+		if ( ! $needs_box ) {
+			return $child->children;
+		}
+		foreach ( array( 'base', 'tablet', 'mobile' ) as $state ) {
+			$styles->remove( $state, 'dimensions.minHeight' );
+		}
+		unset( $props['className'], $props['anchor'], $props['tag'], $props['label'] );
+		$size      = (string) ( $props['content_size'] ?? '' );
+		$is_narrow = str_ends_with( $size, 'px' ) && (float) $size < self::pixels( '' !== $width ? $width : '100%', self::ROW );
+		if ( ! $is_narrow ) {
+			unset( $props['content_size'] );
+		}
+		$source = new SourceInfo( $child->source->builder, $child->source->element, $child->source->id . '-content', $child->source->version );
+		return array( new Node( 'container', $source, $props, $inner, children: $child->children, path: $child->path . '/content' ) );
 	}
 
 	/**
@@ -734,8 +1298,10 @@ final class CoreBuilders {
 	private static function spacer_column( Node $child, string $side, float $percent ): Node {
 		$source = new SourceInfo( $child->source->builder, $child->source->element, $child->source->id . '-margin-' . $side, $child->source->version );
 		$props  = array(
-			'width'  => $percent . '%',
-			'margin' => $side,
+			'width'        => $percent . '%',
+			'tablet_width' => $percent . '%',
+			'mobile_width' => '100%',
+			'margin'       => $side,
 		);
 		return new Node( 'column', $source, $props, visibility: $child->visibility, path: $child->path . '/margin-' . $side );
 	}
@@ -751,7 +1317,7 @@ final class CoreBuilders {
 		$rows   = self::column_rows( $node->children );
 		$blocks = array();
 		foreach ( $rows as $row ) {
-			$blocks = array_merge( $blocks, self::column_row( $row, $ctx ) );
+			$blocks = array_merge( $blocks, self::column_row( $row, $ctx, $node->props ) );
 		}
 		if ( count( $rows ) > 1 ) {
 			$ctx->note( 'columns wider than 100% split into rows' );
@@ -777,6 +1343,12 @@ final class CoreBuilders {
 		$children = array_values( $children );
 		foreach ( $children as $index => $child ) {
 			$width = self::percent( (string) ( $child->props['width'] ?? '' ) );
+			// Columns for phones or tablets take no space beside the others.
+			$is_elsewhere = ! $child->visibility->desktop && $width < 99.5 && $total < 99.5;
+			if ( $is_elsewhere ) {
+				$row[] = $child;
+				continue;
+			}
 			// Margin columns move to the next row together with their box.
 			$is_attached = self::is_attached( $children, $index );
 			$group_width = $width;
@@ -821,27 +1393,150 @@ final class CoreBuilders {
 	/**
 	 * One row of columns.
 	 *
-	 * @param array<int, Node> $row Column nodes.
-	 * @param MapContext       $ctx Context.
+	 * @param array<int, Node>     $row Column nodes.
+	 * @param MapContext           $ctx Context.
+	 * @param array<string, mixed> $props Props of the row: gap, content_px.
 	 * @return array<int, Block>
 	 */
-	private static function column_row( array $row, MapContext $ctx ): array {
+	private static function column_row( array $row, MapContext $ctx, array $props = array() ): array {
 		$first         = $row[0];
 		$is_single     = 1 === count( $row );
 		$width         = self::percent( (string) ( $first->props['width'] ?? '' ) );
-		$is_full_width = 0.0 === $width || $width >= 99.5;
+		$is_sized      = (bool) preg_match( '/^\d+(\.\d+)?(px|r?em|vw)$/', (string) ( $first->props['width'] ?? '' ) );
+		$is_full_width = $width >= 99.5 || ( 0.0 === $width && ! $is_sized );
 		$is_column     = 'column' === $first->type;
 		if ( $is_single && $is_full_width && $is_column ) {
 			return $ctx->convert( self::column_as_container( $first ) );
 		}
-		$columns = array();
+		$gap     = (string) ( $props['gap'] ?? '' );
+		$attrs   = self::viewport_columns( $row, $ctx, $props );
+		$has_gap = '' !== $gap;
+		if ( $has_gap ) {
+			[ $row, $margin ]                      = self::row_margin( self::inside_gap( $row, $gap, (float) ( $props['content_px'] ?? 0 ) ) );
+			$attrs['style']['spacing']['blockGap'] = array(
+				'top'  => '' !== $margin ? $margin : '0px',
+				'left' => $gap,
+			);
+			if ( '' !== $margin ) {
+				$attrs['style']['spacing']['margin']['bottom'] = $margin;
+			}
+		}
+		$total     = array_sum( array_map( static fn( Node $child ): float => self::percent( (string) ( $child->props['width'] ?? '' ) ), $row ) );
+		$has_space = $total <= 99;
+		$attrs     = self::row_placement( $attrs, $has_space ? $props : array_diff_key( $props, array( 'justify' => '' ) ), $ctx );
+		$columns   = array();
 		foreach ( $row as $child ) {
 			$columns = array_merge( $columns, self::as_column( $child, $ctx ) );
 		}
 		if ( array() === $columns ) {
 			return array();
 		}
-		return array( $ctx->make( 'core/columns', self::viewport_columns( $row, $ctx ), $columns ) );
+		return array( $ctx->make( 'core/columns', $attrs, $columns ) );
+	}
+
+	/**
+	 * Gap of a row per screen size, and where columns narrower than the row stand.
+	 *
+	 * @param array<string, mixed> $attrs Attributes so far.
+	 * @param array<string, mixed> $props Props of the row: row_gap, gap_tablet, gap_mobile, justify.
+	 * @param MapContext           $ctx   Context.
+	 * @return array<string, mixed>
+	 */
+	private static function row_placement( array $attrs, array $props, MapContext $ctx ): array {
+		$gap = (string) ( $props['row_gap'] ?? '' );
+		if ( '' !== $gap ) {
+			$attrs['style']['spacing']['blockGap'] = array(
+				'top'  => $gap,
+				'left' => $gap,
+			);
+		}
+		$can_do = $ctx->caps->has_feature( 'responsive_styles' );
+		$own    = '';
+		foreach ( array( 'tablet', 'mobile' ) as $state ) {
+			$own = self::own_or( $props, 'gap_' . $state, $own );
+			if ( '' !== $own && $can_do ) {
+				$attrs['style'][ '@' . $state ]['spacing']['blockGap'] = array(
+					'top'  => $own,
+					'left' => $own,
+				);
+			}
+		}
+		$attrs   = self::with_heights( (array) ( $props['heights'] ?? array() ), $attrs, $ctx );
+		$justify = (string) ( $props['justify'] ?? '' );
+		if ( '' !== $justify ) {
+			$attrs['layout'] = array(
+				'type'           => 'flex',
+				'flexWrap'       => 'nowrap',
+				'justifyContent' => $justify,
+			);
+		}
+		return $attrs;
+	}
+
+	/**
+	 * Column widths when a builder counts the gap into them: its columns share
+	 * the row plus one gap, core's share the row minus the gaps. Equal columns
+	 * come out right by themselves and keep their plain width.
+	 *
+	 * @param array<int, Node> $row        Columns.
+	 * @param string           $gap        Gap (% or px).
+	 * @param float            $content_px Width of the content in px, for a px gap.
+	 * @return array<int, Node>
+	 */
+	private static function inside_gap( array $row, string $gap, float $content_px ): array {
+		$is_percent = str_ends_with( $gap, '%' );
+		$is_pixels  = str_ends_with( $gap, 'px' ) && $content_px > 0;
+		$share      = $is_percent ? (float) $gap : 0.0;
+		$share      = $is_pixels ? (float) $gap / $content_px * 100 : $share;
+		$widths     = array_map( static fn( Node $child ): float => self::percent( (string) ( $child->props['width'] ?? '' ) ), $row );
+		$is_full    = abs( array_sum( $widths ) - 100 ) < 0.6;
+		$is_equal   = max( $widths ) - min( $widths ) < 0.1;
+		if ( $share <= 0 || ! $is_full || $is_equal ) {
+			return $row;
+		}
+		$sized = array();
+		foreach ( $row as $index => $child ) {
+			$width   = $widths[ $index ] * ( 1 + $share / 100 ) - $share;
+			$sized[] = self::with_column( $child, array( 'width' => round( $width, 2 ) . '%' ) + $child->props, $child->styles );
+		}
+		return $sized;
+	}
+
+	/**
+	 * Takes the bottom margin off the columns: core/column has none, so the row
+	 * (and the gap of stacked columns) gets the largest one.
+	 *
+	 * @param array<int, Node> $row Columns.
+	 * @return array{0: array<int, Node>, 1: string} Columns and margin.
+	 */
+	private static function row_margin( array $row ): array {
+		$largest = '';
+		$columns = array();
+		$shown   = array_filter( $row, static fn( Node $child ): bool => $child->visibility->desktop );
+		$counted = array() !== $shown ? $shown : $row;
+		foreach ( $row as $child ) {
+			$margin  = (string) ( $child->styles->get( 'base' )['spacing.margin.bottom'] ?? '' );
+			$is_more = in_array( $child, $counted, true ) && (float) $margin > (float) $largest;
+			$largest = $is_more ? $margin : $largest;
+			$styles  = clone $child->styles;
+			foreach ( StyleSet::STATES as $state ) {
+				$styles->remove( $state, 'spacing.margin.top' );
+				$styles->remove( $state, 'spacing.margin.bottom' );
+			}
+			$columns[] = self::with_column( $child, $child->props, $styles );
+		}
+		return array( $columns, $largest );
+	}
+
+	/**
+	 * A copy of a column with other props and styles.
+	 *
+	 * @param Node                 $column Column.
+	 * @param array<string, mixed> $props  Props.
+	 * @param StyleSet             $styles Styles.
+	 */
+	private static function with_column( Node $column, array $props, StyleSet $styles ): Node {
+		return new Node( $column->type, $column->source, $props, $styles, $column->visibility, $column->children, $column->raw, $column->path );
 	}
 
 	/**
@@ -849,42 +1544,94 @@ final class CoreBuilders {
 	 * tablet or phone (D83): stacks the columns and hides empty spacer columns.
 	 * Core already stacks below 782px; other width changes are reported.
 	 *
-	 * @param array<int, Node> $row Column nodes.
-	 * @param MapContext       $ctx Context.
+	 * @param array<int, Node>     $row   Column nodes.
+	 * @param MapContext           $ctx   Context.
+	 * @param array<string, mixed> $props Props of the row: flip_tablet, flip_mobile (reversed order there).
 	 * @return array<string, mixed>
 	 */
-	private static function viewport_columns( array $row, MapContext $ctx ): array {
+	private static function viewport_columns( array $row, MapContext $ctx, array $props = array() ): array {
 		$has_several = count( $row ) > 1;
 		if ( ! $has_several ) {
 			return array();
 		}
-		$has_empty = false;
-		foreach ( $row as $child ) {
-			$has_empty = $has_empty || array() === $child->children;
+		$empty     = array_filter( $row, static fn( Node $child ): bool => array() === $child->children );
+		$pictures  = array_filter( $empty, array( self::class, 'has_background' ) );
+		$has_empty = count( $empty ) > count( $pictures );
+		$hides     = array() === $pictures ? ':empty' : ':empty:not(.has-background)';
+		$has_css   = $ctx->caps->has_feature( 'responsive_css' );
+		$on_tablet = self::viewport_change( self::shown_on( $row, 'tablet' ), 'tablet_width' );
+		$on_mobile = self::viewport_change( self::shown_on( $row, 'mobile' ), 'mobile_width' );
+		$style     = array();
+		foreach ( array(
+			'tablet' => $on_tablet,
+			'mobile' => $on_mobile,
+		) as $viewport => $change ) {
+			if ( in_array( $change, array( 'none', 'same' ), true ) ) {
+				continue;
+			}
+			$is_stacked = 'stacked' === $change;
+			$is_core    = $is_stacked && 'mobile' === $viewport && ! $has_empty;
+			$css        = $is_stacked ? self::stacking_css( $has_empty ? $hides : '' ) : self::widths_css( self::shown_on( $row, $viewport ), $viewport . '_width' );
+			$is_flipped = ! empty( $props[ 'flip_' . $viewport ] );
+			if ( $is_flipped && '' !== $css ) {
+				$css    .= self::flipped_css( count( $row ) );
+				$is_core = false;
+			}
+			if ( $has_css && '' !== $css ) {
+				$style[ '@' . $viewport ] = array( 'css' => $css );
+			} elseif ( ! $is_core ) {
+				$label = $is_stacked ? $viewport . ' column stacking' : $viewport . ' column widths';
+				$ctx->drop( $label, $has_css ? '' : 'feature:responsive_css' );
+			}
 		}
-		$style = array();
-		foreach ( array( 'tablet', 'mobile' ) as $viewport ) {
-			$change = self::viewport_change( $row, $viewport . '_width' );
-			if ( 'none' === $change ) {
-				continue;
-			}
-			if ( 'stacked' !== $change ) {
-				$ctx->drop( $viewport . ' column widths' );
-				continue;
-			}
-			$is_tablet  = 'tablet' === $viewport;
-			$needs_rule = $is_tablet || $has_empty;
-			if ( ! $needs_rule ) {
-				continue;
-			}
-			$has_css = $ctx->caps->has_feature( 'responsive_css' );
-			if ( ! $has_css ) {
-				$ctx->drop( $viewport . ' column stacking', 'feature:responsive_css' );
-				continue;
-			}
-			$style[ '@' . $viewport ] = array( 'css' => self::stacking_css( $is_tablet ) );
+		// Core stacks columns below 782px. Rows that stay side by side on tablets
+		// turn that off, and stack on phones with their own rule.
+		$sticks_out = array_filter( $row, static fn( Node $child ): bool => in_array( $child->props['valign'] ?? '', array( 'top', 'center', 'bottom' ), true ) && self::pads_sides( $child ) );
+		foreach ( array() !== $sticks_out ? array_keys( $style ) : array() as $viewport ) {
+			// Core makes aligned columns 100% wide without their padding.
+			$style[ $viewport ]['css'] .= ' &.wp-block-columns > .wp-block-column { width: auto !important; }';
 		}
-		return array() === $style ? array() : array( 'style' => $style );
+		$keeps_tablet = 'same' === $on_tablet;
+		$knows_mobile = 'same' === $on_mobile || isset( $style['@mobile'] );
+		$turns_off    = $keeps_tablet && $knows_mobile;
+		$is_by_core   = ! $turns_off && 'stacked' === $on_mobile && ! $has_empty && empty( $props['flip_mobile'] );
+		if ( $is_by_core ) {
+			unset( $style['@mobile'] );
+		}
+		$attrs = array() === $style ? array() : array( 'style' => $style );
+		if ( $turns_off ) {
+			$attrs['isStackedOnMobile'] = false;
+		}
+		return $attrs;
+	}
+
+	/**
+	 * The columns of a row that can be seen on a screen size, with their places in the row.
+	 *
+	 * @param array<int, Node> $row    Column nodes.
+	 * @param string           $screen tablet or mobile.
+	 * @return array<int, Node>
+	 */
+	private static function shown_on( array $row, string $screen ): array {
+		$row   = array_values( $row );
+		$shown = array_filter( $row, static fn( Node $child ): bool => 'tablet' === $screen ? $child->visibility->tablet : $child->visibility->mobile );
+		return array() !== $shown ? $shown : $row;
+	}
+
+	/**
+	 * Whether a box has space inside at its left or right side on any screen.
+	 *
+	 * @param Node $node Box.
+	 */
+	private static function pads_sides( Node $node ): bool {
+		foreach ( StyleSet::STATES as $state ) {
+			foreach ( array( 'left', 'right' ) as $side ) {
+				if ( (float) ( $node->styles->get( $state )[ 'spacing.padding.' . $side ] ?? 0 ) > 0 ) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -899,34 +1646,139 @@ final class CoreBuilders {
 		$changed  = false;
 		foreach ( $row as $child ) {
 			$value = (string) ( $child->props[ $prop ] ?? '' );
-			if ( '' === $value ) {
+			if ( '' === $value && ! isset( $child->props[ $prop ] ) ) {
 				return 'none';
 			}
-			$width    = self::percent( $value );
-			$desktop  = self::percent( (string) ( $child->props['width'] ?? '' ) );
-			$is_full  = $width >= 99.5;
-			$all_full = $all_full && $is_full;
-			$changed  = $changed || abs( $width - $desktop ) > 0.5;
+			$desktop_width = (string) ( $child->props['width'] ?? '' );
+			$has_size      = $desktop_width !== $value && 0.0 === self::percent( $value );
+			$changed       = $changed || $has_size;
+			$width         = self::percent( $value );
+			$desktop       = self::percent( (string) ( $child->props['width'] ?? '' ) );
+			$is_full       = $width >= 99.5;
+			$all_full      = $all_full && $is_full;
+			$changed       = $changed || abs( $width - $desktop ) > 0.5;
 		}
 		if ( ! $changed ) {
-			return 'none';
+			return 'same';
 		}
 		return $all_full ? 'stacked' : 'other';
 	}
 
 	/**
+	 * CSS for other column widths on one screen size: a grid with as many equal
+	 * tracks as the widths need (halves = 2, thirds = 3, …). '' when they fit no grid.
+	 *
+	 * @param array<int, Node> $row  Columns.
+	 * @param string           $prop Prop with the width on that screen.
+	 */
+	private static function widths_css( array $row, string $prop ): string {
+		$widths  = array_map( static fn( Node $child ): string => (string) ( $child->props[ $prop ] ?? '' ), $row );
+		$total   = array_sum( array_map( static fn( string $width ): float => self::percent( $width ), $widths ) );
+		$is_size = array_filter( $widths, static fn( string $width ): bool => (bool) preg_match( '/^\d+(\.\d+)?(px|r?em|vw)$/', $width ) );
+		$is_line = $total <= 100.5;
+		if ( $is_line ) {
+			$tracks   = array();
+			$is_free  = array_filter( $widths, static fn( string $width ): bool => 0.0 === self::percent( $width ) );
+			$has_rest = array() === $is_size && array() !== $is_free && $total > 0 && $total < 99.5;
+			$rest     = $has_rest ? round( ( 100 - $total ) / count( $is_free ), 2 ) : 100;
+			foreach ( $widths as $index => $width ) {
+				$share    = self::percent( $width );
+				$flexible = 'minmax(0, ' . ( $share > 0 ? $share : $rest ) . 'fr)';
+				$tracks[] = isset( $is_size[ $index ] ) ? $width : $flexible;
+			}
+			$placed = array() !== $is_size && count( $is_size ) === count( $widths ) ? ' justify-content: space-between;' : '';
+			return sprintf( '&.wp-block-columns { display: grid !important; grid-template-columns: %s;%s }', implode( ' ', $tracks ), $placed );
+		}
+		$shares = array_map( static fn( Node $child ): float => self::percent( (string) ( $child->props[ $prop ] ?? '' ) ) / 100, $row );
+		foreach ( range( 1, 12 ) as $tracks ) {
+			$spans = array_map( static fn( float $share ): int => (int) round( $share * $tracks ), $shares );
+			$fits  = min( $spans ) > 0;
+			foreach ( $shares as $index => $share ) {
+				$fits = $fits && abs( $share - $spans[ $index ] / $tracks ) < 0.006;
+			}
+			if ( ! $fits ) {
+				continue;
+			}
+			$rules = array( self::grid_css( $tracks ) );
+			foreach ( $spans as $index => $span ) {
+				if ( $span > 1 ) {
+					$rules[] = sprintf( '&.wp-block-columns > .wp-block-column:nth-child(%d) { grid-column: span %d; }', $index + 1, $span );
+				}
+			}
+			return implode( ' ', $rules );
+		}
+		$all_shares = ! in_array( 0.0, $shares, true );
+		if ( ! $all_shares ) {
+			return '';
+		}
+		// Widths that fit no grid (e.g. two of 45% per line) wrap as they do in the builder.
+		$rules = array( '&.wp-block-columns { display: flex !important; flex-wrap: wrap !important; justify-content: space-between; }' );
+		foreach ( $shares as $index => $share ) {
+			$rules[] = sprintf( '&.wp-block-columns > .wp-block-column:nth-child(%d) { box-sizing: border-box; flex: 0 0 %s%% !important; }', $index + 1, round( $share * 100, 2 ) );
+		}
+		return implode( ' ', $rules );
+	}
+
+	/**
 	 * Custom CSS that stacks a core/columns block and hides empty columns.
 	 *
-	 * @param bool $stack Whether to force stacking (core already stacks on phones).
+	 * @param string $hidden Selector of the empty columns to hide ('' = none).
 	 */
-	private static function stacking_css( bool $stack ): string {
-		$rules = array();
-		if ( $stack ) {
-			$rules[] = '&.wp-block-columns { flex-wrap: wrap !important; }';
-			$rules[] = '&.wp-block-columns > .wp-block-column { flex-basis: 100% !important; }';
+	private static function stacking_css( string $hidden ): string {
+		return self::grid_css( 1 ) . ( '' !== $hidden ? ' &.wp-block-columns > .wp-block-column' . $hidden . ' { display: none; }' : '' );
+	}
+
+	/**
+	 * A column with nothing but a background picture keeps the proportions of
+	 * the picture where it stands alone in its line.
+	 *
+	 * @param Node                 $node  Column.
+	 * @param array<string, mixed> $attrs Attributes so far.
+	 * @param MapContext           $ctx   Context.
+	 * @return array<string, mixed>
+	 */
+	private static function picture_height( Node $node, array $attrs, MapContext $ctx ): array {
+		$ratio  = (string) ( $node->props['picture_ratio'] ?? '' );
+		$can_do = $ctx->caps->has_feature( 'responsive_css' );
+		foreach ( '' !== $ratio && $can_do ? array( 'tablet', 'mobile' ) : array() as $state ) {
+			$is_alone = self::percent( (string) ( $node->props[ $state . '_width' ] ?? '' ) ) >= 99.5;
+			if ( $is_alone ) {
+				$css                                   = (string) ( $attrs['style'][ '@' . $state ]['css'] ?? '' );
+				$attrs['style'][ '@' . $state ]['css'] = trim( $css . ' & { aspect-ratio: ' . $ratio . '; }' );
+			}
 		}
-		$rules[] = '&.wp-block-columns > .wp-block-column:empty { display: none; }';
-		return implode( ' ', $rules );
+		return $attrs;
+	}
+
+	/**
+	 * Whether a box shows a color or picture of its own.
+	 *
+	 * @param Node $node Node.
+	 */
+	private static function has_background( Node $node ): bool {
+		return array() !== array_intersect_key( $node->styles->get( 'base' ), array_flip( array( 'color.background', 'color.gradient', 'background.image' ) ) );
+	}
+
+	/**
+	 * CSS that shows the columns of a row in reverse order.
+	 *
+	 * @param int $count Number of columns.
+	 */
+	private static function flipped_css( int $count ): string {
+		$css = '';
+		foreach ( range( 1, $count ) as $index ) {
+			$css .= sprintf( ' &.wp-block-columns > .wp-block-column:nth-child(%d) { order: %d; }', $index, $count - $index );
+		}
+		return $css;
+	}
+
+	/**
+	 * CSS that lays columns out in a grid of equal tracks.
+	 *
+	 * @param int $tracks Number of tracks.
+	 */
+	private static function grid_css( int $tracks ): string {
+		return sprintf( '&.wp-block-columns { display: grid !important; grid-template-columns: repeat(%d, minmax(0, 1fr)); }', $tracks );
 	}
 
 	/**
@@ -952,11 +1804,11 @@ final class CoreBuilders {
 	 *
 	 * @param Node $column Column node.
 	 */
-	private static function column_as_container( Node $column ): Node {
+	public static function column_as_container( Node $column ): Node {
 		return new Node(
 			'container',
 			$column->source,
-			array( 'layout' => 'legacy' ) + array_intersect_key( $column->props, array_flip( array( 'className', 'anchor' ) ) ),
+			array( 'layout' => 'legacy' ) + array_intersect_key( $column->props, array_flip( array( 'className', 'anchor', 'featured_background' ) ) ),
 			$column->styles,
 			$column->visibility,
 			$column->children,
@@ -979,17 +1831,82 @@ final class CoreBuilders {
 		if ( $width > 0 && $width < 99.5 ) {
 			$attrs['width'] = round( $width, 2 ) . '%';
 		}
+		$size    = (string) ( $node->props['width'] ?? '' );
+		$is_size = (bool) preg_match( '/^\d+(\.\d+)?(px|r?em|vw)$/', $size );
+		if ( $is_size ) {
+			$attrs['width'] = $size;
+		}
 		if ( in_array( $valign, array( 'top', 'center', 'bottom', 'stretch' ), true ) ) {
 			$attrs['verticalAlignment'] = $valign;
 		}
+		$gap = (string) ( $node->props['gap'] ?? '' );
+		if ( '' !== $gap ) {
+			$attrs['style']['spacing']['blockGap'] = $gap;
+		}
+		$attrs        = self::viewport_layout( $node->props, $attrs, $ctx );
 		$attrs        = $ctx->styled( $node, 'core/column', $attrs );
 		$is_share     = $width > 0 && $width < 99.5;
 		$pads_wrapper = empty( $node->props['outer_padding'] );
 		if ( $is_share && $pads_wrapper ) {
 			$attrs = self::column_padding( $attrs, $width / 100 );
 		}
-		return array( $ctx->make( 'core/column', $attrs, $ctx->children( $node ) ) );
+		if ( isset( $attrs['width'] ) ) {
+			$attrs['width'] = self::width_inside( (string) $attrs['width'], $node, $pads_wrapper ? $width / 100 : 1.0 );
+		}
+		$attrs = self::picture_height( $node, $attrs, $ctx );
+		$inner = $ctx->children( $node );
+		$place = (string) ( $node->props['inner_valign'] ?? '' );
+		if ( '' !== $place && array() !== $inner ) {
+			// The box is as high as its row, its content stands in the middle or at the bottom.
+			$inner = array(
+				$ctx->make(
+					'core/group',
+					array(
+						'style'  => array(
+							'spacing'    => array( 'blockGap' => '0px' ),
+							'dimensions' => array( 'minHeight' => '100%' ),
+						),
+						'layout' => array(
+							'type'              => 'flex',
+							'orientation'       => 'vertical',
+							'justifyContent'    => 'stretch',
+							'verticalAlignment' => $place,
+						),
+					),
+					$inner
+				),
+			);
+		}
+		return array( $ctx->make( 'core/column', $attrs, $inner ) );
 	}
+
+	/**
+	 * Width of a column without its padding: builders count the padding into
+	 * the width, a core column adds it.
+	 *
+	 * @param string $width Width in % or a unit.
+	 * @param Node   $node  Column.
+	 * @param float  $share Part of the row that percentages of the padding are of.
+	 */
+	private static function width_inside( string $width, Node $node, float $share ): string {
+		$base    = $node->styles->get( 'base' );
+		$row     = (float) ( $node->props['row_px'] ?? self::ROW );
+		$padding = 0.0;
+		foreach ( array( 'left', 'right' ) as $side ) {
+			$value    = (string) ( $base[ 'spacing.padding.' . $side ] ?? '' );
+			$padding += self::pixels( $value, $row * $share );
+		}
+		$is_percent = str_ends_with( $width, '%' );
+		$is_pixels  = str_ends_with( $width, 'px' );
+		$inside     = $is_percent ? (float) $width - $padding / $row * 100 : (float) $width - $padding;
+		$is_usable  = $padding > 0 && $inside > 0 && ( $is_percent || $is_pixels );
+		return $is_usable ? round( $inside, 2 ) . ( $is_percent ? '%' : 'px' ) : $width;
+	}
+
+	/**
+	 * Width of a row in px where it is not known.
+	 */
+	private const ROW = 1200.0;
 
 	/**
 	 * Builders pad a column's inner wrapper, so percentages are of the
@@ -1029,12 +1946,30 @@ final class CoreBuilders {
 			return array();
 		}
 		$content = self::linked( $content, (string) ( $node->props['link'] ?? '' ), (string) ( $node->props['target'] ?? '' ) );
-		$attrs   = array(
+		$level   = (int) ( $node->props['level'] ?? 2 );
+		$is_text = 0 === $level;
+		$block   = $is_text ? 'core/paragraph' : 'core/heading';
+		$attrs   = $is_text ? array( 'content' => $content ) : array(
 			'content' => $content,
-			'level'   => max( 1, min( 6, (int) ( $node->props['level'] ?? 2 ) ) ),
+			'level'   => max( 1, min( 6, $level ) ),
 		);
-		$attrs   = $ctx->styled( $node, 'core/heading', $attrs );
-		return array( $ctx->make( 'core/heading', $attrs ) );
+		$attrs   = self::with_link_color( $node, $ctx->styled( $node, $block, $attrs ) );
+		return array( $ctx->make( $block, $attrs ) );
+	}
+
+	/**
+	 * The color of links in a title, where it is not the site's color for links.
+	 *
+	 * @param Node                 $node  Title.
+	 * @param array<string, mixed> $attrs Attributes.
+	 * @return array<string, mixed>
+	 */
+	public static function with_link_color( Node $node, array $attrs ): array {
+		$color = (string) ( $node->props['link_color'] ?? '' );
+		if ( '' !== $color ) {
+			$attrs['style']['elements']['link']['color']['text'] = $color;
+		}
+		return $attrs;
 	}
 
 	/**
@@ -1050,19 +1985,25 @@ final class CoreBuilders {
 		if ( array() === $blocks ) {
 			return array();
 		}
-		$blocks = self::trailing_margin( $blocks, (string) ( $node->props['trailing_margin'] ?? '' ), $ctx );
-		if ( self::is_plain( $node ) ) {
+		$text_gap = (string) ( $node->props['text_gap'] ?? '' );
+		$is_long  = count( $blocks ) > 1 && '' !== $text_gap;
+		$blocks   = self::trailing_margin( $blocks, (string) ( $node->props['trailing_margin'] ?? '' ), $ctx );
+		if ( self::is_plain( $node ) && ! $is_long ) {
 			return $blocks;
 		}
 		$is_single      = 1 === count( $blocks );
 		$has_box_styles = self::has_box_styles( $node );
-		$restyles       = in_array( $blocks[0]->name, array( 'core/paragraph', 'core/heading', 'core/list', 'core/quote', 'core/table' ), true );
+		$restyles       = in_array( $blocks[0]->name, array( 'core/paragraph', 'core/heading', 'core/list', 'core/quote', 'core/table', 'core/code' ), true );
 		if ( $is_single && $restyles && ! $has_box_styles ) {
 			return array( self::restyle( $blocks[0], $node, $ctx ) );
 		}
 		$aligned = self::text_aligned( $blocks, $node, $ctx );
 		$options = $aligned === $blocks ? array() : array( 'skip' => array( 'typography.textAlign' ) );
-		$attrs   = $ctx->styled( $node, 'core/group', array( 'layout' => array( 'type' => 'default' ) ), $options );
+		$around  = array( 'layout' => array( 'type' => 'default' ) );
+		if ( $is_long ) {
+			$around['style']['spacing']['blockGap'] = $text_gap;
+		}
+		$attrs = $ctx->styled( $node, 'core/group', $around, $options );
 		return array( $ctx->make( 'core/group', $attrs, $aligned ) );
 	}
 
@@ -1140,8 +2081,20 @@ final class CoreBuilders {
 		if ( empty( $attrs['id'] ) ) {
 			$ctx->note( 'image is not in the media library' );
 		}
-		$attrs = $ctx->styled( $node, 'core/image', $attrs );
-		return array( $ctx->make( 'core/image', $attrs ) );
+		$attrs     = $ctx->styled( $node, 'core/image', $attrs );
+		$is_placed = ! empty( $node->props['no_float'] ) && 'right' === ( $attrs['align'] ?? '' );
+		if ( ! $is_placed ) {
+			return array( $ctx->make( 'core/image', $attrs ) );
+		}
+		// Core's right-aligned images have the text around them; this one has a line of its own.
+		unset( $attrs['align'] );
+		$row = array(
+			'layout' => array(
+				'type'           => 'flex',
+				'justifyContent' => 'right',
+			),
+		);
+		return array( $ctx->make( 'core/group', $row, array( $ctx->make( 'core/image', $attrs ) ) ) );
 	}
 
 	/**
@@ -1162,10 +2115,18 @@ final class CoreBuilders {
 		if ( '' !== $url ) {
 			$attrs['url'] = $url;
 		}
+		$links_post = ! empty( $node->props['post_link'] );
+		if ( $links_post ) {
+			$attrs = self::linked_to_post( $attrs, $ctx );
+		}
 		$new_tab = '_blank' === ( $node->props['target'] ?? '' );
 		if ( $new_tab ) {
 			$attrs['linkTarget'] = '_blank';
 			$attrs['rel']        = 'noreferrer noopener';
+		}
+		$is_wide = 'justify' === ( $node->props['align'] ?? '' ) && $ctx->caps->has_feature( 'button_width' );
+		if ( $is_wide ) {
+			$attrs['style']['dimensions']['width'] = '100%';
 		}
 		$attrs   = $ctx->styled( $node, 'core/button', $attrs, array( 'skip' => array( 'typography.textAlign', 'spacing.margin' ) ) );
 		$wrapper = array();
@@ -1176,6 +2137,7 @@ final class CoreBuilders {
 				'justifyContent' => $justify,
 			);
 		}
+		$wrapper = self::placed_at( $node->props, $wrapper, $ctx );
 		$wrapper = $ctx->styled(
 			$node,
 			'core/buttons',
@@ -1192,6 +2154,48 @@ final class CoreBuilders {
 	}
 
 	/**
+	 * Where a row of items stands on tablets and phones.
+	 *
+	 * @param array<string, mixed> $props Props: align_tablet, align_mobile.
+	 * @param array<string, mixed> $attrs Attributes of the row.
+	 * @param MapContext           $ctx   Context.
+	 * @return array<string, mixed>
+	 */
+	private static function placed_at( array $props, array $attrs, MapContext $ctx ): array {
+		$can_move = $ctx->caps->has_feature( 'responsive_styles' );
+		$place    = '';
+		foreach ( array( 'tablet', 'mobile' ) as $state ) {
+			$place    = self::own_or( $props, 'align_' . $state, $place );
+			$is_moved = isset( self::JUSTIFY[ $place ] ) && $can_move;
+			if ( $is_moved ) {
+				$attrs['layout'] = (array) ( $attrs['layout'] ?? array( 'type' => 'flex' ) );
+				$attrs['style'][ '@' . $state ]['layout']['justifyContent'] = self::JUSTIFY[ $place ];
+			}
+		}
+		return $attrs;
+	}
+
+	/**
+	 * Binds a button's address to the post it is shown for (WordPress 6.9+).
+	 *
+	 * @param array<string, mixed> $attrs Button attributes.
+	 * @param MapContext           $ctx   Context.
+	 * @return array<string, mixed>
+	 */
+	private static function linked_to_post( array $attrs, MapContext $ctx ): array {
+		$can_bind = $ctx->caps->has_feature( 'post_date_binding' );
+		if ( ! $can_bind ) {
+			$ctx->drop( 'link to the post', 'feature:post_date_binding' );
+			return $attrs;
+		}
+		$attrs['metadata']['bindings']['url'] = array(
+			'source' => 'core/post-data',
+			'args'   => array( 'field' => 'link' ),
+		);
+		return $attrs;
+	}
+
+	/**
 	 * List → core/list (icons dropped).
 	 *
 	 * @param Node       $node Node.
@@ -1199,15 +2203,24 @@ final class CoreBuilders {
 	 * @return array<int, Block>
 	 */
 	public static function list( Node $node, MapContext $ctx ): array {
-		$items = array();
-		foreach ( (array) ( $node->props['items'] ?? array() ) as $html ) {
+		$items    = array();
+		$links    = (array) ( $node->props['links'] ?? array() );
+		$contents = array();
+		foreach ( array_values( (array) ( $node->props['items'] ?? array() ) ) as $index => $html ) {
 			$content = $ctx->rich( (string) $html );
 			if ( '' !== $content ) {
-				$items[] = $ctx->make( 'core/list-item', array( 'content' => $content ) );
+				$content    = self::linked( $content, (string) ( $links[ $index ]['url'] ?? '' ), (string) ( $links[ $index ]['target'] ?? '' ) );
+				$contents[] = $content;
+				$items[]    = $ctx->make( 'core/list-item', array( 'content' => $content ) );
 			}
 		}
 		if ( array() === $items ) {
 			return array();
+		}
+		$is_inline = ! empty( $node->props['inline'] );
+		$is_plain  = 'none' === ( $node->props['marker'] ?? '' );
+		if ( $is_inline || $is_plain ) {
+			return self::lines( $node, $contents, $is_inline, $ctx );
 		}
 		$is_ordered = ! empty( $node->props['ordered'] );
 		$attrs      = $ctx->styled( $node, 'core/list', $is_ordered ? array( 'ordered' => true ) : array() );
@@ -1215,16 +2228,107 @@ final class CoreBuilders {
 	}
 
 	/**
-	 * Divider → core/separator (wide style; line color kept).
+	 * A list without markers → its lines as paragraphs, below or next to each other.
+	 *
+	 * @param Node               $node      List.
+	 * @param array<int, string> $contents  Lines.
+	 * @param bool               $is_inline Lines stand side by side.
+	 * @param MapContext         $ctx       Context.
+	 * @return array<int, Block>
+	 */
+	private static function lines( Node $node, array $contents, bool $is_inline, MapContext $ctx ): array {
+		$paragraphs = array_map( static fn( string $content ): Block => $ctx->make( 'core/paragraph', array( 'content' => $content ) ), $contents );
+		$justify    = self::JUSTIFY[ (string) ( $node->props['align'] ?? '' ) ] ?? 'left';
+		$layout     = $is_inline ? array(
+			'type'           => 'flex',
+			'flexWrap'       => 'wrap',
+			'justifyContent' => $justify,
+		) : array( 'type' => 'default' );
+		$gap        = (string) ( $node->props['gap'] ?? '' );
+		$attrs      = array(
+			'layout' => $layout,
+			'style'  => array( 'spacing' => array( 'blockGap' => '' !== $gap ? $gap : '0px' ) ),
+		);
+		$color      = (string) ( $node->styles->get( 'base' )['color.text'] ?? '' );
+		if ( '' !== $color ) {
+			$attrs['style']['elements']['link']['color']['text'] = $color;
+		}
+		$line = (string) ( $node->props['line'] ?? '' );
+		if ( $is_inline && '' !== $line ) {
+			$space                                 = '' !== $gap ? $gap : '5px';
+			$attrs['style']['spacing']['blockGap'] = 'calc(' . $space . ' / 2)';
+			$paragraphs                            = self::with_lines( $paragraphs, $line, $space, $ctx );
+		}
+		$paragraphs = $is_inline ? $paragraphs : self::text_aligned( $paragraphs, $node, $ctx );
+		$attrs      = $ctx->styled( $node, 'core/group', $attrs, array( 'skip' => array( 'typography.textAlign' ) ) );
+		return array( $ctx->make( 'core/group', $attrs, $paragraphs ) );
+	}
+
+	/**
+	 * A line between paragraphs that stand side by side.
+	 *
+	 * @param array<int, Block> $paragraphs Paragraphs.
+	 * @param string            $color      Color of the line.
+	 * @param string            $space      Space between two paragraphs.
+	 * @param MapContext        $ctx        Context.
+	 * @return array<int, Block>
+	 */
+	private static function with_lines( array $paragraphs, string $color, string $space, MapContext $ctx ): array {
+		foreach ( array_slice( $paragraphs, 1, null, true ) as $index => $paragraph ) {
+			$input                                        = $paragraph->input;
+			$input['style']['border']['left']             = array(
+				'color' => $color,
+				'style' => 'solid',
+				'width' => '1px',
+			);
+			$input['style']['spacing']['padding']['left'] = 'calc(' . $space . ' / 2)';
+
+			$paragraphs[ $index ] = $ctx->make( $paragraph->name, $input );
+		}
+		return $paragraphs;
+	}
+
+	/**
+	 * Divider → core/separator (wide style; line color kept). A line of its own
+	 * width sits in a group with that content width.
 	 *
 	 * @param Node       $node Node.
 	 * @param MapContext $ctx  Context.
 	 * @return array<int, Block>
 	 */
 	public static function divider( Node $node, MapContext $ctx ): array {
-		$attrs = array_merge( array( 'className' => 'is-style-wide' ), $ctx->color_attrs( (string) ( $node->props['color'] ?? '' ), 'background' ) );
+		$props    = $node->props;
+		$attrs    = array_merge( array( 'className' => 'is-style-wide' ), $ctx->color_attrs( (string) ( $props['color'] ?? '' ), 'background' ) );
+		$margin   = array_filter(
+			array(
+				'top'    => (string) ( $props['margin_top'] ?? '' ),
+				'bottom' => (string) ( $props['margin_bottom'] ?? '' ),
+			),
+			static fn( string $value ): bool => '' !== $value
+		);
+		$width    = (string) ( $props['width'] ?? '' );
+		$is_short = '' !== $width && '100%' !== $width && (bool) preg_match( '/^\d+(\.\d+)?(px|%|r?em|vw)$/', $width );
+		if ( ! $is_short && array() !== $margin ) {
+			$attrs['style']['spacing']['margin'] = $margin;
+		}
 		$attrs = $ctx->styled( $node, 'core/separator', $attrs );
-		return array( $ctx->make( 'core/separator', $attrs ) );
+		$line  = $ctx->make( 'core/separator', $attrs );
+		if ( ! $is_short ) {
+			return array( $line );
+		}
+		$align  = (string) ( $props['align'] ?? 'center' );
+		$layout = array(
+			'type'        => 'constrained',
+			'contentSize' => $width,
+		);
+		if ( in_array( $align, array( 'left', 'right' ), true ) ) {
+			$layout['justifyContent'] = $align;
+		}
+		$group = array( 'layout' => $layout );
+		if ( array() !== $margin ) {
+			$group['style']['spacing']['margin'] = $margin;
+		}
+		return array( $ctx->make( 'core/group', $group, array( $line ) ) );
 	}
 
 	/**
@@ -1237,7 +2341,16 @@ final class CoreBuilders {
 	public static function spacer( Node $node, MapContext $ctx ): array {
 		$height = trim( (string) ( $node->props['height'] ?? '' ) );
 		$height = is_numeric( $height ) ? $height . 'px' : $height;
-		$attrs  = $ctx->styled( $node, 'core/spacer', array( 'height' => '' !== $height ? $height : '50px' ) );
+		// A share of the width, which a spacer cannot have: padding can.
+		$is_share = (bool) preg_match( '/^\d+(\.\d+)?%$/', $height );
+		if ( $is_share ) {
+			$attrs = array(
+				'style'  => array( 'spacing' => array( 'padding' => array( 'top' => $height ) ) ),
+				'layout' => array( 'type' => 'default' ),
+			);
+			return array( $ctx->make( 'core/group', $ctx->styled( $node, 'core/group', $attrs ) ) );
+		}
+		$attrs = $ctx->styled( $node, 'core/spacer', array( 'height' => '' !== $height ? $height : '50px' ) );
 		return array( $ctx->make( 'core/spacer', $attrs ) );
 	}
 
@@ -1305,6 +2418,22 @@ final class CoreBuilders {
 		$columns = (int) ( $node->props['columns'] ?? 0 );
 		if ( $columns > 0 ) {
 			$attrs['columns'] = min( 8, $columns );
+		}
+		$gap = (string) ( $node->props['gap'] ?? '' );
+		if ( '' !== $gap ) {
+			$attrs['style']['spacing']['blockGap'] = $gap;
+		}
+		foreach ( array( 'tablet', 'mobile' ) as $state ) {
+			$count      = (int) ( $node->props[ 'columns_' . $state ] ?? 0 );
+			$is_changed = $count > 0 && $count !== $columns && $ctx->caps->has_feature( 'responsive_css' );
+			if ( $is_changed ) {
+				$own   = (string) ( $node->props[ 'gap_' . $state ] ?? '' );
+				$space = '' !== $gap ? $gap : 'var(--wp--style--block-gap, 0.5em)';
+				$space = '' !== $own ? $own : $space;
+				$width = sprintf( 'calc((100%% - %s * %d) / %d)', $space, $count - 1, $count );
+				// The gallery block has one number of columns for all screens.
+				$attrs['style'][ '@' . $state ]['css'] = '&.wp-block-gallery{gap:' . $space . ' !important} & figure.wp-block-image{width:' . $width . ' !important;flex-grow:0 !important}';
+			}
 		}
 		$attrs          = $ctx->styled( $node, 'core/gallery', $attrs );
 		$per_row        = (int) ( $attrs['columns'] ?? 3 );
@@ -1407,14 +2536,16 @@ final class CoreBuilders {
 	 */
 	private static function accordion_blocks( Node $node, array $items, MapContext $ctx ): array {
 		if ( $ctx->can_make( 'core/accordion' ) ) {
+			$look            = (array) ( $node->props['look'] ?? array() );
+			$parts           = self::accordion_look( $node, $look, $ctx );
 			$accordion_items = array();
 			foreach ( $items as $item ) {
 				$open              = $item['open'] ? array( 'openByDefault' => true ) : array();
-				$heading           = $ctx->make( 'core/accordion-heading', array( 'title' => esc_html( $item['title'] ) ) + $open );
-				$panel             = $ctx->make( 'core/accordion-panel', array(), $item['blocks'] );
-				$accordion_items[] = $ctx->make( 'core/accordion-item', $open, array( $heading, $panel ) );
+				$heading           = $ctx->make( 'core/accordion-heading', array( 'title' => esc_html( $item['title'] ) ) + $open + $parts['heading'] );
+				$panel             = $ctx->make( 'core/accordion-panel', $parts['panel'], $item['blocks'] );
+				$accordion_items[] = $ctx->make( 'core/accordion-item', $open + $parts['item'], array( $heading, $panel ) );
 			}
-			$attrs = $ctx->styled( $node, 'core/accordion', array() );
+			$attrs = $ctx->styled( $node, 'core/accordion', $parts['accordion'] );
 			return array( $ctx->make( 'core/accordion', $attrs, $accordion_items ) );
 		}
 		$details = array();
@@ -1431,6 +2562,100 @@ final class CoreBuilders {
 	}
 
 	/**
+	 * Attributes of the accordion's parts for the builder's look.
+	 *
+	 * @param Node                 $node Accordion.
+	 * @param array<string, mixed> $look Look: title and item (style properties), title_level, icon_left, inset, gap.
+	 * @param MapContext           $ctx  Context.
+	 * @return array{accordion: array<string, mixed>, item: array<string, mixed>, heading: array<string, mixed>, panel: array<string, mixed>}
+	 */
+	private static function accordion_look( Node $node, array $look, MapContext $ctx ): array {
+		$parts = array(
+			'accordion' => array(),
+			'item'      => array(),
+			'heading'   => array(),
+			'panel'     => array(),
+		);
+		if ( array() === $look ) {
+			return $parts;
+		}
+		$level = (int) ( $look['title_level'] ?? 3 );
+		if ( 3 !== $level ) {
+			$parts['accordion']['headingLevel'] = $level;
+			$parts['heading']['level']          = $level;
+		}
+		if ( ! empty( $look['icon_left'] ) ) {
+			$parts['accordion']['iconPosition'] = 'left';
+			$parts['heading']['iconPosition']   = 'left';
+		}
+		if ( ! empty( $look['no_icon'] ) ) {
+			$parts['accordion']['showIcon'] = false;
+			$parts['heading']['showIcon']   = false;
+		}
+		$inset            = (string) ( $look['inset'] ?? '' );
+		$sides            = '' !== $inset ? array(
+			'spacing.padding.left'  => $inset,
+			'spacing.padding.right' => $inset,
+		) : array();
+		$parts['heading'] = self::part_styles( $node, 'core/accordion-heading', (array) ( $look['title'] ?? array() ) + $sides, $parts['heading'], $ctx );
+		$parts['item']    = self::part_styles( $node, 'core/accordion-item', (array) ( $look['item'] ?? array() ), array(), $ctx );
+		$space            = (string) ( $look['panel_space'] ?? '' );
+		$panel            = $sides + (array) ( $look['text'] ?? array() ) + array(
+			'spacing.padding.top'    => $space,
+			'spacing.padding.bottom' => $space,
+		);
+		$parts['panel']   = self::part_styles( $node, 'core/accordion-panel', $panel, array(), $ctx );
+
+		$parts['accordion']['style']['spacing']['blockGap'] = (string) ( $look['gap'] ?? '0px' );
+		return $parts;
+	}
+
+	/**
+	 * Adds styles to one part of an element that becomes several blocks.
+	 *
+	 * @param Node                 $node       Element.
+	 * @param string               $block      Block of the part.
+	 * @param array<string, mixed> $properties Style properties (StyleSet names); '@tablet' and '@mobile' hold those of that screen.
+	 * @param array<string, mixed> $attrs      Attributes so far.
+	 * @param MapContext           $ctx        Context.
+	 * @return array<string, mixed>
+	 */
+	public static function part_styles( Node $node, string $block, array $properties, array $attrs, MapContext $ctx ): array {
+		$styles = new StyleSet();
+		foreach ( $properties as $property => $value ) {
+			if ( ! is_array( $value ) ) {
+				$styles->set( 'base', (string) $property, (string) $value );
+				continue;
+			}
+			foreach ( $value as $name => $own ) {
+				$styles->set( ltrim( (string) $property, '@' ), (string) $name, (string) $own );
+			}
+		}
+		return $styles->is_empty() ? $attrs : $ctx->styled( new Node( $node->type, $node->source, styles: $styles, path: $node->path ), $block, $attrs );
+	}
+
+	/**
+	 * Adds styles to the paragraphs and lists of a part's text.
+	 *
+	 * @param array<int, Block>    $blocks     Blocks.
+	 * @param array<string, mixed> $properties Style properties.
+	 * @param Node                 $node       Element.
+	 * @param MapContext           $ctx        Context.
+	 * @return array<int, Block>
+	 */
+	private static function text_styled( array $blocks, array $properties, Node $node, MapContext $ctx ): array {
+		if ( array() === $properties ) {
+			return $blocks;
+		}
+		$styled = array();
+		foreach ( $blocks as $block ) {
+			$is_text  = in_array( $block->name, array( 'core/paragraph', 'core/list' ), true );
+			$styled[] = $is_text ? $ctx->make( $block->name, self::keep_own_type( self::part_styles( $node, $block->name, $properties, $block->input, $ctx ), $block ), $block->inner_blocks ) : $block;
+		}
+		return $styled;
+	}
+
+	/**
 	 * Quote / testimonials → one core/quote per item.
 	 *
 	 * @param Node       $node Node.
@@ -1439,17 +2664,119 @@ final class CoreBuilders {
 	 */
 	public static function quote( Node $node, MapContext $ctx ): array {
 		$quotes = array();
+		$look   = (array) ( $node->props['look'] ?? array() );
 		foreach ( (array) ( $node->props['items'] ?? array() ) as $item ) {
-			$inner = $ctx->html( (string) ( $item['html'] ?? '' ) );
+			$inner = self::text_styled( $ctx->html( (string) ( $item['html'] ?? '' ) ), (array) ( $node->props['text_look'] ?? array() ), $node, $ctx );
 			$cite  = $ctx->rich( (string) ( $item['cite'] ?? '' ) );
 			if ( array() === $inner && '' === $cite ) {
 				continue;
 			}
-			$attrs    = '' !== $cite ? array( 'citation' => $cite ) : array();
+			$is_centered = 'center' === ( $look['typography.textAlign'] ?? '' );
+			$place       = (string) ( $item['image_place'] ?? '' );
+			$is_beside   = in_array( $place, array( 'left', 'right' ), true );
+			$image       = self::quote_image( (array) $item, $is_centered || $is_beside, $ctx );
+			$is_placed   = null !== $image && '' !== $place;
+			if ( $is_placed ) {
+				$inner = self::quote_parts( $node, $inner, $image, $cite, array( $place, (string) ( $item['image_width'] ?? '' ) ), $ctx );
+				$cite  = '';
+				$image = null;
+			}
+			$attrs = '' !== $cite ? array( 'citation' => $cite ) : array();
+			if ( null !== $image ) {
+				array_unshift( $inner, $image );
+				$attrs['style']['spacing']['blockGap'] = '24px';
+			}
+			$attrs    = self::part_styles( $node, 'core/quote', $look + (array) ( $node->props['plain'] ?? array() ), $attrs, $ctx );
 			$attrs    = $ctx->styled( $node, 'core/quote', $attrs );
 			$quotes[] = $ctx->make( 'core/quote', $attrs, $inner );
 		}
 		return $quotes;
+	}
+
+	/**
+	 * Text, picture and name of a quote where the builder places them.
+	 *
+	 * @param Node                        $node  Node.
+	 * @param array<int, Block>           $texts Text.
+	 * @param Block                       $image Picture.
+	 * @param string                      $cite  Name.
+	 * @param array{0: string, 1: string} $picture Width of the picture ('' = its own) after its place: left or right of the text with the name below it, inline (next to the name, below the text), above (the same above the text) or stacked.
+	 * @param MapContext                  $ctx   Context.
+	 * @return array<int, Block>
+	 */
+	private static function quote_parts( Node $node, array $texts, Block $image, string $cite, array $picture, MapContext $ctx ): array {
+		[ $place, $size ] = $picture;
+		$look             = (array) ( $node->props['look'] ?? array() );
+		$align            = (string) ( $look['typography.textAlign'] ?? 'center' );
+		$is_beside        = in_array( $place, array( 'left', 'right' ), true );
+		$person           = array( $image );
+		if ( '' !== $cite && ! $is_beside && 'above' !== $place ) {
+			$person[] = $ctx->make( 'core/paragraph', self::part_styles( $node, 'core/paragraph', $look, array( 'content' => $cite ), $ctx ) );
+		}
+		if ( $is_beside ) {
+			$box   = array(
+				'style'  => array( 'spacing' => array( 'blockGap' => '15px' ) ),
+				'layout' => array( 'type' => 'default' ),
+			);
+			$sides = array(
+				'layout'   => 'side-' . $place,
+				'side_gap' => '20px',
+			);
+			if ( '' !== $size ) {
+				$box['style']['layout'] = array(
+					'selfStretch' => 'fixed',
+					'flexSize'    => $size,
+				);
+			}
+			if ( '' !== $cite ) {
+				$look['typography.textAlign'] = $align;
+				$texts[]                      = $ctx->make( 'core/paragraph', self::part_styles( $node, 'core/paragraph', $look, array( 'content' => $cite ), $ctx ) );
+			}
+			return array( self::media_row( $ctx->make( 'core/group', $box, array( $image ) ), $texts, $sides, $ctx ) );
+		}
+		if ( 'above' === $place ) {
+			$names = '' !== $cite ? array( $ctx->make( 'core/paragraph', self::part_styles( $node, 'core/paragraph', $look, array( 'content' => $cite ), $ctx ) ) ) : array();
+			return array_merge( array( $image ), $texts, $names );
+		}
+		$is_stacked = 'stacked' === $place;
+		$row        = array(
+			'style'  => array( 'spacing' => array( 'blockGap' => $is_stacked ? '15px' : '20px' ) ),
+			'layout' => $is_stacked ? array( 'type' => 'default' ) : array(
+				'type'           => 'flex',
+				'flexWrap'       => 'nowrap',
+				'justifyContent' => in_array( $align, array( 'left', 'right' ), true ) ? $align : 'center',
+			),
+		);
+		$people     = $ctx->make( 'core/group', $row, $person );
+		return array_merge( $texts, array( $people ) );
+	}
+
+	/**
+	 * Picture of the quoted person, if there is one.
+	 *
+	 * @param array<string, mixed> $item        Item: image_url, image_id, image_width, image_radius.
+	 * @param bool                 $is_centered Whether it stands in the middle.
+	 * @param MapContext           $ctx         Context.
+	 */
+	private static function quote_image( array $item, bool $is_centered, MapContext $ctx ): ?Block {
+		$url = (string) ( $item['image_url'] ?? '' );
+		if ( '' === $url ) {
+			return null;
+		}
+		$image  = Media::image_attrs(
+			array(
+				'id'        => (int) ( $item['image_id'] ?? 0 ),
+				'url'       => $url,
+				'alt'       => wp_strip_all_tags( (string) ( $item['cite'] ?? '' ) ),
+				'max_width' => (string) ( $item['image_width'] ?? '' ),
+				'align'     => $is_centered ? 'center' : '',
+			)
+		);
+		$radius = (string) ( $item['image_radius'] ?? '' );
+		if ( '' !== $radius ) {
+			$image['style']['border']['radius'] = $radius;
+		}
+		return '' !== (string) ( $image['url'] ?? '' ) ? $ctx->make( 'core/image', $image ) : null;
 	}
 
 	/**
@@ -1460,14 +2787,32 @@ final class CoreBuilders {
 	 * @return array<int, Block>
 	 */
 	public static function icon( Node $node, MapContext $ctx ): array {
-		$svg = (string) ( $node->props['svg'] ?? '' );
-		if ( '' === $svg ) {
-			return $ctx->fallback( $node );
-		}
-		$size  = (string) ( $node->props['size'] ?? '' );
-		$color = (string) ( $node->props['color'] ?? '' );
-		$align = (string) ( $node->props['align'] ?? '' );
+		$has_svg = '' !== (string) ( $node->props['svg'] ?? '' );
+		return $has_svg ? array( self::icon_block( $node->props, $ctx ) ) : $ctx->fallback( $node );
+	}
+
+	/**
+	 * An inline SVG as a block.
+	 *
+	 * @param array<string, mixed> $props Keys svg, size, color, align, url.
+	 * @param MapContext           $ctx   Context.
+	 */
+	private static function icon_block( array $props, MapContext $ctx ): Block {
+		$svg   = (string) ( $props['svg'] ?? '' );
+		$size  = (string) ( $props['size'] ?? '' );
+		$color = (string) ( $props['color'] ?? '' );
+		$align = (string) ( $props['align'] ?? '' );
+		$space = (string) ( $props['space'] ?? '' );
 		$box   = array( 'line-height:0' );
+		if ( 1 === preg_match( '/^\d+px$/', $space ) ) {
+			$box[] = 'margin-bottom:' . $space;
+		}
+		foreach ( (array) ( $props['margin'] ?? array() ) as $side => $margin ) {
+			$is_length = (bool) preg_match( '/^-?\d+(\.\d+)?(px|em|rem|%|vw)$/', (string) $margin );
+			if ( $is_length ) {
+				$box[] = 'margin-' . $side . ':' . $margin;
+			}
+		}
 		if ( in_array( $align, array( 'left', 'center', 'right' ), true ) ) {
 			$box[] = 'text-align:' . $align;
 		}
@@ -1478,12 +2823,61 @@ final class CoreBuilders {
 		$is_size = (bool) preg_match( '/^\d+(\.\d+)?(px|em|rem)$/', $size );
 		$attrs   = $is_size ? sprintf( ' width="%1$s" height="%1$s"', $size ) : ' width="1em" height="1em"';
 		$svg     = (string) preg_replace( '/^<svg /', '<svg' . $attrs . ' fill="currentColor" ', $svg );
-		$url     = (string) ( $node->props['url'] ?? '' );
+		$url     = (string) ( $props['url'] ?? '' );
 		if ( '' !== $url ) {
 			$svg = '<a href="' . esc_url( $url ) . '" style="color:inherit">' . $svg . '</a>';
 		}
+		$circle = self::circle_style( (array) ( $props['circle'] ?? array() ), $is_size ? $size : '1em' );
+		$svg    = '' !== $circle ? '<span style="' . esc_attr( $circle ) . '">' . $svg . '</span>' : $svg;
 		$markup = '<div class="bbb-icon" style="' . esc_attr( implode( ';', $box ) ) . '">' . $svg . '</div>';
-		return array( $ctx->make( 'core/html', array( 'content' => $markup ) ) );
+		return $ctx->make( 'core/html', array( 'content' => $markup ) );
+	}
+
+	/**
+	 * CSS of the circle behind an icon.
+	 *
+	 * @param array<string, mixed> $circle Circle: space (share of the icon size), background, border, radius.
+	 * @param string               $size   Icon size.
+	 */
+	private static function circle_style( array $circle, string $size ): string {
+		if ( array() === $circle ) {
+			return '';
+		}
+		$space = round( (float) $size * (float) ( $circle['space'] ?? 0 ), 1 ) . preg_replace( '/^[\d.]+/', '', $size );
+		$style = array( 'display:inline-block', 'padding:' . $space );
+		foreach ( array(
+			'background' => 'background-color',
+			'border'     => 'border',
+			'radius'     => 'border-radius',
+		) as $key => $property ) {
+			$value   = (string) ( $circle[ $key ] ?? '' );
+			$is_safe = '' !== $value && 1 === preg_match( '/^[a-z0-9#.,%()\s-]+$/i', $value );
+			if ( $is_safe ) {
+				$style[] = $property . ':' . $value;
+			}
+		}
+		return implode( ';', $style );
+	}
+
+	/**
+	 * Popup → core/details: closed, opened by the links to its anchor.
+	 *
+	 * @param Node       $node Node.
+	 * @param MapContext $ctx  Context.
+	 * @return array<int, Block>
+	 */
+	public static function popup( Node $node, MapContext $ctx ): array {
+		$inner = $ctx->children( $node );
+		if ( array() === $inner ) {
+			return array();
+		}
+		$title  = $ctx->rich( (string) ( $node->props['title'] ?? '' ) );
+		$group  = $ctx->styled( $node, 'core/group', array( 'layout' => array( 'type' => 'default' ) ), array( 'visibility' => false ) );
+		$attrs  = array( 'summary' => '' !== $title ? $title : __( 'Details', 'byebyebuilder' ) );
+		$anchor = $group['anchor'] ?? '';
+		$ctx->note( 'popup' . ( '' !== $anchor ? ' #' . $anchor : '' ) . ' opens in the page' );
+		// Browsers open a closed details block when a link leads to something in it.
+		return array( $ctx->make( 'core/details', $attrs, array( $ctx->make( 'core/group', $group, $inner ) ) ) );
 	}
 
 	/**
@@ -1544,8 +2938,9 @@ final class CoreBuilders {
 	public static function feature_box( Node $node, MapContext $ctx ): array {
 		$level = max( 1, min( 6, (int) ( $node->props['level'] ?? 3 ) ) );
 		$boxes = array();
-		foreach ( (array) ( $node->props['items'] ?? array() ) as $item ) {
-			$inner = self::feature_inner( (array) $item, $level, $ctx );
+		foreach ( array_values( (array) ( $node->props['items'] ?? array() ) ) as $index => $item ) {
+			$child = empty( $node->props['nested'] ) ? null : ( $node->children[ $index ] ?? null );
+			$inner = self::feature_inner( $node, (array) $item + array( 'content' => $child ), $level, $ctx );
 			if ( array() !== $inner ) {
 				$boxes[] = $inner;
 			}
@@ -1553,41 +2948,99 @@ final class CoreBuilders {
 		if ( array() === $boxes ) {
 			return array();
 		}
-		if ( 1 === count( $boxes ) ) {
-			$attrs = $ctx->styled( $node, 'core/group', array( 'layout' => array( 'type' => 'default' ) ) );
+		$look      = (array) ( $node->props['look'] ?? array() );
+		$is_single = 1 === count( $boxes );
+		$below     = array_filter( array( 'spacing.margin.bottom' => (string) ( $look['box_margin'] ?? '' ) ) );
+		$frame     = (array) ( $look['box'] ?? array() );
+		$around    = array_filter( array( 'color.text' => (string) ( $look['text_color'] ?? '' ) ) ) + ( $is_single ? $frame + $below : array() );
+		$base      = self::part_styles( $node, 'core/group', $around, array(), $ctx );
+		$gap       = (string) ( $look['gap'] ?? '' );
+		if ( '' !== $gap ) {
+			$base['style']['spacing']['blockGap'] = $gap;
+		}
+		if ( $is_single ) {
+			$attrs = $ctx->styled( $node, 'core/group', array( 'layout' => array( 'type' => 'default' ) ) + $base );
 			return array( $ctx->make( 'core/group', $attrs, $boxes[0] ) );
 		}
-		$groups = array_map( static fn( array $inner ): Block => $ctx->make( 'core/group', array( 'layout' => array( 'type' => 'default' ) ), $inner ), $boxes );
-		$attrs  = array(
+		$box     = self::part_styles( $node, 'core/group', $frame + $below, array( 'layout' => array( 'type' => 'default' ) ), $ctx );
+		$groups  = array_map( static fn( array $inner ): Block => $ctx->make( 'core/group', $box, $inner ), $boxes );
+		$columns = max( 1, min( count( $groups ), (int) ( $node->props['columns'] ?? 1 ) ) );
+		$attrs   = array(
 			'layout' => array(
 				'type'        => 'grid',
-				'columnCount' => max( 1, min( count( $groups ), (int) ( $node->props['columns'] ?? 1 ) ) ),
+				'columnCount' => $columns,
 			),
 		);
-		$attrs  = $ctx->styled( $node, 'core/group', $attrs );
+		$between = (string) ( $look['column_gap'] ?? '' );
+		if ( '' !== $between ) {
+			$base['style']['spacing']['blockGap'] = array(
+				'top'  => '' !== $gap ? $gap : '0px',
+				'left' => $between,
+			);
+		}
+		if ( $columns > 1 && $ctx->caps->has_feature( 'responsive_styles' ) ) {
+			$on_tablet = min( $columns, (int) ( $look['tablet_columns'] ?? $columns ) );
+			if ( $on_tablet < $columns ) {
+				$base['style']['@tablet']['layout']['columnCount'] = $on_tablet;
+			}
+			$base['style']['@mobile']['layout']['columnCount'] = 1;
+		}
+		$attrs = $ctx->styled( $node, 'core/group', $attrs + $base );
 		return array( $ctx->make( 'core/group', $attrs, $groups ) );
 	}
 
 	/**
 	 * Inner blocks of one feature box.
 	 *
+	 * @param Node                 $node  Node.
 	 * @param array<string, mixed> $item  Box data.
 	 * @param int                  $level Heading level.
 	 * @param MapContext           $ctx   Context.
 	 * @return array<int, Block>
 	 */
-	private static function feature_inner( array $item, int $level, MapContext $ctx ): array {
+	private static function feature_inner( Node $node, array $item, int $level, MapContext $ctx ): array {
+		$look  = (array) ( $node->props['look'] ?? array() );
+		$align = (string) ( $look['align'] ?? '' );
+		$top   = 'icon-on-top' === ( $look['layout'] ?? '' );
+		$side  = in_array( $look['layout'] ?? '', array( 'side-left', 'side-right' ), true );
+		$place = (string) ( $look['text_align'] ?? ( $top ? 'center' : '' ) );
+		$aside = null;
 		$inner = array();
 		$image = Media::image_attrs(
 			array(
-				'id'  => (int) ( $item['image_id'] ?? 0 ),
-				'url' => (string) ( $item['image_url'] ?? '' ),
+				'id'    => (int) ( $item['image_id'] ?? 0 ),
+				'url'   => (string) ( $item['image_url'] ?? '' ),
+				'align' => $top && isset( $look['image_width'] ) ? $place : '',
 			)
 		);
 		if ( '' !== (string) ( $image['url'] ?? '' ) ) {
-			$inner[] = $ctx->make( 'core/image', $image );
+			$image_width = (string) ( $look['image_width'] ?? '' );
+			$is_part     = '' !== $image_width && '100%' !== $image_width && ! $side;
+			if ( $is_part ) {
+				$image['width'] = $image_width;
+			}
+			$picture = $ctx->make( 'core/image', $side ? self::sized( $image, $image_width ) : $image );
+			$aside   = $side ? $picture : null;
+			$inner   = $side ? array() : array( $picture );
 		}
-		if ( '' !== (string) ( $item['icon'] ?? '' ) ) {
+		$icon     = null;
+		$has_icon = '' !== (string) ( $item['icon'] ?? '' );
+		$has_svg  = '' !== (string) ( $item['icon_svg'] ?? '' );
+		if ( $has_icon && $has_svg ) {
+			$icon  = self::icon_block(
+				array(
+					'svg'    => $item['icon_svg'],
+					'size'   => (string) ( $look['icon_size'] ?? '' ),
+					'color'  => (string) ( $look['icon_color'] ?? '' ),
+					'circle' => (array) ( $look['circle'] ?? array() ),
+					'space'  => $top ? (string) ( $look['icon_space'] ?? '' ) : '',
+					'align'  => $top ? $place : '',
+				),
+				$ctx
+			);
+			$aside = $side ? $icon : $aside;
+			$icon  = $side ? null : $icon;
+		} elseif ( $has_icon ) {
 			$ctx->drop( 'feature box icon' );
 		}
 		$link   = (string) ( $item['link'] ?? '' );
@@ -1596,15 +3049,35 @@ final class CoreBuilders {
 		if ( '' !== $title ) {
 			$has_button = '' !== (string) ( $item['link_text'] ?? '' );
 			$content    = $has_button ? $title : self::linked( $title, $link, $target );
-			$inner[]    = $ctx->make(
+			$styles     = self::placed( (array) ( $look['title'] ?? array() ), $look, $place );
+			$beside     = null !== $icon && ! $top;
+			$margin     = (string) ( $styles['spacing.margin.bottom'] ?? '' );
+			if ( $beside ) {
+				unset( $styles['spacing.margin.bottom'] );
+			}
+			$heading = $ctx->make(
 				'core/heading',
-				array(
-					'content' => $content,
-					'level'   => $level,
+				self::part_styles(
+					$node,
+					'core/heading',
+					$styles,
+					array(
+						'content' => $content,
+						'level'   => $level,
+					),
+					$ctx
 				)
 			);
+			$inner[] = $beside ? self::beside( $icon, $heading, 'right' === $align, $margin, $ctx ) : $heading;
+			$icon    = $beside ? null : $icon;
 		}
-		$inner     = array_merge( $inner, $ctx->html( (string) ( $item['html'] ?? '' ) ) );
+		if ( null !== $icon ) {
+			array_unshift( $inner, $icon );
+		}
+		$content   = $item['content'] ?? null;
+		$text      = $content instanceof Node ? $ctx->convert( $content ) : $ctx->html( (string) ( $item['html'] ?? '' ) );
+		$text_look = self::placed( (array) ( $look['text'] ?? array() ), $look, $place );
+		$inner     = array_merge( $inner, self::text_styled( $text, $text_look, $node, $ctx ) );
 		$link_text = $ctx->rich( (string) ( $item['link_text'] ?? '' ) );
 		$has_link  = '' !== $link_text && '' !== $link;
 		if ( $has_link ) {
@@ -1618,7 +3091,101 @@ final class CoreBuilders {
 			) : $button;
 			$inner[] = $ctx->make( 'core/buttons', array(), array( $ctx->make( 'core/button', $button ) ) );
 		}
-		return $inner;
+		return null === $aside ? $inner : array( self::media_row( $aside, $inner, $look, $ctx ) );
+	}
+
+	/**
+	 * Adds the text alignment of a feature box to the styles of one of its parts.
+	 *
+	 * @param array<string, mixed> $styles Styles of the part.
+	 * @param array<string, mixed> $look   Look: text_align_tablet, text_align_mobile.
+	 * @param string               $place  Alignment on the desktop ('' = none).
+	 * @return array<string, mixed>
+	 */
+	private static function placed( array $styles, array $look, string $place ): array {
+		if ( '' !== $place ) {
+			$styles['typography.textAlign'] = $place;
+		}
+		foreach ( array( 'tablet', 'mobile' ) as $state ) {
+			$own = (string) ( $look[ 'text_align_' . $state ] ?? '' );
+			if ( '' !== $own ) {
+				$styles[ '@' . $state ]['typography.textAlign'] = $own;
+			}
+		}
+		return $styles;
+	}
+
+	/**
+	 * Attributes of a picture that takes a fixed share of a row.
+	 *
+	 * @param array<string, mixed> $image Image attributes.
+	 * @param string               $width Share, e.g. 30%.
+	 * @return array<string, mixed>
+	 */
+	private static function sized( array $image, string $width ): array {
+		if ( '' !== $width ) {
+			$image['style']['layout'] = array(
+				'selfStretch' => 'fixed',
+				'flexSize'    => $width,
+			);
+		}
+		return $image;
+	}
+
+	/**
+	 * Icon or picture next to the texts of a feature box.
+	 *
+	 * @param Block                $media Icon or picture.
+	 * @param array<int, Block>    $inner Texts.
+	 * @param array<string, mixed> $look  Look: layout, side_gap, side_align.
+	 * @param MapContext           $ctx   Context.
+	 */
+	private static function media_row( Block $media, array $inner, array $look, MapContext $ctx ): Block {
+		$texts    = $ctx->make(
+			'core/group',
+			array(
+				'style'  => array(
+					'spacing' => array( 'blockGap' => (string) ( $look['gap'] ?? '0px' ) ),
+					'layout'  => array( 'selfStretch' => 'fill' ),
+				),
+				'layout' => array( 'type' => 'default' ),
+			),
+			$inner
+		);
+		$is_after = 'side-right' === ( $look['layout'] ?? '' );
+		$attrs    = array(
+			'style'  => array( 'spacing' => array( 'blockGap' => (string) ( $look['side_gap'] ?? '' ) ) ),
+			'layout' => array(
+				'type'              => 'flex',
+				'flexWrap'          => 'nowrap',
+				'verticalAlignment' => 'middle' === ( $look['side_align'] ?? '' ) ? 'center' : (string) ( $look['side_align'] ?? 'top' ),
+			),
+		);
+		return $ctx->make( 'core/group', $attrs, $is_after ? array( $texts, $media ) : array( $media, $texts ) );
+	}
+
+	/**
+	 * An icon next to a title.
+	 *
+	 * @param Block      $icon     Icon.
+	 * @param Block      $title    Title.
+	 * @param bool       $is_after The icon comes after the title.
+	 * @param string     $margin   Space below ('' = none).
+	 * @param MapContext $ctx      Context.
+	 */
+	private static function beside( Block $icon, Block $title, bool $is_after, string $margin, MapContext $ctx ): Block {
+		$attrs = array(
+			'style'  => array( 'spacing' => array( 'blockGap' => '20px' ) ),
+			'layout' => array(
+				'type'           => 'flex',
+				'flexWrap'       => 'nowrap',
+				'justifyContent' => $is_after ? 'right' : 'left',
+			),
+		);
+		if ( '' !== $margin ) {
+			$attrs['style']['spacing']['margin']['bottom'] = $margin;
+		}
+		return $ctx->make( 'core/group', $attrs, $is_after ? array( $title, $icon ) : array( $icon, $title ) );
 	}
 
 	/**
@@ -1647,8 +3214,76 @@ final class CoreBuilders {
 			$ctx->note( 'no social links with a URL' );
 			return array();
 		}
-		$attrs = $ctx->styled( $node, 'core/social-links', array() );
+		$attrs = $ctx->styled( $node, 'core/social-links', self::social_look( $node->props, $ctx ) );
 		return array( $ctx->make( 'core/social-links', $attrs, $links ) );
+	}
+
+	/**
+	 * Icon size, colors, style and alignment of a social links block.
+	 *
+	 * @param array<string, mixed> $props Props: look (plain, boxed), icon, box, size (px, box included), align.
+	 * @param MapContext           $ctx   Context.
+	 * @return array<string, mixed>
+	 */
+	private static function social_look( array $props, MapContext $ctx ): array {
+		$is_plain = 'plain' === ( $props['look'] ?? '' );
+		$attrs    = array();
+		$size     = (int) ( $props['size'] ?? 0 );
+		if ( $size > 0 ) {
+			// Core's sizes: 16, 24, 36 and 48px icons; a filled icon is half as wide again.
+			// A small icon in a big box lies between both.
+			$glyph = (int) ( $props['glyph'] ?? 0 );
+			$icon  = $is_plain ? $size : ( $glyph > 0 ? ( $size / 1.5 + $glyph ) / 2 : $size / 1.5 );
+			$names = array(
+				'has-small-icon-size' => 16,
+				''                    => 24,
+				'has-large-icon-size' => 36,
+				'has-huge-icon-size'  => 48,
+			);
+			asort( $names );
+			$best = '';
+			$away = INF;
+			foreach ( $names as $name => $pixels ) {
+				if ( abs( $pixels - $icon ) <= $away ) {
+					$away = abs( $pixels - $icon );
+					$best = $name;
+				}
+			}
+			if ( '' !== $best ) {
+				$attrs['size'] = $best;
+			}
+			// The space a smaller box leaves goes between the icons.
+			$missing = $size - $names[ $best ] * ( $is_plain ? 1 : 1.5 );
+			$gap     = (string) ( $props['gap'] ?? '' );
+			if ( $missing > 0 && str_ends_with( $gap, 'px' ) ) {
+				$props['gap'] = round( (float) $gap + $missing ) . 'px';
+			}
+		}
+		foreach ( array(
+			'icon' => array( 'customIconColor', 'iconColorValue' ),
+			'box'  => array( 'customIconBackgroundColor', 'iconBackgroundColorValue' ),
+		) as $prop => [ $custom, $value ] ) {
+			$color = (string) ( $props[ $prop ] ?? '' );
+			if ( '' !== $color ) {
+				$attrs[ $custom ] = $color;
+				$attrs[ $value ]  = $color;
+			}
+		}
+		$gap = (string) ( $props['gap'] ?? '' );
+		if ( '' !== $gap ) {
+			$attrs['style']['spacing']['blockGap'] = $gap;
+		}
+		if ( $is_plain ) {
+			$attrs['className'] = 'is-style-logos-only';
+		}
+		$justify = self::JUSTIFY[ (string) ( $props['align'] ?? '' ) ] ?? null;
+		if ( null !== $justify ) {
+			$attrs['layout'] = array(
+				'type'           => 'flex',
+				'justifyContent' => $justify,
+			);
+		}
+		return self::placed_at( $props, $attrs, $ctx );
 	}
 
 	/**
@@ -1659,8 +3294,22 @@ final class CoreBuilders {
 	 * @return array<int, Block>
 	 */
 	public static function breadcrumbs( Node $node, MapContext $ctx ): array {
-		$attrs = $ctx->styled( $node, 'core/breadcrumbs', array() );
-		return array( $ctx->make( 'core/breadcrumbs', $attrs ) );
+		$justify    = self::JUSTIFY[ (string) ( $node->props['align'] ?? '' ) ] ?? null;
+		$is_aligned = null !== $justify && 'left' !== $justify;
+		$color      = (string) ( $node->styles->get( 'base' )['color.text'] ?? '' );
+		$links      = '' !== $color ? array( 'style' => array( 'elements' => array( 'link' => array( 'color' => array( 'text' => $color ) ) ) ) ) : array();
+		if ( ! $is_aligned ) {
+			return array( $ctx->make( 'core/breadcrumbs', $ctx->styled( $node, 'core/breadcrumbs', $links ) ) );
+		}
+		// The block has no alignment of its own, a row around it has.
+		$row = array(
+			'layout' => array(
+				'type'           => 'flex',
+				'justifyContent' => $justify,
+			),
+		);
+		$row = $ctx->styled( $node, 'core/group', $row + $links );
+		return array( $ctx->make( 'core/group', $row, array( $ctx->make( 'core/breadcrumbs', array() ) ) ) );
 	}
 
 	/**
@@ -1725,7 +3374,17 @@ final class CoreBuilders {
 			}
 			$html = $clean;
 		}
-		return self::wrapped( $node, $ctx->make( 'core/html', array( 'content' => $html ) ), $ctx );
+		$block  = $ctx->make( 'core/html', array( 'content' => $html ) );
+		$frames = array_filter( (array) ( $node->props['frame_heights'] ?? array() ) );
+		if ( array() === $frames ) {
+			return self::wrapped( $node, $block, $ctx );
+		}
+		$attrs = array( 'layout' => array( 'type' => 'default' ) );
+		foreach ( $frames as $state => $height ) {
+			$attrs['style'][ '@' . $state ]['css'] = '& iframe{height:' . $height . '}';
+		}
+		$attrs = $ctx->styled( $node, 'core/group', $attrs );
+		return array( $ctx->make( 'core/group', $attrs, array( $block ) ) );
 	}
 
 	/**
@@ -1776,7 +3435,11 @@ final class CoreBuilders {
 	 * @return array<int, Block>
 	 */
 	public static function theme_element( Node $node, MapContext $ctx ): array {
-		$block = CoreMappers::theme_block( $node->source->element );
+		$is_left_out = 'omit' === ( $node->props['kind'] ?? '' );
+		if ( $is_left_out ) {
+			return array();
+		}
+		$block = CoreMappers::node_block( $node );
 		if ( null === $block || ! $ctx->can_make( $block ) ) {
 			return $ctx->fallback( $node, 'no core equivalent' );
 		}
@@ -1852,8 +3515,27 @@ final class CoreBuilders {
 	 * @param MapContext $ctx   Context.
 	 */
 	private static function restyle( Block $block, Node $node, MapContext $ctx ): Block {
-		$attrs = $ctx->styled( $node, $block->name, $block->input );
+		$attrs = self::keep_own_type( $ctx->styled( $node, $block->name, $block->input ), $block );
 		return $ctx->make( $block->name, $attrs, $block->inner_blocks );
+	}
+
+	/**
+	 * Text styles written into the text itself win over those of the element around it.
+	 *
+	 * @param array<string, mixed> $attrs Attributes with the styles of the element.
+	 * @param Block                $block Text block with its own styles.
+	 * @return array<string, mixed>
+	 */
+	private static function keep_own_type( array $attrs, Block $block ): array {
+		$own = (array) ( $block->input['style']['typography'] ?? array() );
+		if ( array() === $own ) {
+			return $attrs;
+		}
+		if ( isset( $own['fontSize'] ) ) {
+			unset( $attrs['fontSize'] );
+		}
+		$attrs['style']['typography'] = $own + (array) ( $attrs['style']['typography'] ?? array() );
+		return $attrs;
 	}
 
 	/**
@@ -1864,7 +3546,7 @@ final class CoreBuilders {
 	 * @param MapContext $ctx   Context.
 	 * @return array<int, Block>
 	 */
-	private static function wrapped( Node $node, Block $block, MapContext $ctx ): array {
+	public static function wrapped( Node $node, Block $block, MapContext $ctx ): array {
 		if ( self::is_plain( $node ) ) {
 			return array( $block );
 		}

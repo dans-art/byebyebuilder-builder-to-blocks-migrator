@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace ByeByeBuilder\Convert;
 
 use ByeByeBuilder\Capabilities\Capabilities;
+use ByeByeBuilder\IR\Color;
 use ByeByeBuilder\IR\Node;
 use ByeByeBuilder\Map\StyleAnalyzer;
 
@@ -65,10 +66,12 @@ final class StyleMapper {
 			if ( self::skipped( $property, $skip, $only ) ) {
 				continue;
 			}
-			$this->base_value( $result, $block, $property, $value );
+			// Preset classes are !important: a value that changes per screen is written out.
+			$changes = isset( $node->styles->get( 'tablet' )[ $property ] ) || isset( $node->styles->get( 'mobile' )[ $property ] );
+			$this->base_value( $result, $block, $property, $value, ! $changes );
 		}
 		foreach ( self::RESPONSIVE as $state => $key ) {
-			foreach ( $node->styles->get( $state ) as $property => $value ) {
+			foreach ( self::screen_values( $node, $state ) as $property => $value ) {
 				if ( self::skipped( $property, $skip, $only ) ) {
 					continue;
 				}
@@ -96,7 +99,34 @@ final class StyleMapper {
 		if ( $wants_user ) {
 			$this->user_attributes( $result, $node, $block );
 		}
+		$is_full = 'full' === ( $result->attrs['align'] ?? '' );
+		if ( $is_full ) {
+			$result->attrs['style'] = self::without_side_margins( (array) ( $result->attrs['style'] ?? array() ) );
+		}
 		return $result;
+	}
+
+	/**
+	 * Style of a full-width block without side margins of zero: the block
+	 * reaches the edges with margins of its own, which a zero would undo.
+	 *
+	 * @param array<string, mixed> $style Style attribute.
+	 * @return array<string, mixed>
+	 */
+	private static function without_side_margins( array $style ): array {
+		foreach ( array( '@tablet', '@mobile' ) as $screen ) {
+			if ( isset( $style[ $screen ] ) ) {
+				$style[ $screen ] = self::without_side_margins( $style[ $screen ] );
+			}
+		}
+		foreach ( array( 'left', 'right' ) as $side ) {
+			$margin  = $style['spacing']['margin'][ $side ] ?? null;
+			$is_zero = is_string( $margin ) && (bool) preg_match( '/^0(px|%|r?em)?$/', $margin );
+			if ( $is_zero ) {
+				unset( $style['spacing']['margin'][ $side ] );
+			}
+		}
+		return $style;
 	}
 
 	/**
@@ -128,8 +158,9 @@ final class StyleMapper {
 	 * @param string      $block    Block.
 	 * @param string      $property StyleSet property.
 	 * @param string      $value    Value.
+	 * @param bool        $may_use_preset Write a matching preset instead of the value.
 	 */
-	private function base_value( StyleResult $result, string $block, string $property, string $value ): void {
+	private function base_value( StyleResult $result, string $block, string $property, string $value, bool $may_use_preset = true ): void {
 		[ $supported, $label ] = StyleAnalyzer::supports( $block, $property, $this->caps );
 		if ( ! $supported ) {
 			$result->drop( $label );
@@ -140,7 +171,8 @@ final class StyleMapper {
 			$result->drop( $label . ' (' . $problem . ')' );
 			return;
 		}
-		$preset = $this->preset( $property, $value );
+		$is_font = 'typography.fontFamily' === $property;
+		$preset  = $may_use_preset || $is_font ? $this->preset( $property, $value ) : null;
 		if ( null !== $preset ) {
 			$result->attrs[ $preset[0] ] = $preset[1];
 			return;
@@ -148,10 +180,25 @@ final class StyleMapper {
 		$type            = \WP_Block_Type_Registry::get_instance()->get_registered( $block );
 		$color_attribute = StyleAnalyzer::color_attribute( $type, $property );
 		if ( '' !== $color_attribute ) {
-			$result->attrs[ $color_attribute ] = $value;
+			// WordPress removes rgba() from this attribute, so see-through colors are written as hex.
+			$channels                          = Color::channels( $value );
+			$result->attrs[ $color_attribute ] = null !== $channels ? Color::hex_alpha( $channels ) : $value;
 			return;
 		}
 		$this->literal( $result, $property, $value, $label, array( 'style' ) );
+	}
+
+	/**
+	 * Values of one screen size. The builders' tablet values also apply to
+	 * phones until those set their own; WordPress applies them to tablets only.
+	 *
+	 * @param Node   $node  Node.
+	 * @param string $state tablet or mobile.
+	 * @return array<string, string>
+	 */
+	private static function screen_values( Node $node, string $state ): array {
+		$values = $node->styles->get( $state );
+		return 'mobile' === $state ? $values + $node->styles->get( 'tablet' ) : $values;
 	}
 
 	/**

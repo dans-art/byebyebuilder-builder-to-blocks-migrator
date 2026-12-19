@@ -27,48 +27,48 @@ final class SiteStylesTest extends TestCase {
 	 */
 	public function test_elementor_kit(): void {
 		$kit    = array(
-			'body_background_background'          => 'classic',
-			'body_background_color'                => '#2D2D2D',
-			'body_color'                           => '#FFFFFF',
-			'body_typography_typography'           => 'custom',
-			'body_typography_font_family'          => 'Open Sans',
-			'body_typography_font_size'            => array(
+			'body_background_background'            => 'classic',
+			'body_background_color'                 => '#2D2D2D',
+			'body_color'                            => '#FFFFFF',
+			'body_typography_typography'            => 'custom',
+			'body_typography_font_family'           => 'Open Sans',
+			'body_typography_font_size'             => array(
 				'unit' => 'rem',
 				'size' => 1,
 			),
-			'link_normal_color'                    => '#9BC53D',
-			'link_hover_color'                     => '#FFFFFF',
-			'button_text_color'                    => '#111B2C',
-			'button_background_color'              => '#FFFFFF',
-			'button_border_border'                 => 'solid',
-			'button_border_color'                  => '#E8540E',
-			'button_border_width'                  => array(
+			'link_normal_color'                     => '#9BC53D',
+			'link_hover_color'                      => '#FFFFFF',
+			'button_text_color'                     => '#111B2C',
+			'button_background_color'               => '#FFFFFF',
+			'button_border_border'                  => 'solid',
+			'button_border_color'                   => '#E8540E',
+			'button_border_width'                   => array(
 				'unit'   => 'px',
 				'top'    => '2',
 				'right'  => '2',
 				'bottom' => '2',
 				'left'   => '2',
 			),
-			'button_border_radius'                 => array(
+			'button_border_radius'                  => array(
 				'unit'   => 'px',
 				'top'    => '5',
 				'right'  => '5',
 				'bottom' => '0',
 				'left'   => '0',
 			),
-			'button_box_shadow_box_shadow_type'    => 'yes',
-			'button_box_shadow_box_shadow'         => array(
+			'button_box_shadow_box_shadow_type'     => 'yes',
+			'button_box_shadow_box_shadow'          => array(
 				'horizontal' => 2,
 				'vertical'   => 2,
 				'blur'       => 0,
 				'spread'     => 2,
 				'color'      => 'rgba(0, 0, 0, 0.12)',
 			),
-			'button_hover_background_background'   => 'gradient',
-			'button_hover_background_color'        => '#E8540E',
-			'button_hover_background_color_b'      => '#F46E2F',
+			'button_hover_background_background'    => 'gradient',
+			'button_hover_background_color'         => '#E8540E',
+			'button_hover_background_color_b'       => '#F46E2F',
 			'button_hover_background_gradient_type' => 'radial',
-			'h2_color'                             => '#E8540E',
+			'h2_color'                              => '#E8540E',
 		);
 		$styles = ElementorSiteStyles::from_kit( $kit );
 		$this->assertSame(
@@ -168,9 +168,9 @@ final class SiteStylesTest extends TestCase {
 		);
 		$this->assertSame(
 			array(
-				'styles.color.text'                         => '#fff',
-				'styles.typography.fontFamily'              => 'var:preset|font-family|manrope',
-				'styles.elements.link.:hover.color.text'    => '#000',
+				'styles.color.text'                      => '#fff',
+				'styles.typography.fontFamily'           => 'var:preset|font-family|manrope',
+				'styles.elements.link.:hover.color.text' => '#000',
 				'styles.elements.button.border.radius.topLeft' => '5px',
 			),
 			$paths

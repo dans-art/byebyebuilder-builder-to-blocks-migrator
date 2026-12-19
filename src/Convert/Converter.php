@@ -21,7 +21,9 @@ use ByeByeBuilder\Map\MapperRegistry;
 use ByeByeBuilder\Map\MapPlan;
 use ByeByeBuilder\Map\NodeReport;
 use ByeByeBuilder\Source\SourceAdapter;
+use ByeByeBuilder\Source\TermCards;
 use ByeByeBuilder\Theme\Menus;
+use ByeByeBuilder\Types\BuilderTypes;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -65,6 +67,13 @@ final class Converter {
 	 * @var array<int, array{slug: string, area: string}>
 	 */
 	private array $parts = array();
+
+	/**
+	 * Colors of the site's headings (null = not read yet).
+	 *
+	 * @var array<string, string>|null
+	 */
+	private ?array $heading_colors = null;
 
 	/**
 	 * Creates the converter.
@@ -138,7 +147,8 @@ final class Converter {
 			$post,
 			\Closure::fromCallable( array( $this, 'document_nodes' ) ),
 			$this->menus,
-			$this->parts
+			$this->parts,
+			$this->heading_colors()
 		);
 		$blocks     = array();
 		foreach ( $document->nodes as $node ) {
@@ -169,17 +179,44 @@ final class Converter {
 	}
 
 	/**
+	 * Colors of the site's headings, where they differ from the color of its texts.
+	 *
+	 * @return array<string, string> Element (heading, or h1–h6 when they differ) → color.
+	 */
+	private function heading_colors(): array {
+		if ( null !== $this->heading_colors ) {
+			return $this->heading_colors;
+		}
+		$styles = null !== $this->adapter ? $this->adapter->site_styles() : array();
+		$text   = (string) ( $styles['body']['color.text'] ?? '' );
+		$colors = array();
+		foreach ( array( 'h1', 'h2', 'h3', 'h4', 'h5', 'h6' ) as $level ) {
+			$color = (string) ( $styles[ $level ]['color.text'] ?? '' );
+			if ( '' !== $color && $text !== $color ) {
+				$colors[ $level ] = $color;
+			}
+		}
+		$is_one               = 6 === count( $colors ) && 1 === count( array_unique( $colors ) );
+		$this->heading_colors = $is_one ? array( 'heading' => $colors['h1'] ) : $colors;
+		return $this->heading_colors;
+	}
+
+	/**
 	 * Nodes of another document of the same builder (loop items, post cards).
 	 *
-	 * @param int $post_id Document post ID.
+	 * @param int           $post_id Document post ID.
+	 * @param \WP_Term|null $term    Term the card shows instead of a post.
 	 * @return array<int, Node>|null
 	 */
-	public function document_nodes( int $post_id ): ?array {
+	public function document_nodes( int $post_id, ?\WP_Term $term = null ): ?array {
 		$post = get_post( $post_id );
 		if ( null === $this->adapter || ! $post instanceof \WP_Post ) {
 			return null;
 		}
 		try {
+			if ( null !== $term ) {
+				return $this->adapter instanceof TermCards ? $this->adapter->parse_for_term( $post, $term )->nodes : null;
+			}
 			return $this->adapter->parse( $post )->nodes;
 		} catch ( \Throwable $error ) {
 			return null;
@@ -307,7 +344,7 @@ final class Converter {
 		} else {
 			$ctx->note( 'builder not active, element could not be rendered' );
 		}
-		$html = HtmlSanitizer::clean( $html );
+		$html = BuilderTypes::update_links( HtmlSanitizer::clean( $html ) );
 		/**
 		 * Filters fallback HTML before it is wrapped in core/html.
 		 *

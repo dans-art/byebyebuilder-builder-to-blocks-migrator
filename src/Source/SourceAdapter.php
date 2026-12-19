@@ -115,6 +115,14 @@ interface SourceAdapter {
 	public function theme_parts(): array;
 
 	/**
+	 * Space the builder's theme puts above and below the content of a page.
+	 *
+	 * @param \WP_Post|null $post Page, or null for the site's value.
+	 * @return array<string, string> Keys top and bottom, or an empty array for none.
+	 */
+	public function content_padding( ?\WP_Post $post = null ): array;
+
+	/**
 	 * The builder's responsive breakpoints in px (largest width of each
 	 * viewport), written to the target theme's viewport settings (D83).
 	 *
@@ -138,6 +146,21 @@ interface SourceAdapter {
 	 * @return array<string, string>
 	 */
 	public function css_variables(): array;
+
+	/**
+	 * Fonts used by the site styles, the saved templates and the given posts (D42).
+	 *
+	 * @param array<int, int> $post_ids Post IDs.
+	 */
+	public function fonts( array $post_ids ): \ByeByeBuilder\Fonts\FontUsage;
+
+	/**
+	 * Fonts the builder keeps as files on the site (custom fonts, locally
+	 * hosted Google Fonts): lowercase family name → faces (D42).
+	 *
+	 * @return array<string, array<int, array{weight: string, style: string, file: string, range: string}>>
+	 */
+	public function local_fonts(): array;
 
 	/**
 	 * The builder's site-wide custom CSS (Elementor Pro Site Settings, Avada

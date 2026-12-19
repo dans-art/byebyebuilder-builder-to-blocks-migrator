@@ -68,6 +68,10 @@ export const postCounts = ( counts ) => counts.posts || {};
  */
 const STAGES = [
 	{
+		id: 'fonts',
+		label: __( 'Add fonts to the Font Library', 'byebyebuilder' ),
+	},
+	{
 		id: 'patterns',
 		label: __( 'Convert saved templates to patterns', 'byebyebuilder' ),
 	},

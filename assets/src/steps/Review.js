@@ -94,6 +94,21 @@ const summaryLines = ( items, created, typeNames ) => {
 						.map( ( part ) => SITE_STYLE_PARTS[ part ] || part )
 						.join( ', ' )
 				);
+			case 'builder_type':
+				return sprintf(
+					/* translators: %s: category, e.g. Portfolio. */
+					__(
+						'“%s” items are now posts in a category of that name',
+						'byebyebuilder'
+					),
+					item.title
+				);
+			case 'font':
+				return sprintf(
+					/* translators: %s: font name. */
+					__( 'Font “%s” added to the theme', 'byebyebuilder' ),
+					item.title
+				);
 			case 'theme_css':
 				return sprintf(
 					/* translators: %s: name of the previous theme. */
@@ -491,6 +506,7 @@ export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 	const created = ( data && data.created ) || { patterns: 0, templates: 0 };
 	const hasCreated = created.patterns + created.templates > 0;
 	const theme = data ? data.run.counts.theme : null;
+	const fonts = data ? data.run.counts.fonts : null;
 	const restoreRun = () =>
 		setConfirm( {
 			title: __( 'Restore the whole run?', 'byebyebuilder' ),
@@ -600,6 +616,16 @@ export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 						theme.failed
 					) }
 				</p>
+			) }
+			{ fonts && fonts.notes && fonts.notes.length > 0 && (
+				<details>
+					<summary>{ __( 'Font notes', 'byebyebuilder' ) }</summary>
+					<ul>
+						{ fonts.notes.map( ( note, index ) => (
+							<li key={ index }>{ note }</li>
+						) ) }
+					</ul>
+				</details>
 			) }
 			{ theme && theme.notes && theme.notes.length > 0 && (
 				<details>

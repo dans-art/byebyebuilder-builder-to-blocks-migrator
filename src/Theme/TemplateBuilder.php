@@ -42,12 +42,22 @@ final class TemplateBuilder {
 	 * @param array{slug: string, header: string, footer: string, title_bar: ThemePart|null, body: ThemePart|null} $template  Planned template.
 	 * @param array<int, array<int, Block>>                                                                        $converted Source part ID → converted blocks.
 	 * @param array<int, string>                                                                                   $hidden    Blocks the pages it shows hide (D24), e.g. core/post-title: left out of the theme's template.
+	 * @param array<string, string>                                                                                $padding Space above and below the content (keys top, bottom).
+	 * @param bool                                                                                                 $owns_frame Header and footer both come from the builder.
+	 * @param array<int, Block>                                                                                    $plain     Content in the design of the builder's theme, for templates without one from the builder.
 	 * @return array{markup: string, base: string, errors: array<int, string>}
 	 */
-	public function build( array $template, array $converted, array $hidden = array() ): array {
+	public function build( array $template, array $converted, array $hidden = array(), array $padding = array(), bool $owns_frame = false, array $plain = array() ): array {
 		$title_bar = null !== $template['title_bar'] ? ( $converted[ $template['title_bar']->id ] ?? array() ) : array();
 		if ( null !== $template['body'] ) {
-			return $this->with_body( $template, $title_bar, $converted[ $template['body']->id ] ?? array() );
+			return $this->with_body( $template, $title_bar, $converted[ $template['body']->id ] ?? array(), $padding );
+		}
+		if ( array() !== $plain ) {
+			return $this->with_body( $template, array(), $plain );
+		}
+		$is_plain = null === $template['title_bar'] && PlainTemplate::has( $template['slug'] );
+		if ( $is_plain ) {
+			return $this->with_body( $template, array(), PlainTemplate::blocks( $template['slug'], $this->factory, $hidden ) );
 		}
 		$base = $this->base( $template['slug'] );
 		if ( null === $base ) {
@@ -58,7 +68,7 @@ final class TemplateBuilder {
 			);
 		}
 		return array(
-			'markup' => $this->swap_parts( (string) $this->theme->template( $base ), $template, $title_bar, $hidden ),
+			'markup' => $this->swap_parts( (string) $this->theme->template( $base ), $template, $title_bar, $hidden, $padding, $owns_frame ),
 			'base'   => $base,
 			'errors' => array(),
 		);
@@ -70,9 +80,10 @@ final class TemplateBuilder {
 	 * @param array{slug: string, header: string, footer: string, title_bar: ThemePart|null, body: ThemePart|null} $template  Template.
 	 * @param array<int, Block>                                                                                    $title_bar Title bar blocks.
 	 * @param array<int, Block>                                                                                    $body      Body blocks.
+	 * @param array<string, string>                                                                                $padding Space above and below the content (keys top, bottom).
 	 * @return array{markup: string, base: string, errors: array<int, string>}
 	 */
-	private function with_body( array $template, array $title_bar, array $body ): array {
+	private function with_body( array $template, array $title_bar, array $body, array $padding = array() ): array {
 		// A body that places the header / footer itself (e.g. an Elementor template widget)
 		// keeps those parts, moved out of <main>; the condition-based parts are not added again.
 		$found  = array();
@@ -82,6 +93,13 @@ final class TemplateBuilder {
 			$blocks[] = $found['header'];
 		} elseif ( '' !== $template['header'] ) {
 			$blocks[] = $this->part_block( $template['header'], 'header' );
+		}
+		if ( array() !== $padding && array() !== $body ) {
+			$inner = array(
+				'style'  => array( 'spacing' => array( 'padding' => $padding ) ),
+				'layout' => array( 'type' => 'default' ),
+			);
+			$body  = array( $this->factory->make( 'core/group', $inner, $body ) );
 		}
 		$blocks[] = $this->factory->make(
 			'core/group',
@@ -175,11 +193,19 @@ final class TemplateBuilder {
 	 * @param array{slug: string, header: string, footer: string, title_bar: ThemePart|null, body: ThemePart|null} $template  Template.
 	 * @param array<int, Block>                                                                                    $title_bar Title bar blocks.
 	 * @param array<int, string>                                                                                   $hidden    Blocks to leave out.
+	 * @param array<string, string>                                                                                $padding Space above and below the content (keys top, bottom).
+	 * @param bool                                                                                                 $owns_frame Header and footer both come from the builder.
 	 */
-	private function swap_parts( string $markup, array $template, array $title_bar, array $hidden = array() ): string {
+	private function swap_parts( string $markup, array $template, array $title_bar, array $hidden = array(), array $padding = array(), bool $owns_frame = false ): string {
 		$blocks = self::drop_removed( $this->replace_parts( parse_blocks( $markup ), $template ) );
 		if ( array() !== $hidden ) {
 			$blocks = self::drop_removed( self::mark_hidden( $blocks, $hidden ) );
+		}
+		if ( $owns_frame ) {
+			$blocks = array_values( array_filter( $blocks, static fn( array $block ): bool => ! self::is_extra_part( $block ) ) );
+		}
+		if ( array() !== $padding ) {
+			$blocks = self::pad_content( $blocks, $padding );
 		}
 		if ( array() !== $title_bar ) {
 			$extra  = parse_blocks( Serializer::serialize( $title_bar ) );
@@ -191,6 +217,45 @@ final class TemplateBuilder {
 			}
 		}
 		return self::serialize( $blocks );
+	}
+
+	/**
+	 * Whether a block is a template part of the theme next to the header and
+	 * footer (e.g. a search bar); the builder's pages do not have it.
+	 *
+	 * @param array<string, mixed> $block Parsed block.
+	 */
+	private static function is_extra_part( array $block ): bool {
+		$is_part = 'core/template-part' === $block['blockName'];
+		return $is_part && null === self::part_role( (array) $block['attrs'] );
+	}
+
+	/**
+	 * Whether a template of the theme has such a part at its top level.
+	 *
+	 * @param string $markup Template markup.
+	 */
+	public static function has_extra_part( string $markup ): bool {
+		return array() !== array_filter( parse_blocks( $markup ), static fn( array $block ): bool => self::is_extra_part( $block ) );
+	}
+
+	/**
+	 * Gives the post content the space above and below the old theme put around it.
+	 *
+	 * @param array<int, array<string, mixed>> $blocks  Parsed blocks.
+	 * @param array<string, string>            $padding Keys top and bottom.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function pad_content( array $blocks, array $padding ): array {
+		foreach ( $blocks as $index => $block ) {
+			$has_own = isset( $block['attrs']['style']['spacing']['padding'] );
+			if ( 'core/post-content' === $block['blockName'] && ! $has_own ) {
+				$blocks[ $index ]['attrs']['style']['spacing']['padding'] = $padding;
+				continue;
+			}
+			$blocks[ $index ]['innerBlocks'] = self::pad_content( $block['innerBlocks'], $padding );
+		}
+		return $blocks;
 	}
 
 	/**

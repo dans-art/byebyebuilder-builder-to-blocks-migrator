@@ -31,8 +31,25 @@ final class MediaTest extends TestCase {
 	public function test_builder_width_is_capped_by_the_maximum(): void {
 		$image = array( 'url' => 'https://cdn.example.org/logo.svg' );
 		$this->assertSame( '240px', Media::image_attrs( array( 'width' => '240px' ) + $image )['width'] ?? null );
-		$this->assertSame( '350px', Media::image_attrs( array( 'width' => '500px', 'max_width' => '350px' ) + $image )['width'] ?? null );
-		$this->assertSame( '350px', Media::image_attrs( array( 'width' => '100%', 'max_width' => '350px' ) + $image )['width'] ?? null, 'stretched: the maximum is the width' );
+		$this->assertSame(
+			'350px',
+			Media::image_attrs(
+				array(
+					'width'     => '500px',
+					'max_width' => '350px',
+				) + $image
+			)['width'] ?? null
+		);
+		$this->assertSame(
+			'350px',
+			Media::image_attrs(
+				array(
+					'width'     => '100%',
+					'max_width' => '350px',
+				) + $image
+			)['width'] ?? null,
+			'stretched: the maximum is the width'
+		);
 		$this->assertArrayNotHasKey( 'width', Media::image_attrs( array( 'width' => '100%' ) + $image ) );
 	}
 }

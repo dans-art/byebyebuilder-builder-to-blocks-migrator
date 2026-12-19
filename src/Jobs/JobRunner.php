@@ -86,7 +86,7 @@ final class JobRunner {
 		Runs::progress(
 			$run->run_id,
 			array(
-				'stage'  => 'patterns',
+				'stage'  => 'fonts',
 				'offset' => 0,
 				'total'  => count( $posts ),
 			)
@@ -253,6 +253,14 @@ final class JobRunner {
 		$handler = new ConvertRun( $run_id, $options );
 		try {
 			$stage = (string) ( $counts['stage'] ?? 'patterns' );
+			if ( 'fonts' === $stage ) {
+				$handler->prepare( (array) ( $options['posts'] ?? array() ) );
+				$counts['fonts'] = $handler->fonts( (array) ( $options['posts'] ?? array() ), (array) ( $counts['fonts'] ?? array() ) );
+				$counts['stage'] = $counts['fonts']['finished'] ? 'patterns' : 'fonts';
+				Runs::progress( $run_id, $counts );
+				self::enqueue( $run_id );
+				return;
+			}
 			if ( 'patterns' === $stage ) {
 				$counts['patterns'] = $handler->patterns();
 				$counts['stage']    = 'theme';

@@ -22,7 +22,8 @@ defined( 'ABSPATH' ) || exit;
  * - the builder's site styles (background, text, links, buttons, headings)
  *   into styles, over the theme's own values; values the user already set
  *   in Styles are kept (D85).
- * One created item per run records what was written; restore takes out
+ * - fonts of the builder, activated for the theme (D42).
+ * Created items record what was written; restore takes out
  * every value that is still as written.
  */
 final class GlobalStyles {
@@ -31,6 +32,51 @@ final class GlobalStyles {
 	 * Item object type.
 	 */
 	public const OBJECT_TYPE = 'global_styles';
+
+	/**
+	 * Blocks the converter writes whose theme defaults would change the builder's look.
+	 */
+	private const RESET_BLOCKS = array(
+		'core/accordion-heading',
+		'core/accordion-item',
+		'core/accordion-panel',
+		'core/button',
+		'core/gallery',
+		'core/heading',
+		'core/image',
+		'core/navigation',
+		'core/post-author-name',
+		'core/post-comments-link',
+		'core/post-date',
+		'core/post-excerpt',
+		'core/post-featured-image',
+		'core/post-navigation-link',
+		'core/post-terms',
+		'core/post-title',
+		'core/query-pagination',
+		'core/query-title',
+		'core/quote',
+		'core/separator',
+		'core/social-links',
+	);
+
+	/**
+	 * Blocks whose links look like the block's own text.
+	 */
+	private const OWN_LINKS = array( 'core/heading', 'core/navigation', 'core/post-title', 'core/site-title' );
+
+	private const RESET_TYPOGRAPHY = array( 'fontFamily', 'fontSize', 'fontStyle', 'fontWeight', 'letterSpacing', 'lineHeight', 'textTransform' );
+
+	/**
+	 * Blocks whose extra CSS in the theme draws things the builder does not have
+	 * (quote marks, boxes around tags).
+	 */
+	private const RESET_CSS = array( 'core/quote', 'core/post-terms' );
+
+	/**
+	 * Where the Font Library activates fonts for a theme.
+	 */
+	private const CUSTOM_FONTS = array( 'settings', 'typography', 'fontFamilies', 'custom' );
 
 	/**
 	 * Writes breakpoints and site styles. Returns notes for the run.
@@ -137,6 +183,90 @@ final class GlobalStyles {
 	}
 
 	/**
+	 * Activates a font for the theme, like the Font Library does (D42).
+	 *
+	 * @param array<string, mixed> $family  Family: name, slug, fontFamily, fontFace.
+	 * @param int                  $post_id Font Library post the run created for it (0 = it was there before).
+	 * @param \WP_Theme            $theme   Target theme.
+	 * @param int                  $run_id  Convert run.
+	 * @return string Error note, '' on success.
+	 */
+	public static function add_font( array $family, int $post_id, \WP_Theme $theme, int $run_id ): string {
+		return self::write(
+			$theme,
+			static function ( array $content ) use ( $family ): array {
+				$fonts   = (array) self::get( $content, self::CUSTOM_FONTS );
+				$fonts[] = $family;
+				self::set( $content, self::CUSTOM_FONTS, $fonts );
+				return $content;
+			},
+			array(
+				'font'      => $family,
+				'font_post' => $post_id,
+			),
+			$run_id
+		);
+	}
+
+	/**
+	 * Takes a font back out: its activation, and the Font Library post (with
+	 * its files) when the run created it. A font that is still used, or was
+	 * changed since, stays.
+	 *
+	 * @param array<string, mixed> $content Global styles content (changed).
+	 * @param array<string, mixed> $report  Item report.
+	 * @return string Why the font was kept, '' when it was removed.
+	 */
+	private static function remove_font( array &$content, array $report ): string {
+		$family  = (array) $report['font'];
+		$slug    = (string) ( $family['slug'] ?? '' );
+		$fonts   = array_values( (array) self::get( $content, self::CUSTOM_FONTS ) );
+		$index   = array_search( $slug, array_column( $fonts, 'slug' ), true );
+		$is_same = false === $index || $fonts[ $index ] == $family; // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- The editor may reorder the keys.
+		$is_used = self::uses_font( $slug, (string) wp_json_encode( $content['styles'] ?? array() ) );
+		if ( ! $is_same || $is_used ) {
+			return sprintf( 'font %s is still used or was changed', (string) ( $family['name'] ?? $slug ) );
+		}
+		if ( false !== $index ) {
+			unset( $fonts[ $index ] );
+			if ( array() === $fonts ) {
+				self::remove( $content, self::CUSTOM_FONTS );
+			} else {
+				self::set( $content, self::CUSTOM_FONTS, array_values( $fonts ) );
+			}
+		}
+		$post_id   = (int) ( $report['font_post'] ?? 0 );
+		$is_family = $post_id > 0 && 'wp_font_family' === get_post_type( $post_id );
+		if ( $is_family ) {
+			wp_delete_post( $post_id, true );
+		}
+		return '';
+	}
+
+	/**
+	 * Whether the styles or any content use a font preset.
+	 *
+	 * @param string $slug   Font slug.
+	 * @param string $styles Styles of the theme (JSON).
+	 */
+	private static function uses_font( string $slug, string $styles ): bool {
+		global $wpdb;
+		$in_styles = str_contains( $styles, 'font-family|' . $slug . '"' ) || str_contains( $styles, 'font-family--' . $slug . ')' );
+		if ( $in_styles ) {
+			return true;
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One-time check on restore.
+		$found = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT ID FROM {$wpdb->posts} WHERE post_type NOT IN ('revision','wp_global_styles','wp_font_family','wp_font_face') AND post_status NOT IN ('trash','auto-draft') AND ( post_content LIKE %s OR post_content LIKE %s ) LIMIT 1",
+				'%' . $wpdb->esc_like( '"fontFamily":"' . $slug . '"' ) . '%',
+				'%' . $wpdb->esc_like( 'has-' . $slug . '-font-family' ) . '%'
+			)
+		);
+		return null !== $found;
+	}
+
+	/**
 	 * Writes the user global styles of a theme (creating them if needed) and
 	 * records a created item. Returns an error note, '' on success.
 	 *
@@ -189,6 +319,8 @@ final class GlobalStyles {
 				$created_posts[ (int) $item['target_id'] ] = true;
 			}
 		}
+		// Latest first: the styles that use a font go before the font.
+		usort( $items, static fn( array $a, array $b ): int => (int) $b['id'] <=> (int) $a['id'] );
 		foreach ( $items as $item ) {
 			$post_id = (int) $item['target_id'];
 			$post    = get_post( $post_id );
@@ -231,8 +363,13 @@ final class GlobalStyles {
 					++$changed;
 				}
 			}
+			$font_kept = isset( $report['font'] ) ? self::remove_font( $content, $report ) : '';
+			if ( '' !== $font_kept ) {
+				$kept[ $post_id ] = isset( $kept[ $post_id ] ) ? $kept[ $post_id ] . '; ' . $font_kept : $font_kept;
+			}
 			if ( $changed > 0 ) {
-				$kept[ $post_id ] = 'global styles changed after conversion';
+				$reason           = 'global styles changed after conversion';
+				$kept[ $post_id ] = isset( $kept[ $post_id ] ) ? $kept[ $post_id ] . '; ' . $reason : $reason;
 			}
 			$only_markers = array() === array_diff_key( $content, array_flip( array( 'version', 'isGlobalStylesUserThemeJSON' ) ) );
 			$delete_post  = isset( $created_posts[ $post_id ] ) && $only_markers;
@@ -293,17 +430,34 @@ final class GlobalStyles {
 		$missing = array();
 		$paths   = array();
 		foreach ( SiteStyles::clean( $site_styles ) as $element => $values ) {
-			$prefix = array_merge( array( 'styles' ), SiteStyles::ELEMENTS[ $element ] );
+			$has_input = is_wp_version_compatible( '6.9' );
+			if ( 'input' === $element && ! $has_input ) {
+				continue;
+			}
+			$prefix = match ( $element ) {
+				SiteStyles::LAYOUT  => array( 'settings', 'layout' ),
+				SiteStyles::SCALING => array( 'settings', 'typography' ),
+				default             => array_merge( array( 'styles' ), SiteStyles::ELEMENTS[ $element ] ),
+			};
 			foreach ( $values as $property => $value ) {
 				if ( 'typography.fontFamily' === $property ) {
-					$name   = self::first_family( $value );
-					$preset = $fonts[ strtolower( $name ) ] ?? '';
+					$name      = self::first_family( $value );
+					$preset    = $fonts[ strtolower( $name ) ] ?? '';
+					$is_system = str_starts_with( $value, '-apple-system' ) || str_starts_with( $value, 'system-ui' );
+					if ( $is_system ) {
+						// Fonts of the visitor's device need no font of the theme.
+						$paths[ implode( '.', array_merge( $prefix, explode( '.', $property ) ) ) ] = $value;
+						continue;
+					}
 					if ( '' === $preset ) {
 						$missing[ $name ] = true;
 						continue;
 					}
 					$value = 'var:preset|font-family|' . $preset;
 				}
+				$is_switch = SiteStyles::SCALING === $element && 'false' === $value;
+				$value     = $is_switch ? false : $value;
+
 				$paths[ implode( '.', array_merge( $prefix, explode( '.', $property ) ) ) ] = $value;
 			}
 		}
@@ -344,6 +498,125 @@ final class GlobalStyles {
 	}
 
 	/**
+	 * Takes back what the target theme adds to single blocks (own fonts, rounded
+	 * images, margins): the builder's elements start without it and bring their
+	 * own values. Only values the theme really sets are touched.
+	 *
+	 * @param \WP_Theme             $theme Target theme.
+	 * @param array<string, string> $paths Builder values to write; they win.
+	 * @return array<string, string> Path → neutral value.
+	 */
+	private static function theme_resets( \WP_Theme $theme, array $paths ): array {
+		$blocks = (array) self::from_files( $theme, array( 'styles', 'blocks' ) );
+		$resets = array();
+		// The builder's link typography is for links in text: menus and titles keep their own.
+		foreach ( self::RESET_TYPOGRAPHY as $field ) {
+			if ( ! isset( $paths[ 'styles.elements.link.typography.' . $field ] ) ) {
+				continue;
+			}
+			foreach ( self::OWN_LINKS as $name ) {
+				$resets[ 'styles.blocks.' . $name . '.elements.link.typography.' . $field ] = 'inherit';
+			}
+		}
+		foreach ( self::RESET_BLOCKS as $name ) {
+			$prefix = 'styles.blocks.' . $name . '.';
+			foreach ( self::RESET_TYPOGRAPHY as $field ) {
+				if ( isset( $blocks[ $name ]['typography'][ $field ] ) ) {
+					$resets[ $prefix . 'typography.' . $field ] = 'inherit';
+				}
+			}
+			foreach ( array( 'top', 'bottom' ) as $side ) {
+				if ( isset( $blocks[ $name ]['spacing']['margin'][ $side ] ) ) {
+					$resets[ $prefix . 'spacing.margin.' . $side ] = '0px';
+				}
+			}
+			foreach ( array( 'top', 'right', 'bottom', 'left' ) as $side ) {
+				if ( isset( $blocks[ $name ]['spacing']['padding'][ $side ] ) ) {
+					$resets[ $prefix . 'spacing.padding.' . $side ] = '0px';
+				}
+				if ( isset( $blocks[ $name ]['border'][ $side ]['width'] ) ) {
+					$resets[ $prefix . 'border.' . $side . '.width' ] = '0px';
+				}
+			}
+			if ( isset( $blocks[ $name ]['color']['background'] ) ) {
+				$resets[ $prefix . 'color.background' ] = 'transparent';
+			}
+			foreach ( (array) ( $blocks[ $name ]['elements'] ?? array() ) as $element => $values ) {
+				foreach ( self::RESET_TYPOGRAPHY as $field ) {
+					if ( isset( $values['typography'][ $field ] ) ) {
+						$resets[ $prefix . 'elements.' . $element . '.typography.' . $field ] = 'inherit';
+					}
+				}
+			}
+			foreach ( (array) ( $blocks[ $name ]['variations'] ?? array() ) as $variation => $values ) {
+				$is_line_css = 'core/separator' === $name && isset( $values['css'] );
+				if ( $is_line_css ) {
+					$resets[ $prefix . 'variations.' . $variation . '.css' ] = '';
+				}
+			}
+			$has_css = in_array( $name, self::RESET_CSS, true ) && isset( $blocks[ $name ]['css'] );
+			if ( $has_css ) {
+				$resets[ $prefix . 'css' ] = '';
+			}
+			// The space between menu items comes from the builder, also in vertical menus.
+			$menu_css = 'core/navigation' === $name ? (string) ( $blocks[ $name ]['css'] ?? '' ) : '';
+			$no_gap   = (string) preg_replace( '/(?<=__container\{)row-gap:[^;}]*;?/', '', $menu_css );
+			if ( $no_gap !== $menu_css ) {
+				$resets[ $prefix . 'css' ] = $no_gap;
+			}
+			$radius = $blocks[ $name ]['border']['radius'] ?? null;
+			if ( is_string( $radius ) && ! isset( $paths[ $prefix . 'border.radius.topLeft' ] ) ) {
+				$resets[ $prefix . 'border.radius' ] = '0px';
+			}
+		}
+		return $resets;
+	}
+
+	/**
+	 * Themes may style the button block on top of the button element; the block
+	 * then gets the builder's button values too, or they would not show.
+	 *
+	 * @param array<string, string> $paths Paths to write.
+	 * @param \WP_Theme             $theme Target theme.
+	 * @return array<string, string>
+	 */
+	private static function button_block( array $paths, \WP_Theme $theme ): array {
+		$element  = 'styles.elements.button.';
+		$is_block = array() !== (array) self::from_files( $theme, array( 'styles', 'blocks', 'core/button' ) );
+		$values   = array();
+		foreach ( $is_block ? $paths : array() as $path => $value ) {
+			$is_button = str_starts_with( $path, $element ) && ! str_contains( $path, ':' );
+			if ( $is_button ) {
+				$values[ 'styles.blocks.core/button.' . substr( $path, strlen( $element ) ) ] = $value;
+			}
+		}
+		return $values;
+	}
+
+	/**
+	 * The same for form fields a theme styles in single blocks (comments, search).
+	 *
+	 * @param array<string, string> $paths Paths to write.
+	 * @param \WP_Theme             $theme Target theme.
+	 * @return array<string, string>
+	 */
+	private static function form_blocks( array $paths, \WP_Theme $theme ): array {
+		$element = 'styles.elements.textInput.';
+		$values  = array();
+		foreach ( (array) self::from_files( $theme, array( 'styles', 'blocks' ) ) as $name => $block ) {
+			if ( ! isset( $block['elements']['textInput'] ) ) {
+				continue;
+			}
+			foreach ( $paths as $path => $value ) {
+				if ( str_starts_with( $path, $element ) ) {
+					$values[ 'styles.blocks.' . $name . '.elements.textInput.' . substr( $path, strlen( $element ) ) ] = $value;
+				}
+			}
+		}
+		return $values;
+	}
+
+	/**
 	 * Style values to write: those the user has not set differently in Styles.
 	 *
 	 * @param array<string, array<string, string>> $site_styles Site styles.
@@ -355,7 +628,11 @@ final class GlobalStyles {
 	private static function wanted_styles( array $site_styles, \WP_Theme $theme, array $content, array &$notes ): array {
 		$wanted = array();
 		$kept   = 0;
-		foreach ( self::style_paths( $site_styles, $theme, $notes ) as $path => $value ) {
+		$paths  = self::style_paths( $site_styles, $theme, $notes );
+		$paths += array() === $paths ? array() : self::button_block( $paths, $theme );
+		$paths += array() === $paths ? array() : self::form_blocks( $paths, $theme );
+		$paths += array() === $paths ? array() : self::theme_resets( $theme, $paths );
+		foreach ( $paths as $path => $value ) {
 			$current  = self::get( $content, explode( '.', $path ) );
 			$is_same  = $current === $value;
 			$is_users = null !== $current && ! $is_same;
@@ -384,7 +661,11 @@ final class GlobalStyles {
 			$keys       = explode( '.', $path );
 			$element    = 'elements' === ( $keys[1] ?? '' ) ? (string) $keys[2] : 'body';
 			$is_heading = 'heading' === $element || (bool) preg_match( '/^h[1-6]$/', $element );
+			$is_reset   = 'blocks' === ( $keys[1] ?? '' );
 			$label      = match ( true ) {
+				'typography' === ( $keys[1] ?? '' ) && 'settings' === $keys[0] => 'font scaling',
+				'settings' === $keys[0] => 'content width',
+				$is_reset             => 'block defaults',
 				$is_heading           => 'headings',
 				'link' === $element   => 'links',
 				'button' === $element => 'buttons',
@@ -402,7 +683,7 @@ final class GlobalStyles {
 	 * @param \WP_Theme $theme Theme.
 	 * @return array<string, string>
 	 */
-	private static function font_presets( \WP_Theme $theme ): array {
+	public static function font_presets( \WP_Theme $theme ): array {
 		$families = (array) self::from_files( $theme, array( 'settings', 'typography', 'fontFamilies' ) );
 		$user     = \WP_Theme_JSON_Resolver::get_user_data_from_wp_global_styles( $theme, false );
 		$content  = self::decode( (string) ( $user['post_content'] ?? '' ) );

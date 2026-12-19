@@ -38,21 +38,13 @@ final class AvadaThemeParts {
 	 * @return array<int, ThemePart>
 	 */
 	public static function collect(): array {
-		$layouts = array( self::decode( (string) get_option( 'fusion_tb_layout_default', '' ) ) + array( 'priority' => 0 ) );
-		$posts   = get_posts(
-			array(
-				'post_type'      => 'fusion_tb_layout',
-				'post_status'    => 'publish',
-				'posts_per_page' => -1,
-				'orderby'        => array(
-					'menu_order' => 'ASC',
-					'ID'         => 'ASC',
-				),
-			)
-		);
+		$posts   = self::layouts();
 		$count   = count( $posts );
-		foreach ( $posts as $index => $post ) {
-			$layouts[] = self::decode( $post->post_content ) + array( 'priority' => $count - $index );
+		$layouts = array( self::decode( (string) get_option( 'fusion_tb_layout_default', '' ) ) + array( 'priority' => 0 ) );
+		foreach ( $posts as $index => $layout ) {
+			$layout['conditions'] = self::reachable( (array) ( $layout['conditions'] ?? array() ), array_slice( $posts, 0, $index ) );
+
+			$layouts[] = $layout + array( 'priority' => $count - $index );
 		}
 		$sections = array();
 		foreach ( $layouts as $position => $layout ) {
@@ -84,6 +76,151 @@ final class AvadaThemeParts {
 			$parts[] = new ThemePart( $section_id, 'avada', $section['role'], html_entity_decode( get_the_title( $section['post'] ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ), $section['conditions'], $section['priority'] );
 		}
 		return $parts;
+	}
+
+	/**
+	 * All layouts, the one that wins first. Avada goes through them from the
+	 * newest to the oldest, or in the order set by the user, and uses the
+	 * last one that fits.
+	 *
+	 * @return array<int, array<string, mixed>> Decoded layouts.
+	 */
+	private static function layouts(): array {
+		$posts    = array();
+		$settings = (array) get_option( 'fusion_builder_settings', array() );
+		$order    = array_filter( array_map( 'intval', explode( ',', (string) ( $settings['awb_layout_order'] ?? '' ) ) ) );
+		foreach ( get_posts(
+			array(
+				'post_type'      => 'fusion_tb_layout',
+				'post_status'    => 'publish',
+				'posts_per_page' => -1,
+				'orderby'        => 'date',
+				'order'          => 'DESC',
+			)
+		) as $post ) {
+			$posts[ $post->ID ] = $post;
+		}
+		$ordered = array_intersect_key( array_flip( $order ), $posts );
+		$posts   = array_replace( $ordered, $posts );
+		return array_map( static fn( \WP_Post $post ): array => self::decode( $post->post_content ), array_reverse( array_values( $posts ) ) );
+	}
+
+	/**
+	 * Conditions of a layout without the single posts another layout, which
+	 * wins, already covers with "all posts of this type".
+	 *
+	 * @param array<string, mixed>             $conditions Conditions.
+	 * @param array<int, array<string, mixed>> $winners    Layouts that win against this one.
+	 * @return array<string, mixed>
+	 */
+	private static function reachable( array $conditions, array $winners ): array {
+		$covered = array();
+		foreach ( $winners as $winner ) {
+			$others      = (array) ( $winner['conditions'] ?? array() );
+			$has_exclude = array() !== array_filter( $others, static fn( $other ): bool => 'exclude' === ( $other['mode'] ?? 'include' ) );
+			if ( ! $has_exclude ) {
+				$covered = array_merge( $covered, array_map( 'strval', array_keys( $others ) ) );
+			}
+		}
+		return array_filter(
+			$conditions,
+			static function ( $key ) use ( $covered ): bool {
+				$is_single = (bool) preg_match( '/^specific_([^|]+)\|/', (string) $key, $found );
+				return ! $is_single || ! in_array( 'singular_' . $found[1], $covered, true );
+			},
+			ARRAY_FILTER_USE_KEY
+		);
+	}
+
+	/**
+	 * Section a single post gets for a slot, 0 for none.
+	 *
+	 * @param \WP_Post $post Post.
+	 * @param string   $slot Slot, e.g. page_title_bar.
+	 */
+	public static function section_for( \WP_Post $post, string $slot ): int {
+		$is_front = 'page' === get_option( 'show_on_front' ) && (int) get_option( 'page_on_front' ) === $post->ID;
+		$fitting  = array( 'singular_' . $post->post_type, 'specific_' . $post->post_type . '|' . $post->ID, $is_front ? 'front_page' : '' );
+		$default  = self::decode( (string) get_option( 'fusion_tb_layout_default', '' ) );
+		$global   = (int) ( $default['template_terms'][ $slot ] ?? 0 );
+		foreach ( self::layouts() as $layout ) {
+			$modes = array();
+			foreach ( (array) ( $layout['conditions'] ?? array() ) as $key => $condition ) {
+				if ( in_array( (string) $key, $fitting, true ) ) {
+					$modes[] = (string) ( $condition['mode'] ?? 'include' );
+				}
+			}
+			$fits = array() !== $modes && ! in_array( 'exclude', $modes, true );
+			if ( $fits ) {
+				$own = (int) ( $layout['template_terms'][ $slot ] ?? 0 );
+				return $own > 0 ? $own : $global;
+			}
+		}
+		return $global;
+	}
+
+	/**
+	 * The one post type a section is used for, '' when it serves several or none.
+	 *
+	 * @param int $section_id Section ID.
+	 */
+	public static function post_type_of( int $section_id ): string {
+		static $cache = array();
+		if ( isset( $cache[ $section_id ] ) ) {
+			return $cache[ $section_id ];
+		}
+		$types = array();
+		foreach ( get_posts(
+			array(
+				'post_type'      => 'fusion_tb_layout',
+				'post_status'    => 'publish',
+				'posts_per_page' => -1,
+			)
+		) as $layout ) {
+			$data     = self::decode( $layout->post_content );
+			$sections = array_map( 'intval', (array) ( $data['template_terms'] ?? array() ) );
+			if ( ! in_array( $section_id, $sections, true ) ) {
+				continue;
+			}
+			foreach ( (array) ( $data['conditions'] ?? array() ) as $key => $condition ) {
+				$value   = (string) ( $condition['singular'] ?? $key );
+				$name    = (string) preg_replace( '/^(singular|specific)_|\|.*$/', '', $value );
+				$types[] = post_type_exists( $name ) ? $name : '';
+			}
+		}
+		$types                = array_unique( $types );
+		$cache[ $section_id ] = 1 === count( $types ) ? (string) reset( $types ) : '';
+		return $cache[ $section_id ];
+	}
+
+	/**
+	 * Whether a layout shows all items of a post type in an own content section.
+	 *
+	 * @param string $post_type Post type.
+	 */
+	public static function has_content_section( string $post_type ): bool {
+		static $cache = null;
+		if ( null === $cache ) {
+			$cache = array();
+			foreach ( get_posts(
+				array(
+					'post_type'      => 'fusion_tb_layout',
+					'post_status'    => 'publish',
+					'posts_per_page' => -1,
+				)
+			) as $layout ) {
+				$data        = self::decode( $layout->post_content );
+				$has_content = (int) ( $data['template_terms']['content'] ?? 0 ) > 0;
+				foreach ( $has_content ? (array) ( $data['conditions'] ?? array() ) : array() as $key => $condition ) {
+					$value    = (string) ( $condition['singular'] ?? $key );
+					$is_whole = str_starts_with( $value, 'singular_' ) && 'exclude' !== ( $condition['mode'] ?? 'include' );
+					if ( $is_whole ) {
+						$cache[ substr( $value, strlen( 'singular_' ) ) ] = true;
+					}
+				}
+			}
+		}
+		return isset( $cache[ $post_type ] );
 	}
 
 	/**

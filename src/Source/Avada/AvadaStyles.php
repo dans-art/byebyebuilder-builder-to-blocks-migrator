@@ -61,6 +61,8 @@ final class AvadaStyles {
 		'fusion_font_family_text_font'   => 'typography.fontFamily',
 		'fusion_font_variant_title_font' => 'typography.fontWeight',
 		'fusion_font_variant_text_font'  => 'typography.fontWeight',
+		'fusion_font_family_typography'  => 'typography.fontFamily',
+		'fusion_font_variant_typography' => 'typography.fontWeight',
 	);
 
 	/**
@@ -86,6 +88,12 @@ final class AvadaStyles {
 	 */
 	public static function styles( array $atts, AvadaGlobals $colors ): StyleSet {
 		$styles = new StyleSet();
+		foreach ( array( '', '_medium', '_small' ) as $suffix ) {
+			$has_own_size = 'custom' === ( $atts[ 'background_size' . $suffix ] ?? '' );
+			if ( $has_own_size ) {
+				$atts[ 'background_size' . $suffix ] = (string) ( $atts[ 'background_custom_size' . $suffix ] ?? '' );
+			}
+		}
 		foreach ( self::PROPERTIES as $attribute => $property ) {
 			foreach ( array(
 				'base'   => '',
@@ -111,7 +119,7 @@ final class AvadaStyles {
 			$has_image = '' !== trim( (string) ( $atts['background_image'] ?? '' ) );
 			$styles->set( 'base', $has_image ? 'background.gradient' : 'color.gradient', $gradient );
 		}
-		self::color_overlay( $atts, $styles );
+		self::color_overlay( $atts, $styles, false );
 		self::effects( $atts, $styles );
 		$hover_color = $atts['hover_color'] ?? $atts['link_hover_color'] ?? '';
 		if ( '' !== $hover_color ) {
@@ -160,12 +168,19 @@ final class AvadaStyles {
 	 *
 	 * @param array<string, string> $atts   Attributes.
 	 * @param StyleSet              $styles Target.
+	 * @param bool                  $is_featured The image is the featured image of the shown post.
 	 */
-	private static function color_overlay( array $atts, StyleSet $styles ): void {
-		$base       = $styles->get( 'base' );
-		$color      = (string) ( $base['color.background'] ?? '' );
-		$channels   = Color::channels( $color );
-		$has_image  = isset( $base['background.image'] );
+	public static function color_overlay( array $atts, StyleSet $styles, bool $is_featured ): void {
+		$base     = $styles->get( 'base' );
+		$color    = (string) ( $base['color.background'] ?? '' );
+		$channels = Color::channels( $color );
+		$gradient = (string) ( $base['color.gradient'] ?? '' );
+		if ( $is_featured && '' !== $gradient ) {
+			$styles->remove( 'base', 'color.gradient' );
+			$styles->set( 'base', 'background.gradient', $gradient );
+			return;
+		}
+		$has_image  = $is_featured || isset( $base['background.image'] );
 		$has_layer  = isset( $base['background.gradient'] );
 		$is_clear   = null !== $channels && $channels[3] < 1.0;
 		$blend      = (string) ( $atts['background_blend_mode'] ?? '' );
@@ -176,7 +191,15 @@ final class AvadaStyles {
 		}
 		$styles->remove( 'base', 'color.background' );
 		$styles->set( 'base', 'background.gradient', 'linear-gradient(' . $color . ', ' . $color . ')' );
-		$styles->set( 'base', 'background.blendMode', '' !== $blend ? $blend : 'overlay' );
+		// Avada blends the picture onto the color; here the color lies on the picture.
+		$turned = array(
+			'overlay'    => 'hard-light',
+			'hard-light' => 'overlay',
+			'color'      => 'luminosity',
+			'luminosity' => 'color',
+		);
+		$blend  = '' !== $blend ? $blend : 'overlay';
+		$styles->set( 'base', 'background.blendMode', $turned[ $blend ] ?? $blend );
 	}
 
 	/**
@@ -272,6 +295,10 @@ final class AvadaStyles {
 		$value = $atts['hide_on_mobile'] ?? null;
 		if ( null === $value || '' === $value || 'no' === $value ) {
 			return new Visibility();
+		}
+		if ( 'yes' === $value ) {
+			// Elements of older Avada versions: hidden on phones.
+			return new Visibility( true, true, false );
 		}
 		$visible = array_map( 'trim', explode( ',', $value ) );
 		return new Visibility(

@@ -87,6 +87,7 @@ final class Factory {
 		'core/post-title',
 		'core/post-content',
 		'core/post-excerpt',
+		'core/read-more',
 		'core/post-featured-image',
 		'core/post-date',
 		'core/post-author-name',
@@ -114,6 +115,20 @@ final class Factory {
 		'core/comments-pagination-numbers',
 		'core/comments-pagination-next',
 		'core/post-comments-form',
+		'core/post-comments-count',
+		'core/post-comments-link',
+		'core/post-time-to-read',
+		'core/query-total',
+		'core/latest-posts',
+		'core/latest-comments',
+		'core/tag-cloud',
+		'core/categories',
+		'core/archives',
+		'core/page-list',
+		'woocommerce/mini-cart',
+		'woocommerce/customer-account',
+		'woocommerce/product-price',
+		'woocommerce/product-rating',
 	);
 
 	/**

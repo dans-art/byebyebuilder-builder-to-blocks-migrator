@@ -1,7 +1,7 @@
 /**
  * Write mode and custom CSS (D10, D48), then start the run.
  */
-import { Notice, RadioControl } from '@wordpress/components';
+import { Notice, RadioControl, ToggleControl } from '@wordpress/components';
 import { useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { errorMessage, post } from '../api.js';
@@ -14,6 +14,8 @@ export default function WriteMode( {
 	setMode,
 	customCss,
 	setCustomCss,
+	downloadFonts,
+	setDownloadFonts,
 	onStart,
 	onBack,
 } ) {
@@ -106,6 +108,16 @@ export default function WriteMode( {
 						),
 					},
 				] }
+			/>
+			<ToggleControl
+				__nextHasNoMarginBottom
+				label={ __( 'Download missing Google Fonts', 'byebyebuilder' ) }
+				help={ __(
+					'Recommended if the builder loads its fonts from Google. Fonts your new theme does not have are downloaded once from WordPress.org and Google, and saved in the Font Library of this site. After that your visitors load them from your own server. If this is off, only fonts already stored on this site are used.',
+					'byebyebuilder'
+				) }
+				checked={ downloadFonts }
+				onChange={ setDownloadFonts }
 			/>
 			{ error && (
 				<Notice status="error" isDismissible={ false }>

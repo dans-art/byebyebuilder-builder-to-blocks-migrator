@@ -75,7 +75,32 @@ final class Media {
 		if ( $is_fitted ) {
 			$attrs['scale'] = $fit;
 		}
+		$own_ratio = (string) ( $image['ratio'] ?? '' );
+		if ( '' !== $own_ratio ) {
+			$attrs['aspectRatio'] = $own_ratio;
+			$attrs['scale']       = 'cover';
+		}
+		$keeps_height = ! empty( $image['fixed_height'] );
+		$ratio        = $is_fitted && ! $keeps_height ? self::ratio( (string) ( $attrs['width'] ?? '' ), $height ) : '';
+		if ( '' !== $ratio ) {
+			// The proportions keep the image in shape where a small screen narrows it.
+			unset( $attrs['height'] );
+			$attrs['aspectRatio'] = $ratio;
+		}
 		return array_filter( $attrs, static fn( $value ): bool => null !== $value );
+	}
+
+	/**
+	 * Proportions of a size in px, '' for other units.
+	 *
+	 * @param string $width  Width.
+	 * @param string $height Height.
+	 */
+	private static function ratio( string $width, string $height ): string {
+		$has_width  = (bool) preg_match( '/^(\d+(?:\.\d+)?)px$/', $width, $across );
+		$has_height = (bool) preg_match( '/^(\d+(?:\.\d+)?)px$/', $height, $down );
+		$is_usable  = $has_width && $has_height && (float) $down[1] > 0;
+		return $is_usable ? $across[1] . '/' . $down[1] : '';
 	}
 
 	/**

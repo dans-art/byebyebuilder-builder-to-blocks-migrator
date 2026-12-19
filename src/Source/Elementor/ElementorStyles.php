@@ -115,6 +115,28 @@ final class ElementorStyles {
 	}
 
 	/**
+	 * Leaves out a padding of 0 where a block has none anyway: without a
+	 * background or border, and with no other padding on smaller screens.
+	 *
+	 * @param StyleSet $styles Styles, changed in place.
+	 */
+	public static function drop_zero_padding( StyleSet $styles ): void {
+		$base     = $styles->get( 'base' );
+		$is_shown = array() !== array_filter( array_keys( $base ), static fn( string $property ): bool => (bool) preg_match( '/^(color\.(background|gradient)|background|border)/', $property ) );
+		if ( $is_shown ) {
+			return;
+		}
+		foreach ( array( 'top', 'right', 'bottom', 'left' ) as $side ) {
+			$property = 'spacing.padding.' . $side;
+			$is_zero  = isset( $base[ $property ] ) && 0.0 === (float) $base[ $property ] && is_numeric( substr( $base[ $property ], 0, 1 ) );
+			$changes  = isset( $styles->get( 'tablet' )[ $property ] ) || isset( $styles->get( 'mobile' )[ $property ] );
+			if ( $is_zero && ! $changes ) {
+				$styles->remove( 'base', $property );
+			}
+		}
+	}
+
+	/**
 	 * Typography group values (any prefix, any breakpoint).
 	 *
 	 * @param array<string, mixed> $settings Settings.

@@ -81,6 +81,7 @@ final class CoreMappers {
 		'theme-post-excerpt'           => 'core/post-excerpt',
 		'theme-post-featured-image'    => 'core/post-featured-image',
 		'theme-archive-title'          => 'core/query-title',
+		'theme-archive-description'    => 'core/term-description',
 		'theme-page-title'             => 'core/post-title',
 		'nav-menu'                     => 'core/navigation',
 		'mega-menu'                    => 'core/navigation',
@@ -101,6 +102,8 @@ final class CoreMappers {
 		'fusion_tb_comments'           => 'core/comments',
 		'fusion_tb_author'             => 'core/group',
 		'fusion_tb_archives'           => 'core/query',
+		'fusion_tb_related'            => 'core/query',
+		'fusion_tb_project_details'    => 'core/group',
 		'fusion_post_cards'            => 'core/query',
 		'fusion_tb_post_card_archives' => 'core/query',
 		'fusion_breadcrumbs'           => 'core/breadcrumbs',
@@ -158,6 +161,7 @@ final class CoreMappers {
 			'global'        => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/block' ),
 			'theme_element' => array( self::class, 'theme_element' ),
 			'form'          => array( self::class, 'form' ),
+			'popup'         => static fn(): MapPlan => ( new MapPlan( MapPlan::DEGRADED, 'core/details' ) )->note( 'popup shown as a closed details block that its buttons open' ),
 			'dynamic'       => static fn(): MapPlan => ( new MapPlan( MapPlan::HTML ) )->note( 'dynamic – frozen' ),
 			'unknown'       => static fn(): MapPlan => new MapPlan( MapPlan::HTML ),
 		);
@@ -373,7 +377,11 @@ final class CoreMappers {
 	 * @param Capabilities $caps Capabilities.
 	 */
 	public static function theme_element( Node $node, Capabilities $caps ): MapPlan {
-		$block = self::theme_block( $node->source->element );
+		$is_left_out = 'omit' === ( $node->props['kind'] ?? '' );
+		if ( $is_left_out ) {
+			return ( new MapPlan( MapPlan::DEGRADED ) )->note( (string) ( $node->props['note'] ?? '' ) );
+		}
+		$block = self::node_block( $node );
 		if ( null === $block ) {
 			return ( new MapPlan( MapPlan::HTML ) )->note( 'no core equivalent' );
 		}
@@ -385,6 +393,16 @@ final class CoreMappers {
 			return new MapPlan( MapPlan::HTML, null, 'block:' . $block );
 		}
 		return new MapPlan( MapPlan::MAPPED, $block );
+	}
+
+	/**
+	 * The core block for a theme element: named by the adapter, or by the element.
+	 *
+	 * @param Node $node Node.
+	 */
+	public static function node_block( Node $node ): ?string {
+		$named = (string) ( $node->props['block'] ?? '' );
+		return '' !== $named ? $named : self::theme_block( $node->source->element );
 	}
 
 	/**

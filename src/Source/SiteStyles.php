@@ -36,7 +36,21 @@ final class SiteStyles {
 		'h4'           => array( 'elements', 'h4' ),
 		'h5'           => array( 'elements', 'h5' ),
 		'h6'           => array( 'elements', 'h6' ),
+		'paragraph'    => array( 'blocks', 'core/paragraph' ),
+		'quote'        => array( 'blocks', 'core/quote' ),
+		'input'        => array( 'elements', 'textInput' ),
 	);
+
+	/**
+	 * Element name of the content widths, which are a setting and not a style.
+	 */
+	public const LAYOUT = 'layout';
+
+	/**
+	 * Element name of the font scaling, also a setting: 'fluid' => 'false' turns
+	 * it off, fluid.* set where texts start and stop shrinking.
+	 */
+	public const SCALING = 'scaling';
 
 	/**
 	 * Properties that are carried over (theme.json style paths).
@@ -65,11 +79,22 @@ final class SiteStyles {
 		'border.right.width',
 		'border.bottom.width',
 		'border.left.width',
+		'border.left.style',
+		'border.left.color',
 		'spacing.padding.top',
 		'spacing.padding.right',
 		'spacing.padding.bottom',
 		'spacing.padding.left',
+		'spacing.margin.top',
+		'spacing.margin.bottom',
+		'spacing.blockGap',
 		'shadow',
+		'fluid',
+		'fluid.minViewportWidth',
+		'fluid.maxViewportWidth',
+		'fluid.minFontSize',
+		'contentSize',
+		'wideSize',
 	);
 
 	/**
@@ -81,7 +106,8 @@ final class SiteStyles {
 	public static function clean( array $styles ): array {
 		$clean = array();
 		foreach ( $styles as $element => $values ) {
-			if ( ! isset( self::ELEMENTS[ $element ] ) ) {
+			$is_known_element = isset( self::ELEMENTS[ $element ] ) || in_array( $element, array( self::LAYOUT, self::SCALING ), true );
+			if ( ! $is_known_element ) {
 				continue;
 			}
 			foreach ( $values as $property => $value ) {

@@ -29,7 +29,7 @@ final class RichText {
 	 * @param bool   $inline_only Remove block-level tags (keep their text).
 	 */
 	public static function normalize( string $html, bool $inline_only = false ): string {
-		$html = HtmlSanitizer::clean( $html, false, true );
+		$html = HtmlSanitizer::clean( self::color_marks( $html ), false, true );
 		if ( $inline_only ) {
 			$html = strip_tags( $html, self::INLINE_TAGS );
 		}
@@ -37,6 +37,31 @@ final class RichText {
 		$html = (string) preg_replace_callback( '#<[a-zA-Z][^>]*>#', array( self::class, 'tidy_tag' ), $html );
 		$html = str_replace( "\u{00A0}", '&nbsp;', $html );
 		return (string) preg_replace( '/&(?![a-zA-Z][a-zA-Z0-9]*;|#[0-9]+;|#x[0-9a-fA-F]+;)/', '&amp;', $html );
+	}
+
+	/**
+	 * Colored text as the editor writes it: <mark> instead of <span>.
+	 *
+	 * @param string $html HTML.
+	 */
+	private static function color_marks( string $html ): string {
+		$has_color = str_contains( $html, 'color' ) && str_contains( $html, '<span' );
+		if ( ! $has_color ) {
+			return $html;
+		}
+		$open = array();
+		return (string) preg_replace_callback(
+			'#<span\b([^>]*)>|</span>#i',
+			static function ( array $found ) use ( &$open ): string {
+				if ( ! isset( $found[1] ) ) {
+					return array_pop( $open ) ? '</mark>' : $found[0];
+				}
+				$is_colored = 1 === preg_match( '/style=["\'][^"\']*(?<![\w-])color:\s*(#[0-9a-f]{3,8}|(?:rgb|hsl)a?\([\d.,%\s\/]+\))/i', $found[1], $color );
+				$open[]     = $is_colored;
+				return $is_colored ? '<mark style="background-color:rgba(0, 0, 0, 0);color:' . $color[1] . '" class="has-inline-color">' : $found[0];
+			},
+			$html
+		);
 	}
 
 	/**

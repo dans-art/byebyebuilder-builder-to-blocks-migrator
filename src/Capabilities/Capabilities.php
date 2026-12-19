@@ -47,6 +47,7 @@ final class Capabilities {
 		'core_icon_library'     => '7.0',
 		'query_tax_include'     => '7.0', // query.taxQuery.include.{taxonomy}.
 		'responsive_styles'     => '7.1', // Saved as style @tablet / @mobile.
+		'button_width'          => '7.1', // style.dimensions.width of core/button.
 		'background_gradient'   => '7.1', // style.background.gradient, layered over the background image.
 		'responsive_css'        => '7.2', // style.@tablet.css / style.@mobile.css.
 	);

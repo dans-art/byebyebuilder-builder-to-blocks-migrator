@@ -111,6 +111,11 @@ final class WriteCommands {
 	 * theme templates (header, footer). Patterns from earlier runs are still
 	 * used (D82).
 	 *
+	 * [--download-fonts]
+	 * : Download Google Fonts the site uses and the target theme does not offer,
+	 * once, and store them in the Font Library (D93). Without it only font files
+	 * the builder keeps on the site are used.
+	 *
 	 * [--async]
 	 * : Queue the run in Action Scheduler instead of running it now.
 	 *
@@ -131,17 +136,18 @@ final class WriteCommands {
 		try {
 			$options = ConvertRun::normalize(
 				array(
-					'mode'         => $assoc_args['mode'] ?? '',
-					'custom_css'   => $assoc_args['custom-css'] ?? 'migrate',
-					'target_theme' => $assoc_args['target-theme'] ?? '',
-					'target_wp'    => $assoc_args['target-wp'] ?? '',
-					'post__in'     => self::csv( $assoc_args['post__in'] ?? '' ),
-					'post_type'    => self::csv( $assoc_args['post_type'] ?? '' ),
-					'status'       => self::csv( $assoc_args['status'] ?? '' ),
-					'builder'      => $assoc_args['builder'] ?? '',
-					'rescan'       => Utils\get_flag_value( $assoc_args, 'rescan', false ),
-					'dry_run'      => Utils\get_flag_value( $assoc_args, 'dry-run', false ),
-					'site_parts'   => ! Utils\get_flag_value( $assoc_args, 'content-only', false ),
+					'mode'           => $assoc_args['mode'] ?? '',
+					'custom_css'     => $assoc_args['custom-css'] ?? 'migrate',
+					'target_theme'   => $assoc_args['target-theme'] ?? '',
+					'target_wp'      => $assoc_args['target-wp'] ?? '',
+					'post__in'       => self::csv( $assoc_args['post__in'] ?? '' ),
+					'post_type'      => self::csv( $assoc_args['post_type'] ?? '' ),
+					'status'         => self::csv( $assoc_args['status'] ?? '' ),
+					'builder'        => $assoc_args['builder'] ?? '',
+					'rescan'         => Utils\get_flag_value( $assoc_args, 'rescan', false ),
+					'dry_run'        => Utils\get_flag_value( $assoc_args, 'dry-run', false ),
+					'download_fonts' => Utils\get_flag_value( $assoc_args, 'download-fonts', false ),
+					'site_parts'     => ! Utils\get_flag_value( $assoc_args, 'content-only', false ),
 				)
 			);
 		} catch ( \InvalidArgumentException $error ) {
@@ -192,6 +198,17 @@ final class WriteCommands {
 			'failed'  => 0,
 			'notes'   => array(),
 		);
+		$run->prepare( $posts );
+		$fonts = $run->fonts( $posts );
+		while ( ! $fonts['finished'] ) {
+			$fonts = $run->fonts( $posts, $fonts );
+		}
+		if ( array() !== $fonts['installed'] ) {
+			WP_CLI::log( sprintf( 'Fonts added to the theme: %s.', implode( ', ', $fonts['installed'] ) ) );
+		}
+		foreach ( $fonts['notes'] as $note ) {
+			WP_CLI::log( '  ' . $note );
+		}
 		if ( ! $run->converts_site_parts() ) {
 			WP_CLI::log( 'Content only: patterns and theme templates are left out.' );
 		} else {
@@ -205,6 +222,7 @@ final class WriteCommands {
 		$bar    = Utils\make_progress_bar( $dry_run ? 'Converting (dry run)' : 'Converting', count( $posts ) );
 		$rows   = array();
 		$totals = array(
+			'fonts'    => $fonts,
 			'patterns' => $patterns,
 			'theme'    => $theme,
 		);

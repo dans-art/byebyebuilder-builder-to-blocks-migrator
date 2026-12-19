@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Map;
 
+use ByeByeBuilder\Types\BuilderTypes;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -53,7 +55,7 @@ final class QueryArgs {
 			'perPage'  => $per_page > 0 ? $per_page : (int) get_option( 'posts_per_page', 10 ),
 			'pages'    => 0,
 			'offset'   => max( 0, $offset ),
-			'postType' => post_type_exists( $post_type ) ? $post_type : 'post',
+			'postType' => self::post_type( $post_type ),
 			'order'    => 'asc' === $order ? 'asc' : 'desc',
 			'orderBy'  => self::ORDER_BY[ $order_by ] ?? 'date',
 			'author'   => '',
@@ -76,12 +78,70 @@ final class QueryArgs {
 			$ids                         = array_values( array_unique( array_map( 'intval', (array) $ids ) ) );
 			$terms[ (string) $taxonomy ] = array_values( array_unique( array_merge( $terms[ (string) $taxonomy ] ?? array(), $ids ) ) );
 		}
-		$terms = array_filter( $terms );
+		$terms        = self::moved_terms( $post_type, array_filter( $terms ) );
+		$uses_include = $ctx->caps->has_feature( 'query_tax_include' );
 		if ( array() !== $terms ) {
-			$uses_include      = $ctx->caps->has_feature( 'query_tax_include' );
 			$query['taxQuery'] = $uses_include ? array( 'include' => $terms ) : $terms;
 		}
+		$skips_current = ! empty( $props['exclude_current'] );
+		if ( $skips_current && $ctx->caps->wp_at_least( '7.1' ) ) {
+			$query['excludeCurrent'] = true;
+		} elseif ( $skips_current ) {
+			$ctx->drop( 'query exclude current post' );
+		}
+		$others_terms = array_filter( (array) ( $props['not_term_ids'] ?? array() ) );
+		if ( array() !== $others_terms && $uses_include ) {
+			$query['taxQuery']['exclude'] = array_map( static fn( mixed $ids ): array => array_values( array_map( 'intval', (array) $ids ) ), $others_terms );
+		} elseif ( array() !== $others_terms ) {
+			$ctx->drop( 'query without terms' );
+		}
+		// Builder items that became posts (D94) stay out of the blog.
+		$others     = BuilderTypes::parent_terms();
+		$is_blog    = 'post' === $post_type && array() !== $others;
+		$can_filter = $uses_include && ! isset( $terms['category'] );
+		if ( $is_blog && $can_filter ) {
+			$query['taxQuery']['exclude']['category'] = $others;
+		}
 		return $query;
+	}
+
+	/**
+	 * Post type of the query: builder types that become posts (D94) are queried as posts.
+	 *
+	 * @param string $post_type Post type in the builder.
+	 */
+	private static function post_type( string $post_type ): string {
+		$is_moved = BuilderTypes::parent_term( $post_type ) > 0;
+		if ( $is_moved ) {
+			return BuilderTypes::target( $post_type );
+		}
+		return post_type_exists( $post_type ) ? $post_type : 'post';
+	}
+
+	/**
+	 * Terms of the query after builder types became posts (D94): their terms'
+	 * new categories and tags, or else the category all items of the type share.
+	 *
+	 * @param string                         $post_type Post type in the builder.
+	 * @param array<string, array<int, int>> $terms     Taxonomy → term IDs.
+	 * @return array<string, array<int, int>>
+	 */
+	private static function moved_terms( string $post_type, array $terms ): array {
+		$parent = BuilderTypes::parent_term( $post_type );
+		if ( 0 === $parent ) {
+			return $terms;
+		}
+		$moved = array();
+		foreach ( $terms as $taxonomy => $ids ) {
+			$target = BuilderTypes::taxonomy( $taxonomy );
+			foreach ( $ids as $id ) {
+				$new = BuilderTypes::term( $taxonomy, $id );
+				if ( $new > 0 ) {
+					$moved[ $target ][] = $new;
+				}
+			}
+		}
+		return isset( $moved['category'] ) ? $moved : $moved + array( 'category' => array( $parent ) );
 	}
 
 	/**

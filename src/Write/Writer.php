@@ -13,6 +13,7 @@ use ByeByeBuilder\Convert\ConversionResult;
 use ByeByeBuilder\Data\Items;
 use ByeByeBuilder\Log\Logger;
 use ByeByeBuilder\Source\SourceAdapter;
+use ByeByeBuilder\Types\BuilderTypes;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -95,11 +96,13 @@ final class Writer {
 	public function overwrite( \WP_Post $post, ConversionResult $result ): int {
 		self::require_valid( $result );
 		$snapshot = Snapshot::take( $post, $this->adapter );
-		$item_id  = Items::add( $this->run_id, 'post', $post->ID, 'converting', $result->report(), $snapshot->columns() );
+		$report   = $result->report() + $this->type_change( $post );
+		$item_id  = Items::add( $this->run_id, 'post', $post->ID, 'converting', $report, $snapshot->columns() );
 		$this->log_snapshot( 'snapshot.create', $post->ID, $item_id );
 		try {
 			$hash = $this->write_content( $post->ID, $result->markup, $item_id, 'overwrite' );
 			$this->switch_off_builder( $post->ID, $item_id );
+			$this->change_type( $post, $report, $item_id );
 		} catch ( \Throwable $error ) {
 			$this->fail( $item_id, $post->ID, $error, $snapshot );
 			throw $error;
@@ -124,8 +127,8 @@ final class Writer {
 
 	/**
 	 * Phase A – Freeze (D14): snapshot, write the frozen markup, switch the
-	 * builder off. Elementor landing pages become pages, as they are never
-	 * deleted and their post type goes with Elementor (§10).
+	 * builder off. Content in a post type of the builder gets a regular one, as
+	 * it is never deleted and its post type goes with the builder (§10, D94).
 	 *
 	 * @param \WP_Post $post   Post.
 	 * @param string   $markup Block markup.
@@ -136,9 +139,8 @@ final class Writer {
 	public function freeze( \WP_Post $post, string $markup, string $reason ): int {
 		$snapshot = Snapshot::take( $post, $this->adapter );
 		$report   = array(
-			'reason'           => $reason,
-			'post_type_before' => $post->post_type,
-		);
+			'reason' => $reason,
+		) + $this->type_change( $post );
 		$item_id  = Items::add( $this->run_id, 'post', $post->ID, 'freezing', $report, $snapshot->columns() );
 		$this->log_snapshot( 'snapshot.create', $post->ID, $item_id );
 		try {
@@ -146,10 +148,7 @@ final class Writer {
 			if ( 'builder' === $reason ) {
 				$this->switch_off_builder( $post->ID, $item_id );
 			}
-			$is_landing_page = 'e-landing-page' === $post->post_type;
-			if ( $is_landing_page ) {
-				$this->set_post_type( $post->ID, 'page', $item_id );
-			}
+			$this->change_type( $post, $report, $item_id );
 		} catch ( \Throwable $error ) {
 			$this->fail( $item_id, $post->ID, $error, $snapshot );
 			throw $error;
@@ -169,6 +168,43 @@ final class Writer {
 		 */
 		do_action( 'byebyebuilder_post_frozen', $post->ID, $item_id );
 		return $item_id;
+	}
+
+	/**
+	 * What changes when a post is in a post type of the builder (D94):
+	 * old type, added terms and both addresses. Empty for other posts.
+	 *
+	 * @param \WP_Post $post Post.
+	 * @return array<string, mixed>
+	 */
+	private function type_change( \WP_Post $post ): array {
+		if ( '' === BuilderTypes::target( $post->post_type ) ) {
+			return array();
+		}
+		return array(
+			'post_type_before' => $post->post_type,
+			'terms_added'      => BuilderTypes::terms_for( $post->ID, $this->run_id ),
+			'url_before'       => (string) get_permalink( $post ),
+			'url_after'        => BuilderTypes::new_permalink( $post ),
+		);
+	}
+
+	/**
+	 * Gives a post of a builder's post type its regular type and terms.
+	 *
+	 * @param \WP_Post             $post    Post before the change.
+	 * @param array<string, mixed> $report  Item report (see type_change()).
+	 * @param int                  $item_id Item ID.
+	 */
+	private function change_type( \WP_Post $post, array $report, int $item_id ): void {
+		$target = BuilderTypes::target( $post->post_type );
+		if ( '' === $target ) {
+			return;
+		}
+		$this->set_post_type( $post->ID, $target, $item_id );
+		foreach ( (array) ( $report['terms_added'] ?? array() ) as $taxonomy => $terms ) {
+			wp_set_object_terms( $post->ID, $terms, (string) $taxonomy, true );
+		}
 	}
 
 	/**
@@ -244,11 +280,13 @@ final class Writer {
 			throw new \RuntimeException( sprintf( 'Item %d is not an applicable copy.', $item_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Integer.
 		}
 		$snapshot = Snapshot::take( $original, $this->adapter );
-		Items::update( $item_id, $snapshot->columns() );
+		$report   = (array) ( $item['report'] ?? array() ) + $this->type_change( $original );
+		Items::update( $item_id, $snapshot->columns() + array( 'report' => $report ) );
 		$this->log_snapshot( 'snapshot.create', $original->ID, $item_id );
 		try {
 			$hash = $this->write_content( $original->ID, Snapshot::raw_content( $copy->ID ), $item_id, 'apply' );
 			$this->switch_off_builder( $original->ID, $item_id );
+			$this->change_type( $original, $report, $item_id );
 		} catch ( \Throwable $error ) {
 			// The item stays `copied`, whose restore only trashes the copy, so the original is put back here.
 			$this->roll_back( $original->ID, $item_id, $snapshot );
@@ -306,6 +344,9 @@ final class Writer {
 		$snapshot->restore_meta( $post_id, $this->adapter );
 		$type_before = (string) ( ( (array) ( $item['report'] ?? array() ) )['post_type_before'] ?? '' );
 		if ( '' !== $type_before ) {
+			foreach ( (array) ( $item['report']['terms_added'] ?? array() ) as $taxonomy => $terms ) {
+				wp_remove_object_terms( $post_id, array_map( 'intval', (array) $terms ), (string) $taxonomy );
+			}
 			$this->set_post_type( $post_id, $type_before, $item_id );
 		}
 		clean_post_cache( $post_id );
@@ -434,7 +475,7 @@ final class Writer {
 		$copy_id = wp_insert_post(
 			wp_slash(
 				array(
-					'post_type'      => $post->post_type,
+					'post_type'      => '' !== BuilderTypes::target( $post->post_type ) ? BuilderTypes::target( $post->post_type ) : $post->post_type,
 					'post_status'    => 'draft',
 					/* translators: %s: original title. */
 					'post_title'     => sprintf( __( '%s (Blocks)', 'byebyebuilder' ), $post->post_title ),
@@ -464,11 +505,16 @@ final class Writer {
 				)
 			) + array( 'after_hash' => self::hash( Snapshot::raw_content( $copy_id ) ) )
 		);
-		foreach ( get_object_taxonomies( $post->post_type ) as $taxonomy ) {
+		// Terms of a builder's post type are replaced by categories and tags below.
+		$is_builders = '' !== BuilderTypes::target( $post->post_type );
+		foreach ( $is_builders ? array() : get_object_taxonomies( $post->post_type ) as $taxonomy ) {
 			$terms = wp_get_object_terms( $post->ID, $taxonomy, array( 'fields' => 'ids' ) );
 			if ( is_array( $terms ) && array() !== $terms ) {
 				wp_set_object_terms( $copy_id, array_map( 'intval', $terms ), $taxonomy );
 			}
+		}
+		foreach ( BuilderTypes::terms_for( $post->ID, $this->run_id ) as $taxonomy => $terms ) {
+			wp_set_object_terms( $copy_id, $terms, $taxonomy );
 		}
 		$this->copy_meta( $post->ID, $copy_id, $item_id );
 		clean_post_cache( $copy_id );

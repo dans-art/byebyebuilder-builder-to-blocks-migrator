@@ -9,7 +9,9 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Tests;
 
-use ByeByeBuilder\Source\Avada\AvadaAdapter;
+use ByeByeBuilder\Source\Avada\AvadaDynamic;
+use ByeByeBuilder\Source\Avada\AvadaGlobals;
+use ByeByeBuilder\Source\Avada\AvadaOptions;
 use ByeByeBuilder\Source\Elementor\ElementorAdapter;
 use PHPUnit\Framework\TestCase;
 
@@ -19,27 +21,33 @@ use PHPUnit\Framework\TestCase;
 final class SiteDataTest extends TestCase {
 
 	public function test_avada_site_url_link_is_written_into_the_element(): void {
-		$method = new \ReflectionMethod( AvadaAdapter::class, 'resolve_site_data' );
-		$params = array(
+		$options = new AvadaOptions( array(), new AvadaGlobals( array() ) );
+		$params  = array(
 			'link'            => array( 'data' => 'site_url' ),
 			'element_content' => array(
 				'data'   => 'site_title',
 				'before' => '» ',
 			),
 		);
-		$item   = $method->invoke(
-			null,
+		$item    = AvadaDynamic::resolve_site_data(
 			array(
 				'tag'   => 'fusion_imageframe',
 				'atts'  => array( 'dynamic_params' => base64_encode( (string) wp_json_encode( $params ) ) ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
 				'inner' => '',
-			)
+			),
+			$options
 		);
 		$this->assertSame( home_url( '/' ), $item['atts']['link'] );
-		$this->assertSame( esc_html( '» ' . get_bloginfo( 'name' ) ), $item['inner'] );
+		$this->assertSame( '» ' . html_entity_decode( get_bloginfo( 'name' ), ENT_QUOTES ), html_entity_decode( $item['inner'], ENT_QUOTES ) );
 		$this->assertSame( '', $item['atts']['dynamic_params'], 'nothing dynamic is left' );
 
-		$other = $method->invoke( null, array( 'atts' => array( 'dynamic_params' => base64_encode( (string) wp_json_encode( array( 'link' => array( 'data' => 'post_permalink' ) ) ) ) ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+		$other = AvadaDynamic::resolve_site_data(
+			array(
+				'tag'  => 'fusion_button',
+				'atts' => array( 'dynamic_params' => base64_encode( (string) wp_json_encode( array( 'link' => array( 'data' => 'post_permalink' ) ) ) ) ),
+			),
+			$options
+		); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
 		$this->assertNotSame( '', $other['atts']['dynamic_params'], 'post data stays dynamic' );
 	}
 

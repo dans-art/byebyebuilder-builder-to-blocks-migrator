@@ -203,6 +203,10 @@ export default function App() {
 	const [ siteParts, setSiteParts ] = useState( () =>
 		restore( 'siteParts', true )
 	);
+	// Missing Google Fonts are only fetched when the user turns it on (D93).
+	const [ downloadFonts, setDownloadFonts ] = useState( () =>
+		restore( 'downloadFonts', false )
+	);
 	const [ runId, setRunId ] = useState( null );
 	// Run of the current Complete removal phase (freeze, finalise, cleanup).
 	const [ phaseRunId, setPhaseRunId ] = useState( null );
@@ -305,6 +309,7 @@ export default function App() {
 			mode,
 			customCss,
 			siteParts,
+			downloadFonts,
 			extensions,
 		} );
 	}, [
@@ -321,6 +326,7 @@ export default function App() {
 		mode,
 		customCss,
 		siteParts,
+		downloadFonts,
 		extensions,
 	] );
 
@@ -372,6 +378,7 @@ export default function App() {
 			post__in: picked.map( Number ),
 			wizard_mode: wizardMode,
 			site_parts: wizardMode === 'removal' || siteParts,
+			download_fonts: downloadFonts,
 			extensions,
 		} );
 		setRunId( created.id );
@@ -393,6 +400,7 @@ export default function App() {
 		setPicked( [] );
 		setBackup( false );
 		setSiteParts( true );
+		setDownloadFonts( false );
 		setExtensions( {} );
 		setStep( 'welcome' );
 	};
@@ -496,6 +504,8 @@ export default function App() {
 					setMode={ setMode }
 					customCss={ customCss }
 					setCustomCss={ setCustomCss }
+					downloadFonts={ downloadFonts }
+					setDownloadFonts={ setDownloadFonts }
 					onStart={ start }
 					onBack={ back }
 				/>

@@ -61,7 +61,7 @@ final class ElementorProGateTest extends TestCase {
 			$this->assertTrue( ElementorElements::is_pro_converted( $widget ), $widget );
 		}
 		$this->assertTrue( ElementorElements::is_pro_converted( 'slides' ), 'Pro converts content sliders (D76)' );
-		$this->assertFalse( ElementorElements::is_pro_converted( 'testimonial-carousel' ), 'not converted by Pro either' );
+		$this->assertFalse( ElementorElements::is_pro_converted( 'countdown' ), 'not converted by Pro either' );
 	}
 
 	/**

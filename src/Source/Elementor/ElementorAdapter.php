@@ -13,6 +13,9 @@ namespace ByeByeBuilder\Source\Elementor;
 use ByeByeBuilder\Cleanup\Inventory;
 use ByeByeBuilder\Convert\HtmlTree;
 use ByeByeBuilder\Detect\DetectResult;
+use ByeByeBuilder\Fonts\ElementorFonts;
+use ByeByeBuilder\Fonts\FontUsage;
+use ByeByeBuilder\Fonts\TemplatePosts;
 use ByeByeBuilder\IR\Document;
 use ByeByeBuilder\IR\Node;
 use ByeByeBuilder\IR\SourceInfo;
@@ -88,6 +91,13 @@ final class ElementorAdapter implements SourceAdapter {
 	 * @var array<string, array<string, mixed>>|null
 	 */
 	private ?array $kit_typography = null;
+
+	/**
+	 * Defaults of the widget types.
+	 *
+	 * @var ElementorDefaults|null
+	 */
+	private ?ElementorDefaults $defaults = null;
 
 	/**
 	 * Atomic (V4) element reader.
@@ -242,7 +252,9 @@ final class ElementorAdapter implements SourceAdapter {
 				static fn(): string => (string) \Elementor\Plugin::$instance->frontend->get_builder_content( $subject->ID, false )
 			);
 		}
-		return self::element_html( $this->rendered[ $subject->ID ], $id );
+		$html = self::element_html( $this->rendered[ $subject->ID ], $id );
+		// Elementor's stylesheet gives its icons their size; without it they would fill the page.
+		return (string) preg_replace( '/<svg(?![^>]*\swidth=)(?=[^>]*\be-font-icon-svg\b)/', '<svg width="1em" height="1em"', $html );
 	}
 
 	/**
@@ -332,6 +344,14 @@ final class ElementorAdapter implements SourceAdapter {
 			if ( ! is_array( $element ) ) {
 				continue;
 			}
+			$own          = (array) ( $element['settings'] ?? array() );
+			$is_shape     = in_array( $element['widgetType'] ?? '', array( 'spacer', 'icon', 'divider' ), true ) && empty( $own['link']['url'] );
+			$is_placed    = in_array( $own['_position'] ?? '', array( 'absolute', 'fixed' ), true );
+			$takes_no_row = $is_shape && $is_placed;
+			if ( $takes_no_row ) {
+				// A decoration behind other elements: it takes no space of its own.
+				continue;
+			}
 			$here    = '' === $path ? (string) $index : $path . '/' . $index;
 			$node    = $this->node( $element, $here );
 			$nodes[] = apply_filters( 'byebyebuilder_ir_node', $node, 'elementor' );
@@ -353,11 +373,23 @@ final class ElementorAdapter implements SourceAdapter {
 		if ( $is_atomic ) {
 			return $this->atomic()->node( $element, $path, $this->version );
 		}
-		$settings      = self::resolve_site_tags( $this->resolve_globals( (array) ( $element['settings'] ?? array() ) ) );
-		$source        = new SourceInfo( 'elementor', $name, (string) ( $element['id'] ?? '' ), $this->version );
-		$styles        = ElementorStyles::styles( $settings );
-		$vis           = ElementorStyles::visibility( $settings );
-		$class_spacing = 'container' === $el_type ? $this->yield_to_class_css( $settings, $styles ) : array();
+		$settings   = self::resolve_site_tags( $this->resolve_globals( (array) ( $element['settings'] ?? array() ) ) );
+		$stands_for = $this->stands_for( $widget, $settings );
+		if ( '' !== $stands_for ) {
+			$widget                  = $stands_for;
+			$name                    = $stands_for;
+			$settings['__dynamic__'] = array();
+		}
+		$settings     = $this->defaults()->apply( $widget, $settings );
+		$source       = new SourceInfo( 'elementor', $name, (string) ( $element['id'] ?? '' ), $this->version );
+		$is_container = 'container' === $el_type;
+		$settings     = $is_container ? $this->defaults()->container( $settings ) : $settings;
+		$styles       = ElementorStyles::styles( ElementorLook::own_settings( $widget, $settings ) );
+		$vis          = ElementorStyles::visibility( $settings );
+		if ( $is_container ) {
+			ElementorStyles::drop_zero_padding( $styles );
+		}
+		$class_spacing = $is_container ? $this->yield_to_class_css( $settings, $styles ) : array();
 		$children      = (array) ( $element['elements'] ?? array() );
 
 		if ( 'counter' === $widget ) {
@@ -372,10 +404,16 @@ final class ElementorAdapter implements SourceAdapter {
 			$gap = ElementorStyles::scalar( $settings['column_gap'] ?? null );
 			$styles->set_custom_css( 'selector { columns: ' . $columns . ';' . ( '' !== $gap ? ' column-gap: ' . $gap . ';' : '' ) . ' }' );
 		}
-		$type  = $this->type( $el_type, $widget );
+		$type = $this->type( $el_type, $widget );
+		// A title with a text tag (p, div, span) is a paragraph.
+		$is_text_tag = 'heading' === $type && in_array( $settings['header_size'] ?? '', array( 'p', 'div', 'span' ), true );
+		if ( $is_text_tag ) {
+			$type               = 'text';
+			$settings['editor'] = self::title_text( $settings );
+		}
 		$props = $this->props( $type, $widget, $settings );
 		// Containers are boxed unless set to full width; inside a narrower parent the box has no effect.
-		$is_boxed = 'container' === $el_type && 'full' !== ( $settings['content_width'] ?? '' );
+		$is_boxed = $is_container && 'full' !== ( $settings['content_width'] ?? '' );
 		if ( $is_boxed ) {
 			$props['content_size'] = $this->boxed_width( $settings );
 		}
@@ -401,7 +439,13 @@ final class ElementorAdapter implements SourceAdapter {
 		 */
 		$props = (array) apply_filters( 'byebyebuilder_elementor_props', $props, $type, $widget, $settings, $element );
 		$this->user_attributes( $settings, $props );
-
+		$is_built_box = 'container' === $type && 'widget' === $el_type;
+		if ( $is_built_box ) {
+			// A widget made of boxes is as wide as set under Advanced → Width.
+			$props['width']        = self::element_width( $settings, '' );
+			$props['tablet_width'] = self::element_width( $settings, '_tablet' );
+			$props['mobile_width'] = self::element_width( $settings, '_mobile' );
+		}
 		if ( array() !== $class_spacing ) {
 			$props['class_spacing'] = $class_spacing;
 		}
@@ -416,6 +460,12 @@ final class ElementorAdapter implements SourceAdapter {
 		if ( $needs_bbb_pro ) {
 			$props['needs_bbb_pro'] = true;
 		}
+		$background   = (string) ( $settings['__dynamic__']['background_image'] ?? '' );
+		$has_featured = $is_container && str_contains( $background, 'name="post-featured-image"' );
+		if ( $has_featured ) {
+			$props['featured_background'] = true;
+			unset( $settings['__dynamic__']['background_image'] );
+		}
 		$has_dynamic = ! empty( $settings['__dynamic__'] );
 		$is_layout   = in_array( $type, array( 'container', 'columns', 'column' ), true );
 		// Theme widgets read the current post by design; their dynamic tags are not frozen (D50).
@@ -428,16 +478,18 @@ final class ElementorAdapter implements SourceAdapter {
 			$type                  = 'dynamic';
 		}
 
-		$child_nodes  = $this->child_nodes( $type, $el_type, $children, $path, $source );
-		$is_container = 'container' === $el_type;
-		if ( $is_container ) {
-			$child_nodes = self::child_widths( $settings, $child_nodes );
-		}
+		$child_nodes = $this->child_nodes( $type, $el_type, $children, $path, $source );
 		// Core flex layouts have no reverse direction: the children change places instead.
 		$direction   = (string) ( $settings['flex_direction'] ?? '' );
 		$is_reverse  = str_ends_with( $direction, '-reverse' );
 		$is_grid     = 'grid' === ( $settings['container_type'] ?? '' );
 		$is_reversed = $is_container && $is_reverse && ! $is_grid;
+		if ( $is_container ) {
+			$props      += self::viewport_order( $settings, $is_reversed );
+			$child_nodes = self::ordered( $child_nodes, $props );
+			$child_nodes = self::floating_child( $settings, $child_nodes, $props );
+			$child_nodes = self::child_widths( $settings, $child_nodes );
+		}
 		if ( $is_reversed ) {
 			// A reversed column does not wrap into lines: only a row reverses line by line.
 			$is_row      = 'row-reverse' === $direction;
@@ -449,19 +501,17 @@ final class ElementorAdapter implements SourceAdapter {
 		$node = new Node( $type, $source, $props, $styles, $vis, $child_nodes, $element, $path );
 		if ( $is_reversed ) {
 			$node->add_note( 'reversed direction shown by reversing the order of the elements' );
-			$has_viewport_order = false;
-			foreach ( array( 'flex_direction_tablet', 'flex_direction_mobile' ) as $key ) {
-				$viewport_direction = (string) ( $settings[ $key ] ?? '' );
-				$is_set             = '' !== $viewport_direction;
-				$keeps_order        = ! str_ends_with( $viewport_direction, '-reverse' );
-				$has_viewport_order = $has_viewport_order || ( $is_set && $keeps_order );
-			}
-			if ( $has_viewport_order ) {
-				$node->add_note( 'tablet/mobile direction is not reversed in the original: the order there is reversed too' );
+			$is_row_of_boxes = ! empty( $props['flip_tablet'] ) || ! empty( $props['flip_mobile'] );
+			if ( $is_row_of_boxes ) {
+				$node->add_note( 'order on tablets or phones differs from the desktop' );
 			}
 		}
 		if ( $has_dynamic ) {
 			$node->add_note( $is_layout ? 'dynamic setting dropped' : 'dynamic content frozen' );
+		}
+		$opened_popup = str_contains( (string) ( $element['settings']['__dynamic__']['link'] ?? '' ), 'name="popup"' );
+		if ( $opened_popup ) {
+			$node->add_note( 'opened a popup: blocks have none, add a link' );
 		}
 		if ( $needs_bbb_pro ) {
 			$node->add_note( Pro::NOTE );
@@ -478,6 +528,61 @@ final class ElementorAdapter implements SourceAdapter {
 			}
 		}
 		return $node;
+	}
+
+	/**
+	 * A plain widget filled with a detail of the post by a dynamic tag, and the
+	 * theme widget that shows the same.
+	 */
+	private const STANDS_FOR = array(
+		'heading'     => array(
+			'post-title'    => 'theme-post-title',
+			'page-title'    => 'theme-page-title',
+			'archive-title' => 'theme-archive-title',
+		),
+		'image'       => array(
+			'post-featured-image' => 'theme-post-featured-image',
+			'site-logo'           => 'theme-site-logo',
+		),
+		'text-editor' => array(
+			'archive-description' => 'theme-archive-description',
+			'post-excerpt'        => 'theme-post-excerpt',
+			'post-content'        => 'theme-post-content',
+		),
+	);
+
+	/**
+	 * The theme widget a widget stands for through its dynamic tag, or ''.
+	 *
+	 * @param string               $widget   Widget type.
+	 * @param array<string, mixed> $settings Settings.
+	 */
+	private function stands_for( string $widget, array $settings ): string {
+		$key  = array(
+			'heading'     => 'title',
+			'image'       => 'image',
+			'text-editor' => 'editor',
+		)[ $widget ] ?? '';
+		$tag  = (string) ( $settings['__dynamic__'][ $key ] ?? '' );
+		$name = preg_match( '/\bname="([^"]+)"/', $tag, $found ) ? $found[1] : '';
+		// Words around the value have no place in the block.
+		$options   = preg_match( '/\bsettings="([^"]*)"/', $tag, $encoded ) ? json_decode( urldecode( $encoded[1] ), true ) : array();
+		$has_words = is_array( $options ) && '' !== trim( (string) ( $options['before'] ?? '' ) . (string) ( $options['after'] ?? '' ) );
+		$theme     = self::STANDS_FOR[ $widget ][ $name ] ?? '';
+		$is_known  = '' !== $theme && ! $has_words && 'unknown' !== $this->type( 'widget', $theme );
+		return $is_known ? $theme : '';
+	}
+
+	/**
+	 * A title as paragraph text, with its link.
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 */
+	private static function title_text( array $settings ): string {
+		$text = trim( (string) ( $settings['title'] ?? '' ) );
+		$url  = (string) ( $settings['link']['url'] ?? '' );
+		$text = '' !== $url ? '<a href="' . esc_url( $url ) . '">' . $text . '</a>' : $text;
+		return '' !== $text ? '<p>' . $text . '</p>' : '';
 	}
 
 	/**
@@ -651,6 +756,106 @@ final class ElementorAdapter implements SourceAdapter {
 			'flex-end', 'end'         => 'flex-start',
 			default                   => $justify,
 		};
+	}
+
+	/**
+	 * Direction of a container on tablets and phones (each takes over the
+	 * larger screen's), and whether its order there differs from the desktop's.
+	 *
+	 * @param array<string, mixed> $settings    Settings.
+	 * @param bool                 $is_reversed The children are written in reverse.
+	 * @return array<string, mixed>
+	 */
+	private static function viewport_order( array $settings, bool $is_reversed ): array {
+		$direction = (string) ( $settings['flex_direction'] ?? '' );
+		$props     = array();
+		foreach ( array( 'tablet', 'mobile' ) as $state ) {
+			$own       = (string) ( $settings[ 'flex_direction_' . $state ] ?? '' );
+			$direction = '' !== $own ? $own : $direction;
+			$is_back   = str_ends_with( $direction, '-reverse' );
+
+			$props[ 'direction_' . $state ] = $direction;
+			$props[ 'flip_' . $state ]      = $is_back !== $is_reversed;
+		}
+		return $props;
+	}
+
+	/**
+	 * Children in the order set under Advanced → Layout → Order. Rows can show
+	 * them the other way round on small screens; other orders stay as they are.
+	 *
+	 * @param array<int, Node>     $children Child nodes.
+	 * @param array<string, mixed> $props    Props of the container, gets flip_tablet and flip_mobile.
+	 * @return array<int, Node>
+	 */
+	private static function ordered( array $children, array &$props ): array {
+		$children = array_values( $children );
+		$place    = static function ( Node $child, array $devices ): int {
+			$place = 0;
+			foreach ( $devices as $device ) {
+				$own   = (string) ( $child->raw['settings'][ '_flex_order' . $device ] ?? '' );
+				$place = array(
+					'start' => -1,
+					'end'   => 1,
+				)[ $own ] ?? $place;
+			}
+			return $place;
+		};
+		$sorted   = static function ( array $nodes, array $devices ) use ( $place ): array {
+			uasort( $nodes, static fn( Node $a, Node $b ): int => $place( $a, $devices ) <=> $place( $b, $devices ) );
+			return $nodes;
+		};
+		$children = array_values( $sorted( $children, array( '' ) ) );
+		$reverse  = array_reverse( array_keys( $children ) );
+		foreach ( array(
+			'tablet' => array( '', '_tablet' ),
+			'mobile' => array( '', '_tablet', '_mobile' ),
+		) as $state => $devices ) {
+			$is_turned = count( $children ) > 1 && array_keys( $sorted( $children, $devices ) ) === $reverse;
+			if ( $is_turned ) {
+				$props[ 'flip_' . $state ] = empty( $props[ 'flip_' . $state ] );
+			}
+		}
+		return $children;
+	}
+
+	/**
+	 * A lone box placed freely over its container: blocks have no such place,
+	 * but it can start at the same height.
+	 *
+	 * @param array<string, mixed> $settings Settings of the container.
+	 * @param array<int, Node>     $children Child nodes.
+	 * @param array<string, mixed> $props    Props of the container.
+	 * @return array<int, Node>
+	 */
+	private static function floating_child( array $settings, array $children, array &$props ): array {
+		$child       = 1 === count( $children ) ? reset( $children ) : null;
+		$own         = (array) ( $child?->raw['settings'] ?? array() );
+		$is_floating = null !== $child && 'container' === $child->type && 'absolute' === ( $own['position'] ?? '' );
+		$from_top    = 'end' !== ( $own['_offset_orientation_v'] ?? 'start' );
+		if ( ! $is_floating || ! $from_top ) {
+			return $children;
+		}
+		$height = '';
+		$offset = '';
+		foreach ( array(
+			'base'   => '',
+			'tablet' => '_tablet',
+			'mobile' => '_mobile',
+		) as $state => $suffix ) {
+			$height = self::or_default( ElementorStyles::scalar( $settings[ 'min_height' . $suffix ] ?? null ), $height );
+			$offset = self::or_default( ElementorStyles::scalar( $own[ '_offset_y' . $suffix ] ?? null ), $offset );
+			$is_px  = str_ends_with( $offset, 'px' );
+			$is_of  = str_ends_with( $offset, '%' ) && str_ends_with( $height, 'px' );
+			if ( ! $is_px && ! $is_of ) {
+				return $children;
+			}
+			$space = $is_px ? (float) $offset : (float) $offset / 100 * (float) $height;
+			// Inside the box: a margin would move the container itself.
+			$child->styles->set( $state, 'spacing.padding.top', round( $space ) . 'px' );
+		}
+		$props['justify'] = 'flex-start';
+		return $children;
 	}
 
 	/**
@@ -857,6 +1062,7 @@ final class ElementorAdapter implements SourceAdapter {
 		if ( ! $is_row ) {
 			return array_map( static fn( Node $child ): Node => self::column_child_width( $settings, $child ), $child_nodes );
 		}
+		$child_nodes = self::boxed_row( $child_nodes );
 		// A row of two or more containers becomes columns, which read the container widths themselves.
 		$has_several     = count( $child_nodes ) >= 2;
 		$only_boxes      = array() === array_filter( $child_nodes, static fn( Node $child ): bool => 'container' !== $child->type );
@@ -883,13 +1089,17 @@ final class ElementorAdapter implements SourceAdapter {
 				// A container's own width (Layout → Width) sizes it in the row too.
 				$box_width = $is_box && '' === $own_mode ? ElementorStyles::scalar( $child_settings[ 'width' . $suffix ] ?? null ) : '';
 				$uses_box  = ! $has_size && '' !== $box_width;
-				if ( $uses_box ) {
-					$width    = $box_width;
+				$is_phone  = $is_box && 'mobile' === $state;
+				if ( $uses_box || ( $is_phone && ! $has_size ) ) {
+					// Containers are as wide as the row on phones, unless set.
+					$width    = $uses_box ? $box_width : '100%';
 					$has_size = true;
 				}
 				if ( $has_size ) {
 					$child->styles->set( $state, 'layout.selfStretch', 'fixed' );
 					$child->styles->set( $state, 'layout.flexSize', $width );
+				} elseif ( 'base' === $state && ! $is_box && 'grow' === ( $child_settings['_flex_size'] ?? '' ) ) {
+					$child->styles->set( $state, 'layout.selfStretch', 'fill' );
 				} elseif ( $is_fit && ( 'base' === $state || '' !== $own_mode ) ) {
 					$child->styles->set( $state, 'layout.selfStretch', 'fit' );
 				}
@@ -899,51 +1109,141 @@ final class ElementorAdapter implements SourceAdapter {
 	}
 
 	/**
+	 * A row of boxes and elements with a known width: the elements get a box
+	 * too, so that the row becomes columns that stack on small screens.
+	 *
+	 * @param array<int, Node> $child_nodes Child nodes.
+	 * @return array<int, Node>
+	 */
+	private static function boxed_row( array $child_nodes ): array {
+		$boxes = array_filter( $child_nodes, static fn( Node $child ): bool => 'container' === $child->type );
+		$count = count( $boxes );
+		if ( 0 === $count || count( $child_nodes ) === $count ) {
+			return $child_nodes;
+		}
+		$wrapped = array();
+		foreach ( $child_nodes as $child ) {
+			if ( 'container' === $child->type ) {
+				$wrapped[] = $child;
+				continue;
+			}
+			$settings = (array) ( $child->raw['settings'] ?? array() );
+			$widths   = array(
+				'width'        => self::element_width( $settings, '' ),
+				'tablet_width' => self::element_width( $settings, '_tablet' ),
+				'mobile_width' => self::element_width( $settings, '_mobile' ),
+			);
+			$is_image = 'image' === $child->type;
+			foreach ( $widths as $key => $width ) {
+				$own            = $is_image ? ElementorStyles::scalar(
+					$settings[ 'width' . array(
+						'width'        => '',
+						'tablet_width' => '_tablet',
+						'mobile_width' => '_mobile',
+					)[ $key ] ] ?? null
+				) : '';
+				$uses_own       = '' === $width && ( str_ends_with( $own, 'px' ) || '100%' === $own );
+				$widths[ $key ] = $uses_own ? $own : $width;
+			}
+			if ( '' === $widths['width'] ) {
+				return $child_nodes;
+			}
+			$source    = new SourceInfo( $child->source->builder, $child->source->element, $child->source->id . '-box', $child->source->version );
+			$wrapped[] = new Node(
+				'container',
+				$source,
+				array(
+					'layout'     => 'flex',
+					'direction'  => 'column',
+					'self_align' => (string) ( $settings['_flex_align_self'] ?? '' ),
+					'no_shrink'  => in_array( $settings['_flex_size'] ?? '', array( 'none', 'grow' ), true ),
+				) + $widths,
+				visibility: $child->visibility,
+				children: array( $child ),
+				path: $child->path
+			);
+		}
+		return $wrapped;
+	}
+
+	/**
+	 * Width of an element set under Advanced → Width on one screen, '' when unset.
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @param string               $suffix   '', _tablet or _mobile.
+	 */
+	private static function element_width( array $settings, string $suffix ): string {
+		$mode = (string) ( $settings[ '_element_width' . $suffix ] ?? '' );
+		$mode = '' !== $mode ? $mode : (string) ( $settings['_element_width'] ?? '' );
+		return match ( $mode ) {
+			'inherit' => '100%',
+			'initial' => ElementorStyles::scalar( $settings[ '_element_custom_width' . $suffix ] ?? null ),
+			default   => '',
+		};
+	}
+
+	/**
 	 * A custom-width child of a column container: wrapped in a box whose content
 	 * width is the child's width, aligned by the child's (or the container's)
-	 * cross-axis alignment. Core has no per-viewport content width, so tablet
-	 * and mobile widths are reported; inline (auto) widths are reported too.
+	 * cross-axis alignment, per screen size. Inline (auto) widths are reported.
 	 *
 	 * @param array<string, mixed> $settings Container settings.
 	 * @param Node                 $child    Child node.
 	 */
 	private static function column_child_width( array $settings, Node $child ): Node {
 		$child_settings = (array) ( $child->raw['settings'] ?? array() );
-		$mode           = (string) ( $child_settings['_element_width'] ?? '' );
-		$width          = ElementorStyles::scalar( $child_settings['_element_custom_width'] ?? null );
-		$is_custom      = 'initial' === $mode && '' !== $width;
-		$is_fit         = 'auto' === $mode;
-		$viewport_modes = array_filter( array( $child_settings['_element_width_tablet'] ?? '', $child_settings['_element_width_mobile'] ?? '' ) );
-		$viewport_sizes = array_filter(
-			array(
-				ElementorStyles::scalar( $child_settings['_element_custom_width_tablet'] ?? null ),
-				ElementorStyles::scalar( $child_settings['_element_custom_width_mobile'] ?? null ),
-			)
-		);
-		$has_viewport   = array() !== $viewport_modes || array() !== $viewport_sizes;
-		if ( $is_fit || $has_viewport ) {
-			$child->styles->add_effect( 'element_width', $is_fit ? 'element width' : 'element width per viewport' );
+		$is_box         = 'container' === $child->type && 'container' === $child->source->element;
+		$sizes          = array();
+		$has_fit        = false;
+		$mode           = '';
+		foreach ( array(
+			'content_size'        => '',
+			'content_size_tablet' => '_tablet',
+			'content_size_mobile' => '_mobile',
+		) as $prop => $suffix ) {
+			$own_mode = (string) ( $child_settings[ '_element_width' . $suffix ] ?? '' );
+			$mode     = '' !== $own_mode ? $own_mode : $mode;
+			$has_fit  = $has_fit || 'auto' === $mode;
+			$width    = ElementorStyles::scalar( $child_settings[ ( $is_box ? 'width' : '_element_custom_width' ) . $suffix ] ?? null );
+			$is_own   = $is_box || 'initial' === $mode;
+			$size     = $is_own ? $width : '';
+			$is_full  = 'inherit' === $own_mode || ( $is_box && '_mobile' === $suffix && '' === $width );
+			$size     = $is_full && '' === $size ? '100%' : $size;
+			if ( '' !== $size ) {
+				$sizes[ $prop ] = $size;
+			}
 		}
+		if ( $has_fit ) {
+			$child->styles->add_effect( 'element_width', 'element width' );
+		}
+		$narrow    = array_filter( $sizes, static fn( string $size ): bool => '100%' !== $size );
+		$is_custom = array() !== $narrow;
 		if ( ! $is_custom ) {
 			return $child;
 		}
+		$sizes     = array( 'content_size' => $sizes['content_size'] ?? '100%' ) + $sizes;
 		$own_align = (string) ( $child_settings['_flex_align_self'] ?? '' );
-		$align     = '' !== $own_align ? $own_align : (string) ( $settings['flex_align_items'] ?? '' );
-		$justify   = match ( $align ) {
-			'center'           => 'center',
-			'flex-end', 'end'  => 'right',
-			default            => 'left',
+		$place     = static fn( string $align ): string => match ( $align ) {
+			'center'          => 'center',
+			'flex-end', 'end' => 'right',
+			default           => 'left',
 		};
+		$places    = array();
+		$align     = '';
+		foreach ( array( '', '_tablet', '_mobile' ) as $suffix ) {
+			$own_align = self::or_default( (string) ( $child_settings[ '_flex_align_self' . $suffix ] ?? '' ), $own_align );
+			$align     = self::or_default( (string) ( $settings[ 'flex_align_items' . $suffix ] ?? '' ), $align );
+
+			$places[ 'content_justify' . $suffix ] = $place( self::or_default( $own_align, $align ) );
+		}
 		$source = new SourceInfo( $child->source->builder, $child->source->element, $child->source->id . '-box', $child->source->version );
 		return new Node(
 			'container',
 			$source,
 			array(
-				'layout'          => 'flex',
-				'direction'       => 'column',
-				'content_size'    => $width,
-				'content_justify' => $justify,
-			),
+				'layout'    => 'flex',
+				'direction' => 'column',
+			) + $places + $sizes,
 			children: array( $child ),
 			path: $child->path
 		);
@@ -1073,27 +1373,33 @@ final class ElementorAdapter implements SourceAdapter {
 					'target' => self::target( (array) ( $settings['link'] ?? array() ) ),
 				);
 			case 'text':
-				return array( 'html' => (string) ( $settings['editor'] ?? '' ) );
+				// Paragraphs of the Hello theme, or of any browser.
+				$space   = 'hello-elementor' === get_template() ? '0.9rem' : '1em';
+				$is_text = 'text-editor' === $widget;
+				return array( 'html' => (string) ( $settings['editor'] ?? '' ) ) + ( $is_text ? array(
+					'text_gap'        => $space,
+					'trailing_margin' => $space,
+				) : array() );
 			case 'image':
 				return $this->image_props( $settings );
 			case 'button':
 				return array(
-					'text'   => (string) ( $settings['text'] ?? '' ),
-					'url'    => (string) ( $settings['link']['url'] ?? '' ),
-					'target' => self::target( (array) ( $settings['link'] ?? array() ) ),
-					'align'  => (string) ( $settings['align'] ?? '' ),
+					'text'         => (string) ( $settings['text'] ?? '' ),
+					'url'          => (string) ( $settings['link']['url'] ?? '' ),
+					'target'       => self::target( (array) ( $settings['link'] ?? array() ) ),
+					'align'        => (string) ( $settings['align'] ?? '' ),
+
+					'align_tablet' => (string) ( $settings['align_tablet'] ?? '' ),
+					'align_mobile' => (string) ( $settings['align_mobile'] ?? '' ),
 				);
 			case 'icon':
 				return $this->icon_props( $settings );
 			case 'list':
-				return array( 'items' => array_map( static fn( $item ): string => (string) ( $item['text'] ?? '' ), (array) ( $settings['icon_list'] ?? array() ) ) );
+				return self::list_props( $settings );
 			case 'spacer':
 				return array( 'height' => ElementorStyles::scalar( $settings['space'] ?? '' ) );
 			case 'divider':
-				return array(
-					'color' => (string) ( $settings['color'] ?? '' ),
-					'style' => (string) ( $settings['style'] ?? '' ),
-				);
+				return ElementorLook::divider( $settings );
 			case 'video':
 				return $this->video_props( $settings );
 			case 'gallery':
@@ -1111,10 +1417,20 @@ final class ElementorAdapter implements SourceAdapter {
 					'kind' => (string) ( $settings['alert_type'] ?? 'info' ),
 				);
 			case 'feature_box':
-				return $this->feature_props( $settings );
+				return $this->feature_props( $widget, $settings );
 			case 'social_links':
 				return $this->social_props( $settings );
 			case 'raw_html':
+				$is_map = 'google_maps' === $widget;
+				if ( $is_map ) {
+					return array(
+						'html'          => self::map_html( $settings ),
+						'frame_heights' => array(
+							'tablet' => ElementorStyles::scalar( $settings['height_tablet'] ?? null ),
+							'mobile' => ElementorStyles::scalar( $settings['height_mobile'] ?? null ),
+						),
+					);
+				}
 				return array( 'html' => (string) ( $settings['html'] ?? '' ) );
 			case 'shortcode':
 				$text = trim( (string) ( $settings['shortcode'] ?? '' ) );
@@ -1129,7 +1445,11 @@ final class ElementorAdapter implements SourceAdapter {
 					'definition' => self::form_definition( $settings ),
 				);
 			default:
-				$props   = array( 'widget' => $widget );
+				$props = array( 'widget' => $widget );
+				if ( 'theme-post-content' === $widget ) {
+					// Space between the paragraphs of a post without Elementor.
+					$props['attrs']['style']['spacing']['blockGap'] = 'hello-elementor' === get_template() ? '0.9rem' : '1em';
+				}
 				$is_logo = 'theme-site-logo' === $widget;
 				if ( $is_logo ) {
 					$props['logo_width'] = self::logo_width( $settings );
@@ -1139,20 +1459,10 @@ final class ElementorAdapter implements SourceAdapter {
 	}
 
 	/**
-	 * A slider value in percent ("50%"), or '' for other units.
-	 *
-	 * @param mixed $value Slider setting.
-	 */
-	private static function percent( mixed $value ): string {
-		$scalar     = ElementorStyles::scalar( $value );
-		$is_percent = str_ends_with( $scalar, '%' );
-		return $is_percent ? $scalar : '';
-	}
-
-	/**
 	 * Dynamic tags that are the same on every page of the site (site URL,
-	 * title, tagline) are written into the settings, so the element converts
-	 * like a static one; other dynamic tags stay (the element is frozen).
+	 * title, tagline, links to one fixed page) are written into the settings,
+	 * so the element converts like a static one; other dynamic tags stay (the
+	 * element is frozen).
 	 *
 	 * @param array<string, mixed> $settings Settings.
 	 * @return array<string, mixed>
@@ -1170,15 +1480,32 @@ final class ElementorAdapter implements SourceAdapter {
 		foreach ( $dynamic as $key => $tag ) {
 			$has_name = (bool) preg_match( '/\bname="([^"]+)"/', (string) $tag, $name );
 			$source   = $has_name ? $name[1] : '';
-			if ( ! isset( $values[ $source ] ) ) {
-				continue;
-			}
+
 			$has_options = (bool) preg_match( '/\bsettings="([^"]*)"/', (string) $tag, $encoded );
 			$options     = $has_options ? json_decode( urldecode( $encoded[1] ), true ) : array();
 			$options     = is_array( $options ) ? $options : array();
-			$is_link     = is_array( $settings[ $key ] ?? null );
+			if ( 'internal-url' === $source ) {
+				$values[ $source ] = self::internal_url( $options );
+			}
+			if ( 'contact-url' === $source ) {
+				$values[ $source ] = self::contact_url( $options );
+			}
+			$is_custom_date = 'current-date-time' === $source && 'custom' === ( $options['date_format'] ?? '' );
+			if ( $is_custom_date ) {
+				$values[ $source ] = (string) wp_date( (string) ( $options['custom_format'] ?? '' ) );
+			}
+			$is_empty = '' === ( $values[ $source ] ?? '' );
+			// The page a link leads to is gone, or the link opens a popup: the element stays without a link.
+			$is_dead = $is_empty && in_array( $source, array( 'internal-url', 'popup' ), true );
+			if ( $is_dead ) {
+				unset( $settings[ $key ], $dynamic[ $key ] );
+			}
+			if ( $is_empty ) {
+				continue;
+			}
+			$is_link = is_array( $settings[ $key ] ?? null ) || str_ends_with( $source, '-url' );
 			if ( $is_link ) {
-				$settings[ $key ]['url'] = $values[ $source ];
+				$settings[ $key ] = array( 'url' => $values[ $source ] ) + (array) ( $settings[ $key ] ?? array() );
 			} else {
 				$settings[ $key ] = (string) ( $options['before'] ?? '' ) . $values[ $source ] . (string) ( $options['after'] ?? '' );
 			}
@@ -1186,6 +1513,75 @@ final class ElementorAdapter implements SourceAdapter {
 		}
 		$settings['__dynamic__'] = $dynamic;
 		return $settings;
+	}
+
+	/**
+	 * Address behind Elementor Pro's "Internal URL" tag (one post, term, file or author).
+	 *
+	 * @param array<string, mixed> $options Tag settings.
+	 */
+	private static function internal_url( array $options ): string {
+		$url = match ( (string) ( $options['type'] ?? '' ) ) {
+			'post'       => get_permalink( (int) ( $options['post_id'] ?? 0 ) ),
+			'taxonomy'   => get_term_link( (int) ( $options['taxonomy_id'] ?? 0 ) ),
+			'attachment' => get_attachment_link( (int) ( $options['attachment_id'] ?? 0 ) ),
+			'author'     => get_author_posts_url( (int) ( $options['author_id'] ?? 0 ) ),
+			default      => '',
+		};
+		return is_string( $url ) ? $url : '';
+	}
+
+	/**
+	 * Address behind Elementor Pro's "Contact URL" tag: mail, phone, text message or WhatsApp.
+	 *
+	 * @param array<string, mixed> $options Tag settings.
+	 */
+	private static function contact_url( array $options ): string {
+		$phone = (string) ( $options['tel_number'] ?? '' );
+		$mail  = (string) ( $options['mail_to'] ?? '' );
+		$parts = array_filter(
+			array(
+				'subject' => rawurlencode( (string) ( $options['mail_subject'] ?? '' ) ),
+				'body'    => rawurlencode( (string) ( $options['mail_body'] ?? '' ) ),
+			)
+		);
+		$type  = (string) ( $options['link_type'] ?? '' );
+		$is_to = 'email' === $type ? '' !== $mail : '' !== $phone;
+		if ( ! $is_to ) {
+			return '';
+		}
+		return match ( $type ) {
+			'email'    => add_query_arg( $parts, 'mailto:' . $mail ),
+			'tel'      => 'tel:' . $phone,
+			'sms'      => 'sms:' . $phone,
+			'whatsapp' => 'https://api.whatsapp.com/send?phone=' . $phone,
+			default    => '',
+		};
+	}
+
+	/**
+	 * Google Maps widget → the same embedded map, with its height.
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 */
+	private static function map_html( array $settings ): string {
+		$address = trim( (string) ( $settings['address'] ?? 'London Eye, London, United Kingdom' ) );
+		if ( '' === $address ) {
+			return '';
+		}
+		$zoom   = (int) ( $settings['zoom']['size'] ?? 10 );
+		$height = ElementorStyles::scalar( $settings['height'] ?? null );
+		$height = '' !== $height ? $height : '300px';
+		// Heights for small screens can only replace an attribute, not an inline style.
+		$has_others = isset( $settings['height_tablet'] ) || isset( $settings['height_mobile'] );
+		$by_screen  = $has_others && str_ends_with( $height, 'px' );
+		$source     = 'https://maps.google.com/maps?q=' . rawurlencode( $address ) . '&t=m&z=' . ( $zoom > 0 ? $zoom : 10 ) . '&output=embed&iwloc=near';
+		return sprintf(
+			'<iframe loading="lazy" src="%1$s" title="%2$s"%3$s></iframe>',
+			esc_url( $source ),
+			esc_attr( $address ),
+			$by_screen ? ' width="100%" height="' . (int) $height . '" frameborder="0"' : ' style="display:block;width:100%;height:' . esc_attr( $height ) . ';border:0"'
+		);
 	}
 
 	/**
@@ -1215,23 +1611,62 @@ final class ElementorAdapter implements SourceAdapter {
 		$is_full_content = 'full' === ( $settings['content_width'] ?? '' );
 		$is_full_layout  = 'full_width' === ( $settings['layout'] ?? '' );
 		$is_grid         = 'grid' === ( $settings['container_type'] ?? '' );
-		$has_flex        = isset( $settings['flex_direction'] ) || isset( $settings['flex_justify_content'] ) || isset( $settings['flex_align_items'] );
+		$has_flex        = isset( $settings['flex_direction'] ) || isset( $settings['flex_justify_content'] ) || isset( $settings['flex_align_items'] ) || ( isset( $settings['boxed_width'] ) && ! $is_full_content );
 		$layout          = $has_flex ? 'flex' : 'legacy';
 		if ( $is_grid ) {
 			$layout = 'grid';
 		}
-		return array(
-			'full_width' => $is_full_content || $is_full_layout,
-			'layout'     => $layout,
-			'direction'  => (string) ( $settings['flex_direction'] ?? '' ),
-			'justify'    => (string) ( $settings['flex_justify_content'] ?? '' ),
-			'align'      => (string) ( $settings['flex_align_items'] ?? '' ),
-			'wrap'       => (string) ( $settings['flex_wrap'] ?? '' ),
-			'columns'    => (int) ( $settings['grid_columns_grid']['size'] ?? 0 ),
-			'gap'        => ElementorStyles::scalar( $settings['flex_gap'] ?? $settings['grid_gaps'] ?? '' ),
-			'tag'        => (string) ( $settings['html_tag'] ?? 'div' ),
-			'width'      => self::percent( $settings['width'] ?? null ),
+		$is_row = str_starts_with( (string) ( $settings['flex_direction'] ?? '' ), 'row' );
+		$props  = array(
+			'full_width'   => $is_full_content || $is_full_layout,
+			'layout'       => $layout,
+			// Containers stack their content unless set otherwise.
+			'direction'    => self::or_default( (string) ( $settings['flex_direction'] ?? '' ), $has_flex ? 'column' : '' ),
+			'justify'      => (string) ( $settings['flex_justify_content'] ?? '' ),
+			'align'        => (string) ( $settings['flex_align_items'] ?? '' ),
+			'wrap'         => (string) ( $settings['flex_wrap'] ?? '' ),
+			'columns'      => (int) ( $settings['grid_columns_grid']['size'] ?? 0 ),
+			'gap'          => self::gap( $settings['flex_gap'] ?? $settings['grid_gaps'] ?? '', $is_row ),
+			// Space between the lines of a row that wraps.
+			'line_gap'     => $is_row ? self::gap( $settings['flex_gap'] ?? '', false ) : '',
+			'tag'          => (string) ( $settings['html_tag'] ?? 'div' ),
+			'width'        => ElementorStyles::scalar( $settings['width'] ?? null ),
+			// Below tablet size every container is as wide as the row, unless set.
+			'tablet_width' => ElementorStyles::scalar( $settings['width_tablet'] ?? null ),
+			'mobile_width' => ElementorStyles::scalar( $settings['width_mobile'] ?? null ),
+			'is_sticky'    => 'top' === ( $settings['sticky'] ?? '' ),
+			'self_align'   => (string) ( $settings['_flex_align_self'] ?? '' ),
+			'no_shrink'    => 'none' === ( $settings['_flex_size'] ?? '' ),
 		);
+		foreach ( array( 'tablet', 'mobile' ) as $state ) {
+			$props[ 'justify_' . $state ] = (string) ( $settings[ 'flex_justify_content_' . $state ] ?? '' );
+			$props[ 'align_' . $state ]   = (string) ( $settings[ 'flex_align_items_' . $state ] ?? '' );
+			$props[ 'gap_' . $state ]     = self::gap( $settings[ 'flex_gap_' . $state ] ?? $settings[ 'grid_gaps_' . $state ] ?? '', $is_row );
+			$props[ 'wrap_' . $state ]    = (string) ( $settings[ 'flex_wrap_' . $state ] ?? '' );
+		}
+		return $props;
+	}
+
+	/**
+	 * A value, or another one where it is empty.
+	 *
+	 * @param string $value    Value.
+	 * @param string $fallback Value where it is empty.
+	 */
+	private static function or_default( string $value, string $fallback ): string {
+		return '' !== $value ? $value : $fallback;
+	}
+
+	/**
+	 * Space between the elements of a container along its direction.
+	 *
+	 * @param mixed $value  Gap setting.
+	 * @param bool  $is_row Elements stand side by side.
+	 */
+	private static function gap( mixed $value, bool $is_row ): string {
+		$side    = is_array( $value ) ? (string) ( $value[ $is_row ? 'column' : 'row' ] ?? '' ) : '';
+		$has_own = '' !== $side && is_array( $value );
+		return $has_own ? ElementorStyles::with_unit( $side, (string) ( $value['unit'] ?? 'px' ) ) : ElementorStyles::scalar( $value );
 	}
 
 	/**
@@ -1242,6 +1677,7 @@ final class ElementorAdapter implements SourceAdapter {
 	 */
 	private function image_props( array $settings ): array {
 		$image   = (array) ( $settings['image'] ?? array() );
+		$align   = (string) ( $settings['align'] ?? '' );
 		$id      = (int) ( $image['id'] ?? 0 );
 		$link_to = (string) ( $settings['link_to'] ?? 'none' );
 		$caption = (string) ( $settings['caption_source'] ?? 'none' );
@@ -1256,18 +1692,22 @@ final class ElementorAdapter implements SourceAdapter {
 			default      => '',
 		};
 		return array(
-			'id'         => $id,
-			'url'        => (string) ( $image['url'] ?? '' ),
-			'size'       => (string) ( $settings['image_size'] ?? '' ),
-			'alt'        => (string) ( $image['alt'] ?? '' ),
-			'caption'    => $caption_text,
-			'link'       => $link,
-			'target'     => self::target( (array) ( $settings['link'] ?? array() ) ),
-			'align'      => (string) ( $settings['align'] ?? '' ),
-			'width'      => ElementorStyles::scalar( $settings['width'] ?? null ),
-			'max_width'  => ElementorStyles::scalar( $settings['space'] ?? null ),
-			'height'     => ElementorStyles::scalar( $settings['height'] ?? null ),
-			'object_fit' => (string) ( $settings['object-fit'] ?? '' ),
+			'id'           => $id,
+			'url'          => (string) ( $image['url'] ?? '' ),
+			'size'         => (string) ( $settings['image_size'] ?? '' ),
+			'alt'          => (string) ( $image['alt'] ?? '' ),
+			'caption'      => $caption_text,
+			'link'         => $link,
+			'target'       => self::target( (array) ( $settings['link'] ?? array() ) ),
+			// Elementor's images stand on a line of their own; core's aligned ones have text around them.
+			'align'        => 'left' === $align ? '' : $align,
+			'no_float'     => true,
+			'width'        => ElementorStyles::scalar( $settings['width'] ?? null ),
+			'max_width'    => ElementorStyles::scalar( $settings['space'] ?? null ),
+			'height'       => ElementorStyles::scalar( $settings['height'] ?? null ),
+			'object_fit'   => (string) ( $settings['object-fit'] ?? '' ),
+			// The height stays the same on all screens unless set.
+			'fixed_height' => ! array_filter( array( ElementorStyles::scalar( $settings['height_tablet'] ?? null ), ElementorStyles::scalar( $settings['height_mobile'] ?? null ) ) ),
 		);
 	}
 
@@ -1285,12 +1725,27 @@ final class ElementorAdapter implements SourceAdapter {
 				'url' => (string) ( $image['url'] ?? '' ),
 			);
 		}
-		$link_to = (string) ( $settings['gallery_link'] ?? 'file' );
-		return array(
+		$is_pro  = isset( $settings['gallery'] );
+		$link_to = (string) ( $settings['gallery_link'] ?? $settings['link_to'] ?? 'file' );
+		$props   = array(
 			'columns' => (int) ( $settings['gallery_columns'] ?? $settings['columns'] ?? 0 ),
 			'images'  => $images,
 			'link'    => 'file' === $link_to ? 'media' : 'none',
 		);
+		if ( ! $is_pro ) {
+			return $props;
+		}
+		$gap   = ElementorStyles::scalar( $settings['gap'] ?? null );
+		$ratio = (string) ( $settings['aspect_ratio'] ?? '3:2' );
+		return array(
+			'columns'        => (int) ( $settings['columns'] ?? 4 ),
+			'columns_tablet' => (int) ( $settings['columns_tablet'] ?? 2 ),
+			'columns_mobile' => (int) ( $settings['columns_mobile'] ?? 1 ),
+			'gap'            => '' !== $gap ? $gap : '10px',
+			'gap_tablet'     => self::or_default( ElementorStyles::scalar( $settings['gap_tablet'] ?? null ), '10px' ),
+			'gap_mobile'     => self::or_default( ElementorStyles::scalar( $settings['gap_mobile'] ?? null ), '10px' ),
+			'aspect_ratio'   => str_replace( ':', '/', $ratio ),
+		) + $props;
 	}
 
 	/**
@@ -1310,9 +1765,11 @@ final class ElementorAdapter implements SourceAdapter {
 				'open'  => false,
 			);
 		}
+		$is_accordion = ElementorElements::type( $widget ) === 'accordion';
 		return array(
 			'items'  => $items,
 			'nested' => $is_nested,
+			'look'   => $is_accordion ? ElementorLook::accordion( $widget, $settings ) : array(),
 		);
 	}
 
@@ -1330,7 +1787,12 @@ final class ElementorAdapter implements SourceAdapter {
 				'html' => (string) ( $settings['testimonial_content'] ?? '' ),
 				'cite' => implode( ', ', $parts ),
 			);
-			return array( 'items' => array( $item ) );
+			$look  = ElementorLook::testimonial( $settings );
+			return array(
+				'items'     => array( $item ),
+				'look'      => $look['quote'],
+				'text_look' => $look['text'],
+			);
 		}
 		$item = array(
 			'html' => (string) ( $settings['blockquote_content'] ?? '' ),
@@ -1342,10 +1804,13 @@ final class ElementorAdapter implements SourceAdapter {
 	/**
 	 * Image box / icon box.
 	 *
+	 * @param string               $widget   Widget type.
 	 * @param array<string, mixed> $settings Settings.
 	 * @return array<string, mixed>
 	 */
-	private function feature_props( array $settings ): array {
+	private function feature_props( string $widget, array $settings ): array {
+		$icon  = $settings['selected_icon']['value'] ?? '';
+		$icon  = is_string( $icon ) ? $icon : '';
 		$image = (array) ( $settings['image'] ?? array() );
 		$level = (int) ltrim( (string) ( $settings['title_size'] ?? 'h3' ), 'h' );
 		$item  = array(
@@ -1353,7 +1818,8 @@ final class ElementorAdapter implements SourceAdapter {
 			'html'      => (string) ( $settings['description_text'] ?? '' ),
 			'image_id'  => (int) ( $image['id'] ?? 0 ),
 			'image_url' => (string) ( $image['url'] ?? '' ),
-			'icon'      => (string) ( $settings['selected_icon']['value'] ?? '' ),
+			'icon'      => $icon,
+			'icon_svg'  => '' !== $icon ? $this->font_awesome()->svg( $icon ) : '',
 			'link'      => (string) ( $settings['link']['url'] ?? '' ),
 			'link_text' => '',
 			'target'    => self::target( (array) ( $settings['link'] ?? array() ) ),
@@ -1362,6 +1828,40 @@ final class ElementorAdapter implements SourceAdapter {
 			'columns' => 1,
 			'level'   => $level >= 1 && $level <= 6 ? $level : 3,
 			'items'   => array( $item ),
+			'look'    => ElementorLook::feature_box( $widget, $settings ),
+		);
+	}
+
+	/**
+	 * Icon list: texts with their links, and whether any item has an icon.
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @return array<string, mixed>
+	 */
+	private static function list_props( array $settings ): array {
+		$items     = array();
+		$links     = array();
+		$has_icons = false;
+		foreach ( (array) ( $settings['icon_list'] ?? array() ) as $item ) {
+			$item      = (array) $item;
+			$items[]   = (string) ( $item['text'] ?? '' );
+			$links[]   = array(
+				'url'    => (string) ( $item['link']['url'] ?? '' ),
+				'target' => self::target( (array) ( $item['link'] ?? array() ) ),
+			);
+			$icon      = $item['selected_icon']['value'] ?? $item['icon'] ?? '';
+			$has_icons = $has_icons || ! in_array( $icon, array( '', array() ), true );
+		}
+		$align = ElementorLook::align( (string) ( $settings['icon_align'] ?? '' ) );
+		return array(
+			'items'  => $items,
+			'links'  => $links,
+			'marker' => $has_icons ? 'bullet' : 'none',
+			'inline' => 'inline' === ( $settings['view'] ?? '' ),
+			'gap'    => ElementorStyles::scalar( $settings['space_between'] ?? null ),
+			'align'  => $align,
+			// A line between items that stand side by side.
+			'line'   => 'yes' === ( $settings['divider'] ?? '' ) ? self::or_default( (string) ( $settings['divider_color'] ?? '' ), '#dddddd' ) : '',
 		);
 	}
 
@@ -1435,7 +1935,7 @@ final class ElementorAdapter implements SourceAdapter {
 		foreach ( (array) ( $settings['social_icon_list'] ?? array() ) as $item ) {
 			$icon    = (string) ( $item['social_icon']['value'] ?? $item['social'] ?? '' );
 			$network = (string) preg_replace( '/^(fab|fas|far|fa) fa-/', '', $icon );
-			$network = (string) preg_replace( '/-(square|f|alt|circle)$/', '', $network );
+			$network = (string) preg_replace( '/-(square|f|p|in|v|alt|circle)$/', '', $network );
 			$network = match ( $network ) {
 				'envelope'  => 'mail',
 				'x-twitter' => 'x',
@@ -1445,7 +1945,8 @@ final class ElementorAdapter implements SourceAdapter {
 			if ( in_array( $network, self::SOCIAL_SERVICES, true ) ) {
 				$links[] = array(
 					'service' => $network,
-					'url'     => $url,
+					// Core shows no icon without an address; Elementor does.
+					'url'     => '' !== $url ? $url : '#',
 				);
 			} else {
 				$unknown[] = $network;
@@ -1454,7 +1955,7 @@ final class ElementorAdapter implements SourceAdapter {
 		return array(
 			'links'   => $links,
 			'unknown' => $unknown,
-		);
+		) + ElementorLook::social( $settings );
 	}
 
 	/**
@@ -1564,7 +2065,22 @@ final class ElementorAdapter implements SourceAdapter {
 			$target              = $prefix . substr( (string) $field, strlen( 'typography' ) );
 			$settings[ $target ] = $value;
 		}
+		$settings[ $key ] = 'custom';
 		return $settings;
+	}
+
+	/**
+	 * Defaults of the widget types (kit colors and fonts), as switched on in Elementor's settings.
+	 */
+	private function defaults(): ElementorDefaults {
+		$this->defaults ??= new ElementorDefaults(
+			$this->kit_typography(),
+			$this->kit_colors(),
+			$this->kit_settings(),
+			! get_option( 'elementor_disable_typography_schemes' ),
+			! get_option( 'elementor_disable_color_schemes' )
+		);
+		return $this->defaults;
 	}
 
 	/**
@@ -1606,10 +2122,50 @@ final class ElementorAdapter implements SourceAdapter {
 	/**
 	 * {@inheritDoc}
 	 *
+	 * Elementor's sections reach the header and footer; the theme adds no space.
+	 *
+	 * @param \WP_Post|null $post Page, or null for the site's value.
+	 */
+	public function content_padding( ?\WP_Post $post = null ): array { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Interface.
+		return array();
+	}
+
+	/**
+	 * Heading sizes of the Hello theme.
+	 */
+	private const HELLO_HEADINGS = array(
+		'h1' => '2.5rem',
+		'h2' => '2rem',
+		'h3' => '1.75rem',
+		'h4' => '1.5rem',
+		'h5' => '1.25rem',
+		'h6' => '1rem',
+	);
+
+	/**
+	 * {@inheritDoc}
+	 *
 	 * From the kit's Site Settings (global colors and fonts resolved).
 	 */
 	public function site_styles(): array {
-		return ElementorSiteStyles::from_kit( $this->resolve_globals( $this->kit_settings() ) );
+		// The Hello theme's body text, where the kit sets none.
+		$is_hello = 'hello-elementor' === get_template();
+		$body     = $is_hello ? array(
+			'color.text'            => '#333333',
+			'typography.fontFamily' => '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif',
+			'typography.fontSize'   => '16px',
+			'typography.lineHeight' => '1.5',
+		) : array();
+		$styles   = ElementorSiteStyles::from_kit( $this->resolve_globals( $this->kit_settings() ), $this->defaults()->widget_space(), $body );
+		foreach ( $is_hello ? self::HELLO_HEADINGS : array() as $level => $size ) {
+			$styles[ $level ] = ( $styles[ $level ] ?? array() ) + array(
+				'typography.fontSize'      => $size,
+				'typography.fontWeight'    => '500',
+				'typography.lineHeight'    => '1.2',
+				'typography.letterSpacing' => 'normal',
+			);
+		}
+		return $styles;
 	}
 
 	/**
@@ -1651,6 +2207,40 @@ final class ElementorAdapter implements SourceAdapter {
 			}
 		}
 		return $variables;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @param array<int, int> $post_ids Post IDs.
+	 */
+	public function fonts( array $post_ids ): FontUsage {
+		$usage  = new FontUsage();
+		$kit_id = (int) get_option( 'elementor_active_kit', 0 );
+		ElementorFonts::collect( $this->kit_settings(), $usage );
+		foreach ( array( '_elementor_global_classes', '_elementor_global_variables' ) as $key ) {
+			$raw  = $kit_id > 0 ? get_post_meta( $kit_id, $key, true ) : '';
+			$data = is_string( $raw ) ? json_decode( $raw, true ) : $raw;
+			if ( is_array( $data ) ) {
+				ElementorFonts::collect( $data, $usage );
+			}
+		}
+		foreach ( TemplatePosts::with( $this->template_post_types(), $post_ids ) as $post_id ) {
+			try {
+				ElementorFonts::collect( self::decode( get_post_meta( $post_id, '_elementor_data', true ) ), $usage );
+			} catch ( ParseException $error ) {
+				// Reported when the post itself is converted.
+				continue;
+			}
+		}
+		return $usage;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function local_fonts(): array {
+		return ElementorFonts::local();
 	}
 
 	/**
@@ -1696,6 +2286,11 @@ final class ElementorAdapter implements SourceAdapter {
 		$page     = array(
 			'template' => (string) get_post_meta( $post->ID, '_wp_page_template', true ),
 		);
+		// Without a template of its own the page takes the one set for the whole site.
+		$has_template = ! in_array( $page['template'], array( '', 'default' ), true );
+		if ( ! $has_template ) {
+			$page['template'] = (string) ( $this->kit_settings()['default_page_template'] ?? '' );
+		}
 		// Canvas and Full Width print the content without title or featured image.
 		$is_bare    = in_array( $page['template'], array( 'elementor_canvas', 'elementor_header_footer' ), true );
 		$hides_name = 'yes' === ( $settings['hide_title'] ?? '' );

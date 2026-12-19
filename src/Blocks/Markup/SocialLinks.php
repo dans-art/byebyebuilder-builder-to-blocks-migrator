@@ -38,6 +38,8 @@ final class SocialLinks extends BlockMarkup {
 			'class' => array(
 				(string) ( $attrs['size'] ?? '' ),
 				! empty( $attrs['showLabels'] ) ? 'has-visible-labels' : '',
+				'' !== (string) ( $attrs['iconColorValue'] ?? '' ) ? 'has-icon-color' : '',
+				'' !== (string) ( $attrs['iconBackgroundColorValue'] ?? '' ) ? 'has-icon-background-color' : '',
 			),
 		);
 		$props = $this->props(
