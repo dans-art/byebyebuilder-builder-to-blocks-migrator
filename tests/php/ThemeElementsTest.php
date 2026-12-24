@@ -82,6 +82,22 @@ final class ThemeElementsTest extends TestCase {
 	}
 
 	/**
+	 * Project details list each term on its own line where block CSS exists.
+	 */
+	public function test_project_details_list_terms_one_per_line(): void {
+		$result = self::convert( array( self::avada( 'fusion_tb_project_details' ) ), '7.1' );
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertStringContainsString( '\u0026 a{display:block}', $result->markup );
+		$this->assertStringContainsString( '.wp-block-post-terms__separator{display:none}', $result->markup );
+
+		$css = \WP_Theme_JSON::process_blocks_custom_css( '& a{display:block}& .wp-block-post-terms__prefix{display:block}', '.x' );
+		$this->assertStringContainsString( ':root :where(.x a){display:block}', $css );
+
+		$legacy = self::convert( array( self::avada( 'fusion_tb_project_details' ) ), '6.9' );
+		$this->assertStringNotContainsString( 'display:block', $legacy->markup );
+	}
+
+	/**
 	 * Post info / meta: supported items become blocks, the rest is reported.
 	 */
 	public function test_post_meta(): void {

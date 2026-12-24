@@ -38,14 +38,19 @@ final class StyleMapper {
 	/**
 	 * Creates the mapper.
 	 *
-	 * @param Capabilities $caps        Target capabilities.
-	 * @param ThemePresets $presets     Target theme presets.
-	 * @param bool         $migrate_css Migrate custom CSS to block custom CSS (D48).
+	 * @param Capabilities       $caps        Target capabilities.
+	 * @param ThemePresets       $presets     Target theme presets.
+	 * @param bool               $migrate_css Migrate custom CSS to block custom CSS (D48).
+	 * @param array<string, int> $breakpoints The builder's largest phone and tablet widths in px (mobile, tablet; D100).
 	 */
 	public function __construct(
 		private readonly Capabilities $caps,
 		private readonly ThemePresets $presets,
 		private readonly bool $migrate_css = true,
+		private readonly array $breakpoints = array(
+			'mobile' => 767,
+			'tablet' => 1024,
+		),
 	) {}
 
 	/**
@@ -396,7 +401,15 @@ final class StyleMapper {
 			$result->css_reported[] = $css;
 			return;
 		}
-		$block_css = BlockCss::convert( $css );
+		// Media queries on the screen width go to the tablet and phone CSS (D100, WP 7.2+).
+		$per_screen = $this->caps->has_feature( 'responsive_css' );
+		$block_css  = $per_screen ? BlockCss::convert_screens( $css, $this->breakpoints ) : BlockCss::convert( $css );
+		foreach ( array( 'tablet', 'mobile' ) as $screen ) {
+			$screen_css = (string) ( $block_css[ $screen ] ?? '' );
+			if ( '' !== $screen_css ) {
+				$result->set( array( 'style', '@' . $screen, 'css' ), $screen_css );
+			}
+		}
 		if ( '' !== $block_css['rest'] ) {
 			$result->drop( 'custom CSS that block CSS cannot hold (reported)' );
 			$result->css_reported[] = $block_css['rest'];

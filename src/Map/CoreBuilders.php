@@ -2259,12 +2259,16 @@ final class CoreBuilders {
 			$ctx->drop( 'button icon', 'feature:block_custom_css' );
 			return $attrs;
 		}
-		$gap                   = (string) ( $props['icon_gap'] ?? '' );
-		$gap                   = preg_match( '/^\d+(\.\d+)?(px|em|rem)$/', $gap ) ? $gap : '5px';
-		$after                 = ! empty( $props['icon_after'] );
-		$image                 = 'url("data:image/svg+xml,' . rawurlencode( $svg ) . '")';
-		$parts                 = array( 'content:""', 'display:inline-block', 'width:1em', 'height:1em', 'vertical-align:-0.125em', 'margin-inline-' . ( $after ? 'start' : 'end' ) . ':' . $gap, 'background-color:currentColor', 'mask:' . $image . ' center/contain no-repeat' );
-		$css                   = '& .wp-block-button__link::' . ( $after ? 'after' : 'before' ) . '{' . implode( ';', $parts ) . '}';
+		$gap   = (string) ( $props['icon_gap'] ?? '' );
+		$gap   = preg_match( '/^\d+(\.\d+)?(px|em|rem)$/', $gap ) ? $gap : '5px';
+		$after = ! empty( $props['icon_after'] );
+		$image = 'url("data:image/svg+xml,' . rawurlencode( $svg ) . '")';
+		$parts = array( 'content:""', 'flex-shrink:0', 'width:1em', 'height:1em', 'margin-inline-' . ( $after ? 'start' : 'end' ) . ':' . $gap, 'background-color:currentColor', 'mask:' . $image . ' center/contain no-repeat' );
+		// As in Elementor, the icon stands centred beside the whole label, also when it wraps or
+		// holds a line break. The label goes into one span, so its inline parts stay one flex item.
+		$attrs['text']         = '<span>' . (string) ( $attrs['text'] ?? '' ) . '</span>';
+		$link                  = '& .wp-block-button__link{display:inline-flex;align-items:center;justify-content:center}';
+		$css                   = $link . '& .wp-block-button__link::' . ( $after ? 'after' : 'before' ) . '{' . implode( ';', $parts ) . '}';
 		$attrs['style']['css'] = BlockCss::merge( (string) ( $attrs['style']['css'] ?? '' ), $css );
 		return $attrs;
 	}

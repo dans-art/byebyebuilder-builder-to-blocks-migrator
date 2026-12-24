@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace ByeByeBuilder\Map;
 
 use ByeByeBuilder\Blocks\Block;
+use ByeByeBuilder\Convert\BlockCss;
 use ByeByeBuilder\IR\Node;
 use ByeByeBuilder\Theme\Menus;
 use ByeByeBuilder\Types\BuilderTypes;
@@ -494,6 +495,10 @@ final class ThemeBuilders {
 			if ( null !== $block && array() !== $own ) {
 				$block = $ctx->make( $block->name, CoreBuilders::part_styles( $node, $block->name, $own, $block->input, $ctx ), $block->inner_blocks );
 			}
+			$is_terms = null !== $block && 'core/post-terms' === $block->name;
+			if ( $is_terms && ! empty( $node->props['term_lines'] ) ) {
+				$block = self::term_lines( $block, $ctx );
+			}
 			if ( null !== $block ) {
 				$blocks[] = $block;
 			}
@@ -525,6 +530,24 @@ final class ThemeBuilders {
 		}
 		$attrs = $ctx->styled( $node, 'core/group', $attrs );
 		return array( $ctx->make( 'core/group', $attrs, $blocks ) );
+	}
+
+	/**
+	 * Terms one per line below their label, not in a row with commas. Needs
+	 * block custom CSS; older sites keep the row.
+	 *
+	 * @param Block      $block core/post-terms.
+	 * @param MapContext $ctx   Context.
+	 */
+	private static function term_lines( Block $block, MapContext $ctx ): Block {
+		if ( ! $ctx->caps->has_feature( 'block_custom_css' ) ) {
+			return $block;
+		}
+		$attrs = $block->input;
+		$lines = '& a{display:block}& .wp-block-post-terms__prefix{display:block}& .wp-block-post-terms__separator{display:none}';
+
+		$attrs['style']['css'] = BlockCss::merge( (string) ( $attrs['style']['css'] ?? '' ), $lines );
+		return $ctx->make( $block->name, $attrs, $block->inner_blocks );
 	}
 
 	/**

@@ -225,8 +225,10 @@ final class ConverterTest extends TestCase {
 		);
 		$result = self::convert( array( $button( false ) ) );
 		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
-		$this->assertStringContainsString( '"css":"\u0026 .wp-block-button__link::before{content:\u0022\u0022;display:inline-block;width:1em;height:1em;vertical-align:-0.125em;margin-inline-end:8px;background-color:currentColor;mask:url(', $result->markup );
+		$this->assertStringContainsString( '"css":"\u0026 .wp-block-button__link{display:inline-flex;align-items:center;justify-content:center}\u0026 .wp-block-button__link::before{content:\u0022\u0022;flex-shrink:0;width:1em;height:1em;margin-inline-end:8px;background-color:currentColor;mask:url(', $result->markup );
+		$this->assertStringContainsString( 'wp-element-button" href="https://example.test/"><span>Go</span></a>', $result->markup, 'label in one span beside the icon' );
 		$this->assertStringContainsString( 'wp-block-button__link::after{', self::convert( array( $button( true ) ) )->markup );
+		$this->assertStringContainsString( '>Go</a>', self::convert( array( $button( false ) ), '6.9' )->markup, 'no span without the icon' );
 		$this->assertStringNotContainsString( '::before', self::convert( array( $button( false ) ), '6.9' )->markup, 'no icon before block custom CSS' );
 	}
 
@@ -596,6 +598,17 @@ final class ConverterTest extends TestCase {
 		$this->assertStringContainsString( '"css":"\\u0026 h2 {color: red;}"', $new->markup );
 		$this->assertSame( '', $new->page_css_reported );
 		$this->assertSame( 'selector h2 { color: red; }', $old->page_css_reported );
+	}
+
+	public function test_desktop_only_element_css_is_undone_on_smaller_screens(): void {
+		$styles = ( new StyleSet() )->set_custom_css( '@media screen and (min-width: 1024px){ selector{ min-width: 900px; } }' );
+		$group  = self::node( 'container', array(), array( self::node( 'heading', array( 'text' => 'A' ), array(), '0.0' ) ), '0', $styles );
+		$new    = self::convert( array( $group ), '7.2' );
+		$this->assertTrue( $new->is_valid(), implode( '; ', $new->errors ) );
+		$this->assertStringContainsString( '"css":"min-width: 900px;"', $new->markup );
+		$this->assertStringContainsString( '"@tablet":{"css":"min-width:initial;"}', $new->markup );
+		$this->assertStringContainsString( '"@mobile":{"css":"min-width:initial;"}', $new->markup );
+		$this->assertStringNotContainsString( 'min-width: 900px', self::convert( array( $group ), '7.1' )->markup, 'no per-screen CSS before 7.2: reported' );
 	}
 
 	public function test_anchor_only_where_the_block_supports_it(): void {

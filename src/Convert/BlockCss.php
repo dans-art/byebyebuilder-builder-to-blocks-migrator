@@ -23,6 +23,20 @@ defined( 'ABSPATH' ) || exit;
 final class BlockCss {
 
 	/**
+	 * Properties a desktop-only rule may set on the block itself: on tablets
+	 * and phones they are set back to `initial`, which for these is what the
+	 * block has without the rule (D100). Spacing is left out: core's layout
+	 * classes set it on the same element, `initial` would wipe that.
+	 */
+	private const UNDO_SAFE = array( 'width', 'height', 'min-width', 'max-width', 'min-height', 'max-height' );
+
+	/**
+	 * Width a media query is checked at for desktops (px); tablets and phones
+	 * use the middle of their range.
+	 */
+	private const DESKTOP_WIDTH = 1440;
+
+	/**
 	 * Rewrites CSS.
 	 *
 	 * @param string $css  Builder CSS.
@@ -65,6 +79,167 @@ final class BlockCss {
 			'css'  => trim( implode( "\n", array_merge( $block, $rules ) ) ),
 			'rest' => trim( implode( "\n", $rest ) ),
 		);
+	}
+
+	/**
+	 * Like convert(), with media queries on the screen width carried over to
+	 * the per-screen CSS of tablets and phones (D100, WP 7.2+). A query counts
+	 * for a screen when it holds at the screen's middle width (desktop:
+	 * 1440px). Rules for tablets and/or phones go to their CSS; rules for all
+	 * screens to the block CSS; rules that include desktops but not all
+	 * screens go to the block CSS and are undone on the other screens, when
+	 * they only size the block itself (UNDO_SAFE). Everything else is rest.
+	 *
+	 * @param string                          $css         Builder CSS.
+	 * @param array{mobile: int, tablet: int} $breakpoints The builder's largest phone and tablet widths (px).
+	 * @return array{css: string, rest: string, tablet: string, mobile: string}
+	 */
+	public static function convert_screens( string $css, array $breakpoints ): array {
+		$css     = (string) preg_replace( '#/\*.*?\*/#s', '', $css );
+		$plain   = array();
+		$extra   = array();
+		$rest    = array();
+		$screens = array(
+			'tablet' => array(),
+			'mobile' => array(),
+		);
+		foreach ( self::statements( $css ) as $statement ) {
+			[ $prelude, $body ] = $statement;
+			$applies            = self::media_screens( $prelude, $breakpoints );
+			$original           = $prelude . ' {' . $body . '}';
+			if ( null === $applies ) {
+				$plain[] = $original;
+				continue;
+			}
+			// A query that holds at none of the screens' widths (e.g. only on wide desktops) is reported.
+			if ( array() === $applies ) {
+				$rest[] = $original;
+				continue;
+			}
+			$inner = self::convert( $body );
+			if ( '' !== $inner['rest'] ) {
+				$rest[] = $prelude . ' {' . $inner['rest'] . '}';
+			}
+			if ( '' === $inner['css'] ) {
+				continue;
+			}
+			$on_desktop = in_array( 'desktop', $applies, true );
+			$off        = array_values( array_diff( array( 'tablet', 'mobile' ), $applies ) );
+			if ( ! $on_desktop ) {
+				foreach ( $applies as $screen ) {
+					$screens[ $screen ][] = $inner['css'];
+				}
+				continue;
+			}
+			if ( array() === $off ) {
+				$extra[] = $inner['css'];
+				continue;
+			}
+			$undo = self::undo( $inner['css'] );
+			if ( null === $undo ) {
+				$rest[] = $original;
+				continue;
+			}
+			$extra[] = $inner['css'];
+			foreach ( $off as $screen ) {
+				$screens[ $screen ][] = $undo;
+			}
+		}
+		$main  = self::convert( implode( "\n", $plain ) );
+		$block = $main['css'];
+		foreach ( $extra as $part ) {
+			$block = self::merge( $block, $part );
+		}
+		$per_screen = array();
+		foreach ( $screens as $screen => $parts ) {
+			$joined = '';
+			foreach ( $parts as $part ) {
+				$joined = self::merge( $joined, $part );
+			}
+			$per_screen[ $screen ] = $joined;
+		}
+		$all_rest = array_filter( array_merge( array( $main['rest'] ), $rest ), static fn( string $part ): bool => '' !== $part );
+		return array(
+			'css'    => $block,
+			'rest'   => trim( implode( "\n", $all_rest ) ),
+			'tablet' => $per_screen['tablet'],
+			'mobile' => $per_screen['mobile'],
+		);
+	}
+
+	/**
+	 * Screens a media query on the screen width holds for (desktop, tablet,
+	 * mobile), or null when the statement is not such a query: only `screen`
+	 * or `all` with `min-width` / `max-width` in px are read.
+	 *
+	 * @param string                          $prelude     Statement prelude.
+	 * @param array{mobile: int, tablet: int} $breakpoints Breakpoints (px).
+	 * @return array<int, string>|null
+	 */
+	private static function media_screens( string $prelude, array $breakpoints ): ?array {
+		$is_media = (bool) preg_match( '/^@media\s+(.+)$/is', $prelude, $found );
+		if ( ! $is_media ) {
+			return null;
+		}
+		$query = strtolower( trim( (string) $found[1] ) );
+		$query = trim( (string) preg_replace( '/^(only\s+)?(screen|all)(\s+and\b|$)/', '', $query ) );
+		$min   = 0.0;
+		$max   = INF;
+		$parts = '' === $query ? array() : preg_split( '/\s+and\s+/', $query );
+		foreach ( (array) $parts as $condition ) {
+			$is_width = (bool) preg_match( '/^\(\s*(min|max)-width\s*:\s*(\d+(?:\.\d+)?)px\s*\)$/', (string) $condition, $width );
+			if ( ! $is_width ) {
+				return null;
+			}
+			$value = (float) $width[2];
+			if ( 'min' === $width[1] ) {
+				$min = max( $min, $value );
+			} else {
+				$max = min( $max, $value );
+			}
+		}
+		$mobile  = max( 1, (int) ( $breakpoints['mobile'] ?? 767 ) );
+		$tablet  = max( $mobile + 1, (int) ( $breakpoints['tablet'] ?? 1024 ) );
+		$middles = array(
+			'desktop' => (float) max( $tablet + 1, self::DESKTOP_WIDTH ),
+			'tablet'  => ( $mobile + 1 + $tablet ) / 2,
+			'mobile'  => $mobile / 2,
+		);
+		$applies = array();
+		foreach ( $middles as $screen => $width_at ) {
+			$holds = $width_at >= $min && $width_at <= $max;
+			if ( $holds ) {
+				$applies[] = $screen;
+			}
+		}
+		return $applies;
+	}
+
+	/**
+	 * CSS that sets the block's own sizing back to `initial`, or null when the
+	 * rules do more than size the block itself (UNDO_SAFE) or use !important.
+	 *
+	 * @param string $css Block CSS from convert().
+	 */
+	private static function undo( string $css ): ?string {
+		[ $own, $rules ] = self::split( $css );
+		$is_own_only     = '' === $rules && '' !== $own;
+		if ( ! $is_own_only || str_contains( $own, '!important' ) ) {
+			return null;
+		}
+		$undo = '';
+		foreach ( explode( ';', $own ) as $declaration ) {
+			if ( '' === trim( $declaration ) ) {
+				continue;
+			}
+			$colon = strpos( $declaration, ':' );
+			$name  = false === $colon ? '' : strtolower( trim( substr( $declaration, 0, $colon ) ) );
+			if ( ! in_array( $name, self::UNDO_SAFE, true ) ) {
+				return null;
+			}
+			$undo .= $name . ':initial;';
+		}
+		return '' !== $undo ? $undo : null;
 	}
 
 	/**

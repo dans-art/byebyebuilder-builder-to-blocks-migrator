@@ -59,10 +59,11 @@ final class AvadaTheme {
 			),
 			'fusion_tb_related'                                 => self::related( $atts, $options, $subject ),
 			'fusion_tb_project_details'                         => array(
-				'kind'     => 'meta',
-				'items'    => array_merge( array( 'terms:post_tag', 'terms:category' ), 'no' !== ( $atts['author'] ?? 'yes' ) ? array( 'author' ) : array() ),
-				'prefixes' => array( __( 'Skills Needed:', 'byebyebuilder' ) . ' ', __( 'Categories:', 'byebyebuilder' ) . ' ', __( 'By:', 'byebyebuilder' ) ),
-				'stacked'  => true,
+				'kind'       => 'meta',
+				'items'      => array_merge( array( 'terms:post_tag', 'terms:category' ), 'no' !== ( $atts['author'] ?? 'yes' ) ? array( 'author' ) : array() ),
+				'prefixes'   => array( __( 'Skills Needed:', 'byebyebuilder' ) . ' ', __( 'Categories:', 'byebyebuilder' ) . ' ', __( 'By:', 'byebyebuilder' ) ),
+				'stacked'    => true,
+				'term_lines' => true,
 			),
 			'fusion_search'                                     => array(
 				'kind'        => 'search',

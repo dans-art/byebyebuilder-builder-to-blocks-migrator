@@ -111,7 +111,7 @@ final class Converter {
 	public static function create( ?SourceAdapter $adapter, string $target_theme = '', bool $migrate_css = true, array $patterns = array(), ?string $target_wp = null, ?Menus $menus = null ): self {
 		$caps    = Capabilities::for_site( $target_wp );
 		$theme   = '' !== $target_theme ? $target_theme : get_stylesheet();
-		$styles  = new StyleMapper( $caps, ThemePresets::for_theme( $theme ), $migrate_css );
+		$styles  = new StyleMapper( $caps, ThemePresets::for_theme( $theme ), $migrate_css, null !== $adapter ? $adapter->breakpoints() : array() );
 		$mappers = MapperRegistry::create();
 		return new self( $mappers, $caps, $styles, $adapter, $patterns, $migrate_css, $menus );
 	}

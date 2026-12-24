@@ -111,6 +111,38 @@ final class SliderPluginsTest extends TestCase {
 		$this->assertSame( array( 'rev_slider', 'layerslider' ), $codes );
 	}
 
+	public function test_avada_page_slider_option_becomes_the_first_section(): void {
+		$cases = array(
+			array( array( 'slider_type' => 'rev', 'revslider' => 'home' ), 'rev_slider' ),
+			array( array( 'slider_type' => 'flex', 'wooslider' => 'collection' ), 'fusion_fusionslider' ),
+			array( array( 'slider_type' => 'flex', 'wooslider' => '0' ), null ),
+			array( array( 'slider_type' => 'no', 'revslider' => 'home' ), null ),
+		);
+		$content = '[fusion_builder_container][fusion_builder_row][fusion_builder_column type="1_1"][fusion_text]Hi[/fusion_text][/fusion_builder_column][/fusion_builder_row][/fusion_builder_container]';
+		foreach ( $cases as [ $options, $expected ] ) {
+			$filter = static function ( $value, $object_id, $meta_key ) use ( $options ) {
+				$is_ours = self::POST_ID === (int) $object_id && '_fusion' === $meta_key;
+				return $is_ours ? array( $options ) : $value;
+			};
+			add_filter( 'get_post_metadata', $filter, 10, 3 );
+			try {
+				$nodes = ( new AvadaAdapter() )->parse( self::post( $content ) )->nodes;
+			} finally {
+				remove_filter( 'get_post_metadata', $filter, 10 );
+			}
+			$first = self::flatten( array( $nodes[0] ) );
+			$names = array_map( static fn( Node $node ): string => 'shortcode' === $node->type ? (string) $node->props['tag'] : $node->source->element, $first );
+			$found = array_values( array_intersect( $names, array( 'rev_slider', 'fusion_fusionslider' ) ) );
+			if ( null === $expected ) {
+				$this->assertCount( 1, $nodes, wp_json_encode( $options ) );
+				$this->assertSame( array(), $found );
+				continue;
+			}
+			$this->assertCount( 2, $nodes, 'slider section before the content' );
+			$this->assertSame( array( $expected ), $found );
+		}
+	}
+
 	public function test_elementor_slider_widget_becomes_shortcode_node(): void {
 		$data   = array(
 			array(

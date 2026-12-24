@@ -248,6 +248,8 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 		$content  = $this->resolve_inline_styles( BuilderTypes::update_links( $post->post_content ) );
 		$tree     = $this->page_frame( $parser->parse( $content ), $post );
 		$tree     = $bar->is_shown() ? array_merge( $parser->parse( $bar->shortcodes() ), $tree ) : $tree;
+		$slider   = $is_section ? '' : AvadaPageSlider::shortcodes( $post );
+		$tree     = '' !== $slider ? array_merge( $parser->parse( $slider ), $tree ) : $tree;
 		$nodes    = $this->nodes( $tree, '' );
 		$document = new Document( $post->ID, $this->id(), $this->version, $nodes, $this->page_settings( $post ) );
 		foreach ( $parser->warnings() as $warning ) {
