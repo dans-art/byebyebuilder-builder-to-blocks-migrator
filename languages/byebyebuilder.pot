@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-19T19:12:15+01:00\n"
+"POT-Creation-Date: 2026-12-24T06:36:35+01:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: byebyebuilder\n"
@@ -213,19 +213,19 @@ msgstr ""
 msgid "Activate %s first: freezing needs the builder to render the pages."
 msgstr ""
 
-#: src/Map/CoreBuilders.php:2876
+#: src/Map/CoreBuilders.php:3079
 #: assets/src/steps/Run.js:54
-#: assets/src/steps/Scan.js:661
+#: assets/src/steps/Scan.js:671
 msgid "Details"
 msgstr ""
 
 #. translators: 1: form name, 2: builder name.
-#: src/Map/CoreBuilders.php:3461
+#: src/Map/CoreBuilders.php:3689
 #, php-format
 msgid "Form ‘%1$s’ (%2$s) was removed during migration. Replace this block with your form plugin."
 msgstr ""
 
-#: src/Map/CoreBuilders.php:3462
+#: src/Map/CoreBuilders.php:3690
 msgid "untitled"
 msgstr ""
 
@@ -399,7 +399,7 @@ msgid "Review"
 msgstr ""
 
 #: assets/src/App.js:57
-#: assets/src/steps/Scan.js:775
+#: assets/src/steps/Scan.js:785
 msgid "Preview"
 msgstr ""
 
@@ -858,7 +858,7 @@ msgid "Elementor Pro is in use. The free ByeByeBuilder converts free Elementor e
 msgstr ""
 
 #: assets/src/steps/Environment.js:170
-#: assets/src/steps/Scan.js:462
+#: assets/src/steps/Scan.js:472
 msgid "Get ByeByeBuilder Pro"
 msgstr ""
 
@@ -1513,7 +1513,7 @@ msgid "Uses"
 msgstr ""
 
 #: assets/src/steps/Scan.js:129
-#: assets/src/steps/Scan.js:799
+#: assets/src/steps/Scan.js:809
 msgid "Posts"
 msgstr ""
 
@@ -1599,24 +1599,30 @@ msgstr ""
 msgid "Upgrade gain"
 msgstr ""
 
-#. translators: 1: number of elements, 2: number of posts, 3: number of library items.
-#: assets/src/steps/Scan.js:450
+#. translators: 1: number of elements, 2: number of posts.
+#: assets/src/steps/Scan.js:451
 #, js-format
-msgid "Limited conversion: %1$d Elementor Pro elements in %2$d posts and %3$d Elementor Pro library items (Theme Builder templates, popups, global widgets, loop items) need ByeByeBuilder Pro. Without it, the elements stay HTML and the library items are not converted."
+msgid "Limited conversion: %1$d elements in %2$d posts are converted only by ByeByeBuilder Pro. Without it, they stay HTML."
+msgstr ""
+
+#. translators: %d: number of library items.
+#: assets/src/steps/Scan.js:462
+#, js-format
+msgid "%d library items (theme templates, popups, global elements, loop items) are converted only by ByeByeBuilder Pro. Without it, they are not converted."
 msgstr ""
 
 #. translators: 1: WordPress version, 2: element count, 3: list, 4: settings count, 5: running version.
-#: assets/src/steps/Scan.js:488
+#: assets/src/steps/Scan.js:498
 #, js-format
 msgid "WordPress %1$s would convert %2$d more elements to native blocks (%3$s) and keep %4$d more settings. You are running %5$s."
 msgstr ""
 
-#: assets/src/steps/Scan.js:501
+#: assets/src/steps/Scan.js:511
 msgid "Updates"
 msgstr ""
 
 #. translators: %d: number of elements.
-#: assets/src/steps/Scan.js:510
+#: assets/src/steps/Scan.js:520
 #, js-format
 msgid "%d element falls back to HTML that needs JavaScript and will not work after conversion. Replace it by hand."
 msgid_plural "%d elements fall back to HTML that needs JavaScript and will not work after conversion. Replace them by hand."
@@ -1624,7 +1630,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of forms.
-#: assets/src/steps/Scan.js:524
+#: assets/src/steps/Scan.js:534
 #, js-format
 msgid "%d form will be replaced by a placeholder. Rebuild it with a form plugin."
 msgid_plural "%d forms will be replaced by a placeholder. Rebuild them with a form plugin."
@@ -1632,13 +1638,13 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: shortcode tag.
-#: assets/src/steps/Scan.js:542
+#: assets/src/steps/Scan.js:552
 #, js-format
 msgid "[%s] is not registered by any active plugin and will show as raw text."
 msgstr ""
 
 #. translators: %d: number of snippets.
-#: assets/src/steps/Scan.js:554
+#: assets/src/steps/Scan.js:564
 #, js-format
 msgid "%d Elementor Pro Custom Code snippet stops loading after cleanup. Copy it from the JSON export first."
 msgid_plural "%d Elementor Pro Custom Code snippets stop loading after cleanup. Copy them from the JSON export first."
@@ -1646,98 +1652,98 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: plugin names.
-#: assets/src/steps/Scan.js:568
+#: assets/src/steps/Scan.js:578
 #, js-format
 msgid "%s is active. TranslatePress matches translations by string, so some may need re-translating after conversion. WPML and Polylang translations are separate posts and are converted on their own; use Apply to original to keep copies linked to their translation group."
 msgstr ""
 
-#: assets/src/steps/Scan.js:667
+#: assets/src/steps/Scan.js:677
 msgid "Convert selected"
 msgstr ""
 
 #. translators: %d: number of posts.
-#: assets/src/steps/Scan.js:688
+#: assets/src/steps/Scan.js:698
 #, js-format
 msgid "Continue with %d post"
 msgid_plural "Continue with %d posts"
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/src/steps/Scan.js:696
+#: assets/src/steps/Scan.js:706
 msgid "Start scan"
 msgstr ""
 
-#: assets/src/steps/Scan.js:708
+#: assets/src/steps/Scan.js:718
 msgid "Rescan"
 msgstr ""
 
-#: assets/src/steps/Scan.js:717
+#: assets/src/steps/Scan.js:727
 msgid "This is the point of no return. Make sure you have a current backup before you continue."
 msgstr ""
 
-#: assets/src/steps/Scan.js:724
+#: assets/src/steps/Scan.js:734
 msgid "I have a current backup and I know there can be some data loss or formatting changes."
 msgstr ""
 
-#: assets/src/steps/Scan.js:735
+#: assets/src/steps/Scan.js:745
 msgid "The scan converts nothing. It shows what each post becomes and what cannot be converted, so you can decide before anything is written."
 msgstr ""
 
-#: assets/src/steps/Scan.js:750
+#: assets/src/steps/Scan.js:760
 msgid "The filters changed since the scan. Rescan to see the matching posts."
 msgstr ""
 
-#: assets/src/steps/Scan.js:765
+#: assets/src/steps/Scan.js:775
 msgid "Scanning… this can take a few minutes on large sites."
 msgstr ""
 
 #. translators: 1: scan ID, 2: number of posts, 3: finish time.
-#: assets/src/steps/Scan.js:781
+#: assets/src/steps/Scan.js:791
 #, js-format
 msgid "Scan %1$d: %2$d builder posts, finished %3$s UTC."
 msgstr ""
 
-#: assets/src/steps/Scan.js:791
+#: assets/src/steps/Scan.js:801
 msgid "Export CSV"
 msgstr ""
 
-#: assets/src/steps/Scan.js:794
+#: assets/src/steps/Scan.js:804
 msgid "Export JSON"
 msgstr ""
 
-#: assets/src/steps/Scan.js:802
+#: assets/src/steps/Scan.js:812
 msgid "Select the posts to convert. Posts with errors, posts that need the builder active, stale posts and posts converted earlier cannot be selected."
 msgstr ""
 
-#: assets/src/steps/Scan.js:831
+#: assets/src/steps/Scan.js:841
 msgid "I have reviewed the selected posts that are not Ready (open Details for each)."
 msgstr ""
 
-#: assets/src/steps/Scan.js:855
+#: assets/src/steps/Scan.js:865
 msgid "Summary of the selected posts"
 msgstr ""
 
-#: assets/src/steps/Scan.js:862
+#: assets/src/steps/Scan.js:872
 msgid "Select posts above to see what their elements become."
 msgstr ""
 
-#: assets/src/steps/Scan.js:896
+#: assets/src/steps/Scan.js:906
 msgid "Global items"
 msgstr ""
 
-#: assets/src/steps/Scan.js:900
+#: assets/src/steps/Scan.js:910
 msgid "Complete removal always converts the header, footer and global elements, because the builder goes away."
 msgstr ""
 
-#: assets/src/steps/Scan.js:908
+#: assets/src/steps/Scan.js:918
 msgid "Convert header, footer and global elements"
 msgstr ""
 
-#: assets/src/steps/Scan.js:914
+#: assets/src/steps/Scan.js:924
 msgid "These items are converted first, whichever posts are selected. Templates that already exist in the target theme are kept."
 msgstr ""
 
-#: assets/src/steps/Scan.js:918
+#: assets/src/steps/Scan.js:928
 msgid "Only the selected posts are converted. Global elements in them use patterns converted earlier; the header and footer stay as they are."
 msgstr ""
 

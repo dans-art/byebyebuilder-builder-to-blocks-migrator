@@ -57,6 +57,43 @@ final class SliderPluginsTest extends TestCase {
 		$this->assertSame( '[smartslider3 slider="7"]', SliderPlugins::elementor_shortcode( 'smartslider', array( 'smartsliderid' => 7 ) ) );
 	}
 
+	public function test_layerslider_widget_keeps_its_overrides(): void {
+		$settings = array(
+			'identifier' => '4',
+			'skin'       => 'v6',
+			'autostart'  => 'disabled',
+			'type'       => '',
+			'firstslide' => 2,
+		);
+		$this->assertSame( '[layerslider id="4" skin="v6" autostart="disabled" firstslide="2"]', SliderPlugins::elementor_shortcode( 'layerslider', $settings ) );
+	}
+
+	public function test_revolution_title_is_not_taken_for_the_alias(): void {
+		$this->assertSame( '', SliderPlugins::elementor_shortcode( 'slider_revolution', array( 'revslidertitle' => 'Home Slider' ) ) );
+		$text = SliderPlugins::elementor_shortcode( 'slider_revolution', array( 'revslidertitle' => 'Home Slider', 'text' => '[rev_slider alias="home-1"]' ) );
+		$this->assertSame( '[rev_slider alias="home-1"]', $text );
+	}
+
+	public function test_metaslider_has_no_widget(): void {
+		$this->assertSame( '', SliderPlugins::elementor_shortcode( 'metaslider', array( 'id' => '9' ) ) );
+	}
+
+	public function test_smart_slider_avada_element_becomes_its_shortcode(): void {
+		$this->assertSame( '[smartslider3 slider="home"]', SliderPlugins::avada_shortcode( 'fusion_smartslider3', array( 'slider' => 'home' ) ) );
+		$this->assertSame( '', SliderPlugins::avada_shortcode( 'fusion_smartslider3', array() ) );
+		$this->assertSame( '', SliderPlugins::avada_shortcode( 'fusion_text', array( 'slider' => '3' ) ) );
+
+		$content = '[fusion_builder_container][fusion_builder_row][fusion_builder_column type="1_1"][fusion_smartslider3 slider="3"][/fusion_smartslider3][/fusion_builder_column][/fusion_builder_row][/fusion_builder_container]';
+		$nodes   = self::flatten( ( new AvadaAdapter() )->parse( self::post( $content ) )->nodes );
+		$codes   = array();
+		foreach ( $nodes as $node ) {
+			if ( 'shortcode' === $node->type ) {
+				$codes[] = (string) $node->props['text'];
+			}
+		}
+		$this->assertSame( array( '[smartslider3 slider="3"]' ), $codes );
+	}
+
 	public function test_other_widgets_and_empty_settings_are_ignored(): void {
 		$this->assertSame( '', SliderPlugins::elementor_shortcode( 'heading', array( 'title' => '[rev_slider alias="x"]' ) ) );
 		$this->assertSame( '', SliderPlugins::elementor_shortcode( 'slider_revolution', array() ) );

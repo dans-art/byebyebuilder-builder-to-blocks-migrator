@@ -21,6 +21,7 @@ use ByeByeBuilder\IR\SourceInfo;
 use ByeByeBuilder\IR\StyleSet;
 use ByeByeBuilder\IR\Visibility;
 use ByeByeBuilder\Source\PlainTemplates;
+use ByeByeBuilder\Source\SliderPlugins;
 use ByeByeBuilder\Source\SourceAdapter;
 use ByeByeBuilder\Source\TermCards;
 use ByeByeBuilder\Types\BuilderTypes;
@@ -491,11 +492,25 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 	 * @param string               $path Path.
 	 */
 	private function element_node( array $item, string $path ): Node {
-		$item    = null !== $this->term ? AvadaTerms::resolve( $item, $this->term ) : $item;
-		$item    = AvadaDynamic::resolve_site_data( $item, $this->options() );
-		$item    = AvadaInline::has_data( $item ) ? AvadaInline::expand( $item ) : $item;
-		$item    = 'fusion_checklist' === $item['tag'] ? AvadaInline::without_data( $item ) : $item;
-		$tag     = (string) $item['tag'];
+		$item = null !== $this->term ? AvadaTerms::resolve( $item, $this->term ) : $item;
+		$item = AvadaDynamic::resolve_site_data( $item, $this->options() );
+		$item = AvadaInline::has_data( $item ) ? AvadaInline::expand( $item ) : $item;
+		$item = 'fusion_checklist' === $item['tag'] ? AvadaInline::without_data( $item ) : $item;
+		$tag  = (string) $item['tag'];
+		// A slider plugin's own Avada element keeps using that plugin (D75).
+		$slider = SliderPlugins::avada_shortcode( $tag, (array) $item['atts'] );
+		if ( '' !== $slider ) {
+			return new Node(
+				'shortcode',
+				new SourceInfo( 'avada', $tag, 'avada-' . $path, $this->version ),
+				array(
+					'text' => $slider,
+					'tag'  => SliderPlugins::tag( $slider ),
+				),
+				raw: $item,
+				path: $path
+			);
+		}
 		$is_card = in_array( $tag, AvadaCards::TAGS, true );
 		$item    = $is_card ? ( new AvadaCards( $this->options() ) )->expand( $item ) : $item;
 		$atts    = AvadaDefaults::fill( $tag, (array) $item['atts'], $this->options(), $this->is_flush );

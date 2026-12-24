@@ -35,7 +35,12 @@ final class Pro {
 	}
 
 	/**
-	 * Link to ByeByeBuilder Pro, '' when none is set.
+	 * Product page of ByeByeBuilder Pro (D70).
+	 */
+	public const URL = 'https://byebyebuilder.dans-art.ch/get-byebyebuilder-pro/';
+
+	/**
+	 * Link to ByeByeBuilder Pro, '' when a filter takes it away.
 	 */
 	public static function url(): string {
 		/**
@@ -43,6 +48,6 @@ final class Pro {
 		 *
 		 * @param string $url URL.
 		 */
-		return (string) apply_filters( 'byebyebuilder_pro_url', '' );
+		return (string) apply_filters( 'byebyebuilder_pro_url', self::URL );
 	}
 }
