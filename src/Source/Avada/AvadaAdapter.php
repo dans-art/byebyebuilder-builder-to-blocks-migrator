@@ -575,6 +575,11 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 		}
 		$is_layout = in_array( $type, array( 'container', 'columns', 'column' ), true );
 		$dynamic   = AvadaDynamic::params( $atts );
+		// A link that opens an off-canvas is its trigger; the off-canvas becomes a pattern without it (D8).
+		$opens_panel = 'open_off_canvas' === ( $dynamic['link']['data'] ?? '' );
+		if ( $opens_panel ) {
+			unset( $dynamic['link'] );
+		}
 		// Theme elements show the post by themselves; the rest are fallbacks.
 		$dynamic        = 'theme_element' === $type ? array() : $dynamic;
 		$core           = array() !== $dynamic && ! $is_layout ? $this->dynamic_props( $type, $atts, $dynamic ) : null;
@@ -651,6 +656,9 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 		}
 		if ( $logics->is_dropped() ) {
 			$node->add_note( 'rendering logics (display conditions) dropped' );
+		}
+		if ( $opens_panel ) {
+			$node->add_note( 'off-canvas link dropped' );
 		}
 		return $node;
 	}

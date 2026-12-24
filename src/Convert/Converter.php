@@ -164,6 +164,7 @@ final class Converter {
 		 * @param MapContext $ctx      Context.
 		 */
 		$blocks = array_values( array_filter( (array) apply_filters( 'byebyebuilder_document_blocks', $blocks, $document, $post, $this->ctx ), static fn( $block ): bool => $block instanceof Block ) );
+		$blocks = EventsCalendar::wrap( $blocks, $post );
 		$result = new ConversionResult();
 		$blocks = $this->page_css( $blocks, (string) ( $document->page_settings['custom_css'] ?? '' ), $result );
 		$markup = Serializer::serialize( $blocks );

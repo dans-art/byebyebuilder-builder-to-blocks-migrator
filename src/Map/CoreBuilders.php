@@ -849,6 +849,16 @@ final class CoreBuilders {
 				// Core can turn wrapping off for one screen size, not on.
 				$changes['css'] = '&{flex-wrap:wrap !important}';
 			}
+			// The children were placed in the desktop order; this screen shows them the other way round.
+			$is_flipped    = ! empty( $props[ 'flip_' . $state ] );
+			$has_css       = $ctx->caps->has_feature( 'responsive_css' );
+			$shows_flipped = $is_flipped && $is_flex && $has_css;
+			if ( $shows_flipped ) {
+				$reverse        = ( $is_vertical ? 'column' : 'row' ) . '-reverse';
+				$changes['css'] = trim( ( $changes['css'] ?? '' ) . '&{flex-direction:' . $reverse . ' !important}' );
+			} elseif ( $is_flipped ) {
+				$ctx->drop( $state . ' order', $has_css ? '' : 'feature:responsive_css' );
+			}
 			if ( array() === $changes ) {
 				continue;
 			}
