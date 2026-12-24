@@ -88,4 +88,18 @@ final class ElementorStylesTest extends TestCase {
 	public function test_decode_accepts_slashed_json(): void {
 		$this->assertSame( 'abc', ElementorAdapter::decode( '[{"id":"abc","elType":"container","elements":[]}]' )[0]['id'] );
 	}
+
+	public function test_social_icon_corners_by_shape_or_own_radius(): void {
+		$this->assertSame( '10%', \ByeByeBuilder\Source\Elementor\ElementorLook::social( array() )['radius'], 'rounded by default' );
+		$this->assertSame( '0', \ByeByeBuilder\Source\Elementor\ElementorLook::social( array( 'shape' => 'square' ) )['radius'] );
+		$this->assertSame( '', \ByeByeBuilder\Source\Elementor\ElementorLook::social( array( 'shape' => 'circle' ) )['radius'] );
+		$own = array(
+			'unit'   => 'px',
+			'top'    => '3',
+			'right'  => '3',
+			'bottom' => '3',
+			'left'   => '3',
+		);
+		$this->assertSame( '3px', \ByeByeBuilder\Source\Elementor\ElementorLook::social( array( 'border_radius' => $own ) )['radius'] );
+	}
 }

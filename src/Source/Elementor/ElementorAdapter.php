@@ -1391,11 +1391,11 @@ final class ElementorAdapter implements SourceAdapter {
 
 					'align_tablet' => (string) ( $settings['align_tablet'] ?? '' ),
 					'align_mobile' => (string) ( $settings['align_mobile'] ?? '' ),
-				);
+				) + $this->button_icon( $settings );
 			case 'icon':
 				return $this->icon_props( $settings );
 			case 'list':
-				return self::list_props( $settings );
+				return $this->list_props( $settings );
 			case 'spacer':
 				return array( 'height' => ElementorStyles::scalar( $settings['space'] ?? '' ) );
 			case 'divider':
@@ -1833,14 +1833,35 @@ final class ElementorAdapter implements SourceAdapter {
 	}
 
 	/**
-	 * Icon list: texts with their links, and whether any item has an icon.
+	 * Icon of a button (D99): its SVG, on which side and how far from the text.
 	 *
 	 * @param array<string, mixed> $settings Settings.
 	 * @return array<string, mixed>
 	 */
-	private static function list_props( array $settings ): array {
+	private function button_icon( array $settings ): array {
+		$icon = $settings['selected_icon']['value'] ?? '';
+		$svg  = is_string( $icon ) && '' !== $icon ? $this->font_awesome()->svg( $icon ) : '';
+		if ( '' === $svg ) {
+			return array();
+		}
+		$gap = ElementorStyles::scalar( $settings['icon_indent'] ?? null );
+		return array(
+			'icon_svg'   => $svg,
+			'icon_after' => in_array( $settings['icon_align'] ?? '', array( 'row-reverse', 'right' ), true ),
+			'icon_gap'   => '' !== $gap ? $gap : '5px',
+		);
+	}
+
+	/**
+	 * Icon list: texts with their links, their icons (D99) and their look.
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @return array<string, mixed>
+	 */
+	private function list_props( array $settings ): array {
 		$items     = array();
 		$links     = array();
+		$icons     = array();
 		$has_icons = false;
 		foreach ( (array) ( $settings['icon_list'] ?? array() ) as $item ) {
 			$item      = (array) $item;
@@ -1851,17 +1872,21 @@ final class ElementorAdapter implements SourceAdapter {
 			);
 			$icon      = $item['selected_icon']['value'] ?? $item['icon'] ?? '';
 			$has_icons = $has_icons || ! in_array( $icon, array( '', array() ), true );
+			// Uploaded SVG files (an array) have no icon to draw.
+			$icons[] = is_string( $icon ) && '' !== $icon ? $this->font_awesome()->svg( $icon ) : '';
 		}
 		$align = ElementorLook::align( (string) ( $settings['icon_align'] ?? '' ) );
 		return array(
-			'items'  => $items,
-			'links'  => $links,
-			'marker' => $has_icons ? 'bullet' : 'none',
-			'inline' => 'inline' === ( $settings['view'] ?? '' ),
-			'gap'    => ElementorStyles::scalar( $settings['space_between'] ?? null ),
-			'align'  => $align,
+			'items'     => $items,
+			'links'     => $links,
+			'marker'    => $has_icons ? 'bullet' : 'none',
+			'icons'     => $icons,
+			'icon_look' => ElementorLook::list_icons( $settings ),
+			'inline'    => 'inline' === ( $settings['view'] ?? '' ),
+			'gap'       => ElementorStyles::scalar( $settings['space_between'] ?? null ),
+			'align'     => $align,
 			// A line between items that stand side by side.
-			'line'   => 'yes' === ( $settings['divider'] ?? '' ) ? self::or_default( (string) ( $settings['divider_color'] ?? '' ), '#dddddd' ) : '',
+			'line'      => 'yes' === ( $settings['divider'] ?? '' ) ? self::or_default( (string) ( $settings['divider_color'] ?? '' ), '#dddddd' ) : '',
 		);
 	}
 

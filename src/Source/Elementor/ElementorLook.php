@@ -220,6 +220,26 @@ final class ElementorLook {
 	}
 
 	/**
+	 * Icons of an icon list: size, color and the space to the text (a
+	 * quarter of the icon and 5px, plus the own gap).
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @return array<string, string>
+	 */
+	public static function list_icons( array $settings ): array {
+		$size  = self::value( $settings, 'icon_size', '14px' );
+		$size  = is_numeric( $size ) ? $size . 'px' : $size;
+		$extra = self::value( $settings, 'text_indent', '0px' );
+		$is_px = str_ends_with( $size, 'px' ) && str_ends_with( $extra, 'px' );
+		$gap   = $is_px ? round( (float) $size / 4 + 5 + (float) $extra, 2 ) . 'px' : 'calc(' . $size . ' / 4 + 5px + ' . $extra . ')';
+		return array(
+			'size'  => $size,
+			'gap'   => $gap,
+			'color' => self::value( $settings, 'icon_color', '' ),
+		);
+	}
+
+	/**
 	 * Social icons: size, colors and spacing.
 	 *
 	 * @param array<string, mixed> $settings Settings.
@@ -248,7 +268,35 @@ final class ElementorLook {
 		if ( $is_custom && ! $is_clear ) {
 			$look['box'] = $box;
 		}
+		if ( ! $is_clear ) {
+			$look['radius'] = self::social_radius( $settings );
+		}
 		return $look;
+	}
+
+	/**
+	 * Corners of social icon boxes: the own radius, else the shape's
+	 * (square 0, rounded 10%, circle as round as core's).
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 */
+	private static function social_radius( array $settings ): string {
+		$box     = $settings['border_radius'] ?? null;
+		$corners = array();
+		foreach ( array( 'top', 'right', 'bottom', 'left' ) as $side ) {
+			$corners[] = self::side( $box, $side, '' );
+		}
+		$has_own = '' !== implode( '', $corners );
+		if ( $has_own ) {
+			$corners  = array_map( static fn( string $corner ): string => '' !== $corner ? $corner : '0', $corners );
+			$is_equal = 1 === count( array_unique( $corners ) );
+			return $is_equal ? $corners[0] : implode( ' ', $corners );
+		}
+		return match ( (string) ( $settings['shape'] ?? 'rounded' ) ) {
+			'square'  => '0',
+			'circle'  => '',
+			default   => '10%',
+		};
 	}
 
 	/**

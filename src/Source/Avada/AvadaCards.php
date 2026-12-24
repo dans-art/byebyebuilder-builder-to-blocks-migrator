@@ -144,15 +144,16 @@ final class AvadaCards {
 			return null;
 		}
 		$look = array(
-			'icons_boxed'     => (string) ( $atts['social_icon_boxed'] ?? '' ),
-			'box_padding_top' => (string) ( $atts['social_icon_padding'] ?? '' ),
-			'box_colors'      => (string) ( $atts['social_icon_boxed_colors'] ?? '' ),
-			'icon_colors'     => (string) ( $atts['social_icon_colors'] ?? '' ),
-			'color_type'      => (string) ( $atts['social_icon_color_type'] ?? '' ),
-			'font_size'       => (string) ( $atts['social_icon_font_size'] ?? '' ),
-			'alignment'       => $align,
-			'margin_top'      => '35px',
-			'margin_bottom'   => '10px',
+			'icons_boxed'        => (string) ( $atts['social_icon_boxed'] ?? '' ),
+			'box_padding_top'    => (string) ( $atts['social_icon_padding'] ?? '' ),
+			'icons_boxed_radius' => (string) ( $atts['social_icon_boxed_radius'] ?? '' ),
+			'box_colors'         => (string) ( $atts['social_icon_boxed_colors'] ?? '' ),
+			'icon_colors'        => (string) ( $atts['social_icon_colors'] ?? '' ),
+			'color_type'         => (string) ( $atts['social_icon_color_type'] ?? '' ),
+			'font_size'          => (string) ( $atts['social_icon_font_size'] ?? '' ),
+			'alignment'          => $align,
+			'margin_top'         => '35px',
+			'margin_bottom'      => '10px',
 		);
 		return self::item( 'fusion_social_links', $links + $look );
 	}

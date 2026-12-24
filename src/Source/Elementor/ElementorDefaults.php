@@ -132,7 +132,10 @@ final class ElementorDefaults {
 		'button'               => array( 'background_color' => 'accent' ),
 		'stripe-button'        => array( 'background_color' => 'accent' ),
 		'paypal-button'        => array( 'background_color' => 'accent' ),
-		'icon-list'            => array( 'text_color' => 'secondary' ),
+		'icon-list'            => array(
+			'text_color' => 'secondary',
+			'icon_color' => 'primary',
+		),
 		'nav-menu'             => array( 'color_menu_item' => 'text' ),
 		'divider'              => array( 'color' => 'secondary' ),
 		'icon-box'             => array(

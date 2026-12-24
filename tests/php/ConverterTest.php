@@ -147,6 +147,89 @@ final class ConverterTest extends TestCase {
 		$this->assertStringNotContainsString( '@mobile', $result->markup );
 	}
 
+	public function test_social_icon_corners(): void {
+		$links  = array(
+			array(
+				'service' => 'facebook',
+				'url'     => 'https://facebook.com/x',
+			),
+		);
+		$social = static fn( array $look ): Node => self::node( 'social_links', array( 'links' => $links ) + $look );
+
+		$result = self::convert( array( $social( array( 'radius' => '4px' ) ) ) );
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertStringContainsString( '"css":"\u0026 .wp-block-social-link{border-radius:4px}"', $result->markup );
+
+		// Round boxes and icons without a box keep core's look.
+		foreach ( array( array( 'radius' => '50%' ), array( 'radius' => '' ), array( 'radius' => '0', 'look' => 'plain' ) ) as $look ) {
+			$this->assertStringNotContainsString( 'border-radius', self::convert( array( $social( $look ) ) )->markup );
+		}
+		// Square corners; a value that is no length is left out.
+		$this->assertStringContainsString( 'border-radius:0}', self::convert( array( $social( array( 'radius' => '0' ) ) ) )->markup );
+		$this->assertStringNotContainsString( 'border-radius', self::convert( array( $social( array( 'radius' => '4px;color:red' ) ) ) )->markup );
+	}
+
+	public function test_list_icons_are_drawn_with_block_css(): void {
+		$svg  = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0h10v10z"></path></svg>';
+		$mail = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10"><path d="M0 0h20v10z"></path></svg>';
+		$list = static fn( array $icons, array $more = array() ): Node => self::node(
+			'list',
+			array(
+				'items'     => array( 'One', 'Two' ),
+				'marker'    => 'bullet',
+				'icons'     => $icons,
+				'icon_look' => array(
+					'size'  => '14px',
+					'gap'   => '8.5px',
+					'color' => '#ff0000',
+				),
+			) + $more
+		);
+
+		// One icon for all items: one rule, painted in the icon color, lines hang.
+		$result = self::convert( array( $list( array( $svg, $svg ) ) ) );
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertStringContainsString( '<!-- wp:list {"style":{"css":"list-style:none;padding-inline-start:0;', $result->markup );
+		$this->assertStringContainsString( 'li{padding-inline-start:calc(14px + 8.5px);text-indent:calc(-1 * (14px + 8.5px))}', $result->markup );
+		$this->assertStringContainsString( 'background-size:contain;background-image:url(\u0022data:image/svg+xml,%3Csvg%20fill%3D%22%23ff0000%22', $result->markup );
+		$this->assertStringNotContainsString( 'nth-child', $result->markup );
+
+		// Icons of their own; an item without one has none.
+		$result = self::convert( array( $list( array( $mail, '' ) ) ) );
+		$this->assertStringContainsString( 'li:nth-child(1)::before{background-image:url(', $result->markup );
+		$this->assertStringContainsString( 'li:nth-child(2)::before{content:none}', $result->markup );
+
+		// Items side by side: on the paragraphs of the row.
+		$result = self::convert( array( $list( array( $svg, $mail ), array( 'inline' => true ) ) ) );
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertStringContainsString( '\u0026 \u003e :nth-child(2)::before{background-image:', $result->markup );
+		$this->assertStringNotContainsString( 'list-style:none', $result->markup );
+
+		// Before block custom CSS the list keeps its bullets.
+		$result = self::convert( array( $list( array( $svg, $svg ) ) ), '6.9' );
+		$this->assertStringNotContainsString( '::before', $result->markup );
+		$this->assertStringContainsString( '<!-- wp:list', $result->markup );
+	}
+
+	public function test_button_icon_before_or_after_the_text(): void {
+		$svg    = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0h10v10z"></path></svg>';
+		$button = static fn( bool $after ): Node => self::node(
+			'button',
+			array(
+				'text'       => 'Go',
+				'url'        => 'https://example.test/',
+				'icon_svg'   => $svg,
+				'icon_after' => $after,
+				'icon_gap'   => '8px',
+			)
+		);
+		$result = self::convert( array( $button( false ) ) );
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertStringContainsString( '"css":"\u0026 .wp-block-button__link::before{content:\u0022\u0022;display:inline-block;width:1em;height:1em;vertical-align:-0.125em;margin-inline-end:8px;background-color:currentColor;mask:url(', $result->markup );
+		$this->assertStringContainsString( 'wp-block-button__link::after{', self::convert( array( $button( true ) ) )->markup );
+		$this->assertStringNotContainsString( '::before', self::convert( array( $button( false ) ), '6.9' )->markup, 'no icon before block custom CSS' );
+	}
+
 	public function test_container_with_image_and_overlay(): void {
 		$styles  = static function ( string $overlay, string $height ): StyleSet {
 			$set = ( new StyleSet() )

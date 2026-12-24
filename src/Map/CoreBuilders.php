@@ -2197,6 +2197,7 @@ final class CoreBuilders {
 			$attrs['style']['dimensions']['width'] = '100%';
 		}
 		$attrs   = $ctx->styled( $node, 'core/button', $attrs, array( 'skip' => array( 'typography.textAlign', 'spacing.margin' ) ) );
+		$attrs   = self::button_icon( $node->props, $attrs, $ctx );
 		$wrapper = array();
 		$justify = self::JUSTIFY[ (string) ( $node->props['align'] ?? '' ) ] ?? null;
 		if ( null !== $justify ) {
@@ -2219,6 +2220,34 @@ final class CoreBuilders {
 			)
 		);
 		return array( $ctx->make( 'core/buttons', $wrapper, array( $ctx->make( 'core/button', $attrs ) ) ) );
+	}
+
+	/**
+	 * The icon of a button (D99), drawn by block custom CSS before or after
+	 * its text in the text color.
+	 *
+	 * @param array<string, mixed> $props Props: icon_svg, icon_after, icon_gap.
+	 * @param array<string, mixed> $attrs Button attributes.
+	 * @param MapContext           $ctx   Context.
+	 * @return array<string, mixed>
+	 */
+	private static function button_icon( array $props, array $attrs, MapContext $ctx ): array {
+		$svg = (string) ( $props['icon_svg'] ?? '' );
+		if ( '' === $svg ) {
+			return $attrs;
+		}
+		if ( ! $ctx->caps->has_feature( 'block_custom_css' ) ) {
+			$ctx->drop( 'button icon', 'feature:block_custom_css' );
+			return $attrs;
+		}
+		$gap                   = (string) ( $props['icon_gap'] ?? '' );
+		$gap                   = preg_match( '/^\d+(\.\d+)?(px|em|rem)$/', $gap ) ? $gap : '5px';
+		$after                 = ! empty( $props['icon_after'] );
+		$image                 = 'url("data:image/svg+xml,' . rawurlencode( $svg ) . '")';
+		$parts                 = array( 'content:""', 'display:inline-block', 'width:1em', 'height:1em', 'vertical-align:-0.125em', 'margin-inline-' . ( $after ? 'start' : 'end' ) . ':' . $gap, 'background-color:currentColor', 'mask:' . $image . ' center/contain no-repeat' );
+		$css                   = '& .wp-block-button__link::' . ( $after ? 'after' : 'before' ) . '{' . implode( ';', $parts ) . '}';
+		$attrs['style']['css'] = BlockCss::merge( (string) ( $attrs['style']['css'] ?? '' ), $css );
+		return $attrs;
 	}
 
 	/**
@@ -2273,26 +2302,111 @@ final class CoreBuilders {
 	public static function list( Node $node, MapContext $ctx ): array {
 		$items    = array();
 		$links    = (array) ( $node->props['links'] ?? array() );
+		$all_svgs = (array) ( $node->props['icons'] ?? array() );
 		$contents = array();
+		$icons    = array();
 		foreach ( array_values( (array) ( $node->props['items'] ?? array() ) ) as $index => $html ) {
 			$content = $ctx->rich( (string) $html );
 			if ( '' !== $content ) {
 				$content    = self::linked( $content, (string) ( $links[ $index ]['url'] ?? '' ), (string) ( $links[ $index ]['target'] ?? '' ) );
 				$contents[] = $content;
+				$icons[]    = (string) ( $all_svgs[ $index ] ?? '' );
 				$items[]    = $ctx->make( 'core/list-item', array( 'content' => $content ) );
 			}
 		}
 		if ( array() === $items ) {
 			return array();
 		}
+		$look      = (array) ( $node->props['icon_look'] ?? array() );
+		$has_icons = '' !== implode( '', $icons );
+		$can_draw  = $has_icons && $ctx->caps->has_feature( 'block_custom_css' );
+		if ( $has_icons && ! $can_draw ) {
+			$ctx->drop( 'list icons', 'feature:block_custom_css' );
+		}
 		$is_inline = ! empty( $node->props['inline'] );
 		$is_plain  = 'none' === ( $node->props['marker'] ?? '' );
-		if ( $is_inline || $is_plain ) {
-			return self::lines( $node, $contents, $is_inline, $ctx );
+		if ( $is_inline || ( $is_plain && ! $can_draw ) ) {
+			$lines = self::lines( $node, $contents, $is_inline, $ctx );
+			return $can_draw ? self::with_icons( $lines, '& > :nth-child(%d)', $icons, $look, $ctx ) : $lines;
 		}
-		$is_ordered = ! empty( $node->props['ordered'] );
-		$attrs      = $ctx->styled( $node, 'core/list', $is_ordered ? array( 'ordered' => true ) : array() );
-		return array( $ctx->make( 'core/list', $attrs, $items ) );
+		$is_ordered = ! empty( $node->props['ordered'] ) && ! $can_draw;
+		$attrs      = $is_ordered ? array( 'ordered' => true ) : array();
+		// Items that are links as a whole show in the list's text color.
+		$color       = (string) ( $node->styles->get( 'base' )['color.text'] ?? '' );
+		$whole_links = '' !== implode( '', array_column( $links, 'url' ) );
+		if ( $whole_links && '' !== $color ) {
+			$attrs['style']['elements']['link']['color']['text'] = $color;
+		}
+		$attrs = $ctx->styled( $node, 'core/list', $attrs );
+		$list  = array( $ctx->make( 'core/list', $attrs, $items ) );
+		return $can_draw ? self::with_icons( $list, '& > li:nth-child(%d)', $icons, $look, $ctx, true ) : $list;
+	}
+
+	/**
+	 * Icons in front of list items (D99): block custom CSS draws them before
+	 * each line, from the icon's SVG; items that wrap stay in line with their
+	 * text. One rule for all items when they share their icon.
+	 *
+	 * @param array<int, Block>    $blocks  The list block (one).
+	 * @param string               $item    Selector of the n-th item, with %d.
+	 * @param array<int, string>   $icons   SVG per item ('' = none).
+	 * @param array<string, mixed> $look    size (icon), box (space it takes), gap (to the text), color, circle (color), valign.
+	 * @param MapContext           $ctx     Context.
+	 * @param bool                 $is_list A list: no markers of its own, hanging lines.
+	 * @return array<int, Block>
+	 */
+	private static function with_icons( array $blocks, string $item, array $icons, array $look, MapContext $ctx, bool $is_list = false ): array {
+		$is_length = static fn( string $value ): bool => (bool) preg_match( '/^(\d+(\.\d+)?(px|em|rem)|calc\([\d.\sa-z%+*\/()-]+\))$/', $value );
+		$is_color  = static fn( string $value ): bool => (bool) preg_match( '/^(#[0-9a-f]{3,8}|(rgba?|hsla?)\([0-9.,%\s]+\)|[a-z]+)$/i', $value );
+		$size      = (string) ( $look['size'] ?? '' );
+		$size      = $is_length( $size ) ? $size : '1em';
+		$box       = (string) ( $look['box'] ?? '' );
+		$box       = $is_length( $box ) ? $box : $size;
+		$gap       = (string) ( $look['gap'] ?? '' );
+		$gap       = $is_length( $gap ) ? $gap : '0.5em';
+		$color     = (string) ( $look['color'] ?? '' );
+		$color     = $is_color( $color ) ? $color : '';
+		$circle    = (string) ( $look['circle'] ?? '' );
+		$circle    = $is_color( $circle ) ? $circle : '';
+		$valign    = 'top' === ( $look['valign'] ?? '' ) ? 'top' : 'middle';
+		// A known color is painted into the icon; else it takes the text color.
+		$painted = '' !== $color;
+		$image   = static function ( string $svg ) use ( $painted, $color ): string {
+			$svg = $painted ? (string) preg_replace( '/^<svg /', '<svg fill="' . $color . '" ', $svg ) : $svg;
+			return 'url("data:image/svg+xml,' . rawurlencode( $svg ) . '")';
+		};
+		$before  = array( 'content:""', 'display:inline-block', 'vertical-align:' . $valign, 'width:' . $box, 'height:' . $box, 'margin-inline-end:' . $gap, 'text-indent:0' );
+		if ( '' !== $circle ) {
+			$before[] = 'border-radius:50%';
+			$before[] = 'background-color:' . $circle;
+		}
+		// An icon as big as its box fits into it (like an SVG icon); in a larger
+		// box it is as high as a font icon of that size.
+		$fit      = $box === $size ? 'contain' : 'auto ' . $size;
+		$before   = array_merge(
+			$before,
+			$painted ? array( 'background-position:center', 'background-repeat:no-repeat', 'background-size:' . $fit ) : array( 'background-color:currentColor', 'mask-position:center', 'mask-repeat:no-repeat', 'mask-size:' . $fit )
+		);
+		$property = $painted ? 'background-image' : 'mask-image';
+		$distinct = array_values( array_unique( $icons ) );
+		$is_same  = 1 === count( $distinct );
+		$all      = str_replace( ':nth-child(%d)', '', $item );
+		$rules    = array();
+		if ( $is_list ) {
+			$rules[] = 'list-style:none;padding-inline-start:0;';
+			$rules[] = $all . '{padding-inline-start:calc(' . $box . ' + ' . $gap . ');text-indent:calc(-1 * (' . $box . ' + ' . $gap . '))}';
+		}
+		$rules[] = $all . '::before{' . implode( ';', $before ) . ( $is_same ? ';' . $property . ':' . $image( $distinct[0] ) : '' ) . '}';
+		if ( ! $is_same ) {
+			foreach ( $icons as $index => $svg ) {
+				$selector = sprintf( $item, $index + 1 ) . '::before';
+				$rules[]  = $selector . ( '' === $svg ? '{content:none}' : '{' . $property . ':' . $image( $svg ) . '}' );
+			}
+		}
+		$block                 = $blocks[0];
+		$attrs                 = $block->attrs;
+		$attrs['style']['css'] = BlockCss::merge( (string) ( $attrs['style']['css'] ?? '' ), implode( "\n", $rules ) );
+		return array( $ctx->make( $block->name, $attrs, $block->inner_blocks ) );
 	}
 
 	/**
@@ -3283,7 +3397,32 @@ final class CoreBuilders {
 			return array();
 		}
 		$attrs = $ctx->styled( $node, 'core/social-links', self::social_look( $node->props, $ctx ) );
+		$attrs = self::social_corners( (string) ( $node->props['radius'] ?? '' ), $attrs, $ctx );
 		return array( $ctx->make( 'core/social-links', $attrs, $links ) );
+	}
+
+	/**
+	 * Corners of the icon boxes (D99): core's are always round, the builders'
+	 * often square or slightly rounded. One rule of block custom CSS.
+	 *
+	 * @param string               $radius CSS radius ('' = round, as core's).
+	 * @param array<string, mixed> $attrs  Social links attributes.
+	 * @param MapContext           $ctx    Context.
+	 * @return array<string, mixed>
+	 */
+	private static function social_corners( string $radius, array $attrs, MapContext $ctx ): array {
+		$is_round  = in_array( $radius, array( '', '50%' ), true ) || 'is-style-logos-only' === ( $attrs['className'] ?? '' );
+		$is_length = (bool) preg_match( '/^(\d+(\.\d+)?(px|%|em|rem)?\s*){1,4}$/', $radius );
+		if ( $is_round || ! $is_length ) {
+			return $attrs;
+		}
+		if ( ! $ctx->caps->has_feature( 'block_custom_css' ) ) {
+			$ctx->drop( 'social icon corners', 'feature:block_custom_css' );
+			return $attrs;
+		}
+		$css                   = '& .wp-block-social-link{border-radius:' . trim( $radius ) . '}';
+		$attrs['style']['css'] = BlockCss::merge( (string) ( $attrs['style']['css'] ?? '' ), $css );
+		return $attrs;
 	}
 
 	/**

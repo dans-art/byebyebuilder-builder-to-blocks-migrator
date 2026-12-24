@@ -944,7 +944,8 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 			case 'icon':
 				return $this->icon_props( $atts );
 			case 'list':
-				return array( 'items' => $this->child_htmls( $children ) );
+				$items = array( 'items' => $this->child_htmls( $children ) );
+				return 'fusion_checklist' === $tag ? $items + $this->checklist( $atts, $children ) : $items;
 			case 'spacer':
 			case 'divider':
 				return 'fusion_menu_anchor' === $tag ? array( 'height' => '0px' ) : $this->separator_props( $atts );
@@ -1518,10 +1519,75 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 			'icon'         => $is_brand ? '' : $icon,
 			'box'          => $is_brand || ! $has_box ? '' : $options->resolve( explode( '|', $box )[0] ),
 			'size'         => $size > 0 ? $size + ( $has_box ? 2 * $padding : 0 ) : 0,
+			'radius'       => $has_box ? self::corner( $setting( 'icons_boxed_radius', 'social_links_boxed_radius' ) ) : '',
 			// Icons have 10px around them, boxes 5px, plus the padding of a box that cannot be seen.
 			'gap'          => ( $is_boxed ? 10 + ( $has_box ? 0 : 2 * $padding ) : 20 ) . 'px',
 			'align'        => (string) ( $atts['alignment'] ?? '' ),
 		);
+	}
+
+	/**
+	 * Icons of a checklist (D99): each item's own icon or the list's, in a
+	 * box as high as a line (1.7 times the item size), with a circle behind
+	 * it when the list has one; the text starts 0.7 sizes after the box.
+	 * Numbered lists keep their numbers.
+	 *
+	 * @param array<string, string>            $atts     Attributes.
+	 * @param array<int, array<string, mixed>> $children Tree children.
+	 * @return array<string, mixed>
+	 */
+	private function checklist( array $atts, array $children ): array {
+		if ( 'numbered' === ( $atts['type'] ?? '' ) ) {
+			return array( 'ordered' => true );
+		}
+		$options       = $this->options();
+		$setting       = static fn( string $key, string $option ): string => '' !== trim( (string) ( $atts[ $key ] ?? '' ) ) ? trim( (string) $atts[ $key ] ) : $options->value( $option );
+		$this->icons ??= new AvadaIcons();
+		$own           = (string) ( $atts['icon'] ?? '' );
+		$own           = '' !== $own ? $own : 'awb-icon-check';
+		$icons         = array();
+		foreach ( $this->child_elements( $children ) as $child ) {
+			$icon = trim( (string) ( $child['atts']['icon'] ?? '' ) );
+			$icon = '' !== $icon ? $icon : $own;
+			$svg  = $this->icons->svg( $icon );
+			// Avada's own check mark comes from its icon font.
+			$icons[] = '' === $svg && str_contains( $icon, 'awb-icon-check' ) ? $this->icons->svg( 'fa-check fas' ) : $svg;
+		}
+		$size = strtolower( $setting( 'size', 'checklist_item_size' ) );
+		$size = match ( $size ) {
+			''       => '16px',
+			'small'  => '13px',
+			'medium' => '18px',
+			'large'  => '40px',
+			default  => is_numeric( $size ) ? $size . 'px' : $size,
+		};
+		$is_px  = str_ends_with( $size, 'px' );
+		$times  = static fn( float $factor ): string => $is_px ? round( (float) $size * $factor, 2 ) . 'px' : 'calc(' . $size . ' * ' . $factor . ')';
+		$circle = in_array( $setting( 'circle', 'checklist_circle' ), array( '1', 'yes' ), true );
+		return array(
+			'icons'     => $icons,
+			'icon_look' => array(
+				'size'   => $circle ? $times( 0.88 ) : $size,
+				'box'    => $times( 1.7 ),
+				'gap'    => $times( 0.7 ),
+				'color'  => $options->resolve( $setting( 'iconcolor', 'checklist_icons_color' ) ),
+				'circle' => $circle ? $options->resolve( $setting( 'circlecolor', 'checklist_circle_color' ) ) : '',
+				'valign' => 'top',
+			),
+		);
+	}
+
+	/**
+	 * A corner radius as CSS: "round" is a circle, a bare number pixels.
+	 *
+	 * @param string $radius Avada radius.
+	 */
+	private static function corner( string $radius ): string {
+		$radius = trim( $radius );
+		if ( 'round' === $radius ) {
+			return '50%';
+		}
+		return is_numeric( $radius ) ? $radius . 'px' : $radius;
 	}
 
 	/**
