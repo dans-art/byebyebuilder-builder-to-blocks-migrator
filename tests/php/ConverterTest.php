@@ -87,6 +87,66 @@ final class ConverterTest extends TestCase {
 		$this->assertSame( array( 'mapped' => 2 ), $result->counts() );
 	}
 
+	public function test_floating_header_lies_over_the_next_section(): void {
+		$heading = self::node( 'heading', array( 'text' => 'Hi' ), array(), '0/0' );
+		$header  = static fn( array $floats, string $z = '' ): Node => self::node(
+			'container',
+			array( 'layout' => 'legacy' ) + array( 'floats' => $floats ) + ( '' === $z ? array() : array( 'z_index' => $z ) ),
+			array( $heading )
+		);
+
+		// On every screen: positioning CSS on the section itself.
+		$result = self::convert(
+			array(
+				$header(
+					array(
+						'base'   => true,
+						'tablet' => true,
+						'mobile' => true,
+					),
+					'2005'
+				),
+			),
+			'7.2'
+		);
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertStringContainsString( '"css":"position:absolute;top:auto;width:100%;box-sizing:border-box;z-index:2005;"', $result->markup );
+		$this->assertStringNotContainsString( '@tablet', $result->markup );
+
+		// Desktop and tablet only: phones keep it in the page.
+		$result = self::convert(
+			array(
+				$header(
+					array(
+						'base'   => true,
+						'tablet' => true,
+						'mobile' => false,
+					)
+				),
+			),
+			'7.2'
+		);
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertStringContainsString( 'z-index:10;', $result->markup, 'a default stacking level' );
+		$this->assertStringContainsString( '"@mobile":{"css":"\u0026{position:static;width:auto;}"}', $result->markup );
+
+		// Before 7.2 there is no CSS per screen: it floats everywhere, the phone change is reported.
+		$result = self::convert(
+			array(
+				$header(
+					array(
+						'base'   => true,
+						'tablet' => true,
+						'mobile' => false,
+					)
+				),
+			),
+			'7.1'
+		);
+		$this->assertStringContainsString( 'position:absolute', $result->markup );
+		$this->assertStringNotContainsString( '@mobile', $result->markup );
+	}
+
 	public function test_container_with_image_and_overlay(): void {
 		$styles  = static function ( string $overlay, string $height ): StyleSet {
 			$set = ( new StyleSet() )

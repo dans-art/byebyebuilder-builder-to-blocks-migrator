@@ -90,6 +90,17 @@ final class CoreBuilders {
 	 * @return array<int, Block>
 	 */
 	public static function container( Node $node, MapContext $ctx ): array {
+		return self::floating( $node, self::section( $node, $ctx ), $ctx );
+	}
+
+	/**
+	 * A container's blocks.
+	 *
+	 * @param Node       $node Container.
+	 * @param MapContext $ctx  Context.
+	 * @return array<int, Block>
+	 */
+	private static function section( Node $node, MapContext $ctx ): array {
 		$props = $node->props;
 		if ( ! empty( $props['featured_background'] ) ) {
 			return self::featured_cover( $node, $ctx );
@@ -148,6 +159,63 @@ final class CoreBuilders {
 		}
 		$attrs = $ctx->styled( $node, 'core/group', $attrs );
 		return array( $ctx->make( 'core/group', $attrs, $ctx->children( $node ) ) );
+	}
+
+	/**
+	 * Stacking level of a floating section the builder gives none.
+	 */
+	private const FLOAT_Z_INDEX = '10';
+
+	/**
+	 * A top-level section that lies over what follows it, like a header over
+	 * the first section (D99): it takes no room in the page, and stays where
+	 * it would start. Screens it does not float on keep it in the page;
+	 * WordPress before 7.2 has no CSS per screen, there it floats on all of
+	 * them when it does on desktops.
+	 *
+	 * @param Node              $node   Container (props floats: screen → bool, z_index).
+	 * @param array<int, Block> $blocks Its blocks.
+	 * @param MapContext        $ctx    Context.
+	 * @return array<int, Block>
+	 */
+	private static function floating( Node $node, array $blocks, MapContext $ctx ): array {
+		$floats       = (array) ( $node->props['floats'] ?? array() );
+		$is_top_level = ! str_contains( $node->path, '/' );
+		$is_one_block = 1 === count( $blocks );
+		$floats_here  = in_array( true, $floats, true );
+		if ( ! $is_top_level || ! $is_one_block || ! $floats_here ) {
+			return $blocks;
+		}
+		if ( ! $ctx->caps->has_feature( 'block_custom_css' ) ) {
+			$ctx->drop( 'floating position', 'feature:block_custom_css' );
+			return $blocks;
+		}
+		$z_index   = (string) ( $node->props['z_index'] ?? self::FLOAT_Z_INDEX );
+		$on        = 'position:absolute;top:auto;width:100%;box-sizing:border-box;z-index:' . $z_index . ';';
+		$off       = 'position:static;width:auto;';
+		$on_base   = ! empty( $floats['base'] );
+		$per_sizes = $ctx->caps->has_feature( 'responsive_css' );
+		$block     = $blocks[0];
+		$attrs     = $block->attrs;
+		if ( $on_base ) {
+			$attrs['style']['css'] = BlockCss::merge( (string) ( $attrs['style']['css'] ?? '' ), $on );
+		}
+		foreach ( array(
+			'tablet' => '@tablet',
+			'mobile' => '@mobile',
+		) as $state => $key ) {
+			$on_here   = ! empty( $floats[ $state ] );
+			$changes   = $on_here !== $on_base;
+			$can_write = $changes && $per_sizes;
+			if ( $can_write ) {
+				$css                           = '&{' . ( $on_here ? $on : $off ) . '}';
+				$attrs['style'][ $key ]['css'] = BlockCss::merge( (string) ( $attrs['style'][ $key ]['css'] ?? '' ), $css );
+			} elseif ( $changes ) {
+				$ctx->drop( $state . ' floating position', 'feature:responsive_css' );
+			}
+		}
+		$ctx->note( 'floats over the following content' );
+		return array( $ctx->make( $block->name, $attrs, $block->inner_blocks ) );
 	}
 
 	/**

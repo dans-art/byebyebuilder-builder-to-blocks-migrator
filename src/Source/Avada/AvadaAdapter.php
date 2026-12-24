@@ -547,7 +547,8 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 		}
 		$is_section = 'fusion_builder_container' === $tag && ! str_contains( $path, '/' );
 		if ( $is_section ) {
-			$this->section_styles( $atts, $styles );
+			$props += self::floating( $atts );
+			$this->section_styles( $atts, $styles, (array) ( $props['floats'] ?? array() ) );
 		}
 
 		$is_separator = 'divider' === $type && 'fusion_separator' === $tag;
@@ -1063,13 +1064,15 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 
 	/**
 	 * Styles a top-level container needs besides its own settings: no side
-	 * padding where Avada has none (the block theme would add its own), and a
-	 * background for a header that floats over the page in Avada.
+	 * padding where Avada has none (the block theme would add its own), and
+	 * the header background on the screens where a floating header (D99) is
+	 * part of the page: there Avada shows the header area behind it.
 	 *
 	 * @param array<string, string> $atts   Attributes.
 	 * @param StyleSet              $styles Styles.
+	 * @param array<string, bool>   $floats Screens (base, tablet, mobile) the container floats on.
 	 */
-	private function section_styles( array $atts, StyleSet $styles ): void {
+	private function section_styles( array $atts, StyleSet $styles, array $floats ): void {
 		$base = $styles->get( 'base' );
 		foreach ( array( 'left', 'right' ) as $side ) {
 			$property = 'spacing.padding.' . $side;
@@ -1086,12 +1089,47 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 		} elseif ( 'min' !== $height ) {
 			$styles->remove( 'base', 'dimensions.minHeight' );
 		}
-		$floats         = 'on' === ( $atts['absolute'] ?? '' );
 		$has_background = isset( $base['color.background'] ) || isset( $base['color.gradient'] ) || isset( $base['background.image'] );
 		$color          = $this->options()->color( 'header_bg_color' );
-		if ( $floats && ! $has_background && '' !== $color ) {
-			$styles->set( 'base', 'color.background', $color );
+		$floats_partly  = in_array( true, $floats, true ) && in_array( false, $floats, true );
+		if ( ! $floats_partly || $has_background || '' === $color ) {
+			return;
 		}
+		foreach ( $floats as $state => $floats_here ) {
+			$styles->set( $state, 'color.background', $floats_here ? 'transparent' : $color );
+		}
+	}
+
+	/**
+	 * Screens a container with absolute position floats on, over what follows
+	 * it (D99): Avada's large, medium and small screens are the block
+	 * editor's desktop, tablet and phone.
+	 *
+	 * @param array<string, string> $atts Attributes.
+	 * @return array{floats?: array<string, bool>, z_index?: string}
+	 */
+	private static function floating( array $atts ): array {
+		$is_absolute = 'on' === ( $atts['absolute'] ?? '' );
+		if ( ! $is_absolute ) {
+			return array();
+		}
+		$devices = (string) ( $atts['absolute_devices'] ?? 'small,medium,large' );
+		$devices = array_map( 'trim', explode( ',', $devices ) );
+		$floats  = array(
+			'base'   => in_array( 'large', $devices, true ),
+			'tablet' => in_array( 'medium', $devices, true ),
+			'mobile' => in_array( 'small', $devices, true ),
+		);
+		if ( ! in_array( true, $floats, true ) ) {
+			return array();
+		}
+		$z_index = trim( (string) ( $atts['z_index'] ?? '' ) );
+		$has_z   = (bool) preg_match( '/^-?\d+$/', $z_index );
+		$props   = array( 'floats' => $floats );
+		if ( $has_z ) {
+			$props['z_index'] = $z_index;
+		}
+		return $props;
 	}
 
 	/**
