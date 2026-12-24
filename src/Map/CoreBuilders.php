@@ -1480,13 +1480,16 @@ final class CoreBuilders {
 		$attrs   = self::viewport_columns( $row, $ctx, $props );
 		$has_gap = '' !== $gap;
 		if ( $has_gap ) {
-			[ $row, $margin ]                      = self::row_margin( self::inside_gap( $row, $gap, (float) ( $props['content_px'] ?? 0 ) ) );
+			[ $row, $margin, $top ]                = self::row_margin( self::inside_gap( $row, $gap, (float) ( $props['content_px'] ?? 0 ) ) );
 			$attrs['style']['spacing']['blockGap'] = array(
 				'top'  => '' !== $margin ? $margin : '0px',
 				'left' => $gap,
 			);
 			if ( '' !== $margin ) {
 				$attrs['style']['spacing']['margin']['bottom'] = $margin;
+			}
+			if ( '' !== $top ) {
+				$attrs['style']['spacing']['margin']['top'] = $top;
 			}
 		}
 		$total     = array_sum( array_map( static fn( Node $child ): float => self::percent( (string) ( $child->props['width'] ?? '' ) ), $row ) );
@@ -1571,29 +1574,45 @@ final class CoreBuilders {
 	}
 
 	/**
-	 * Takes the bottom margin off the columns: core/column has none, so the row
-	 * (and the gap of stacked columns) gets the largest one.
+	 * Takes the margins off the columns: core/column has none. The row (and
+	 * the gap of stacked columns) gets the largest bottom margin, and the
+	 * smallest top margin above it; a column with more space on top gets the
+	 * rest as padding, unless a background would show it.
 	 *
 	 * @param array<int, Node> $row Columns.
-	 * @return array{0: array<int, Node>, 1: string} Columns and margin.
+	 * @return array{0: array<int, Node>, 1: string, 2: string} Columns, bottom margin and top margin.
 	 */
 	private static function row_margin( array $row ): array {
 		$largest = '';
 		$columns = array();
 		$shown   = array_filter( $row, static fn( Node $child ): bool => $child->visibility->desktop );
 		$counted = array() !== $shown ? $shown : $row;
+		$tops    = array();
+		foreach ( $counted as $child ) {
+			$top    = (string) ( $child->styles->get( 'base' )['spacing.margin.top'] ?? '' );
+			$tops[] = str_ends_with( $top, 'px' ) ? (float) $top : 0.0;
+		}
+		$smallest = array() !== $tops ? min( $tops ) : 0.0;
 		foreach ( $row as $child ) {
 			$margin  = (string) ( $child->styles->get( 'base' )['spacing.margin.bottom'] ?? '' );
 			$is_more = in_array( $child, $counted, true ) && (float) $margin > (float) $largest;
 			$largest = $is_more ? $margin : $largest;
 			$styles  = clone $child->styles;
+			$top     = (string) ( $styles->get( 'base' )['spacing.margin.top'] ?? '' );
+			$extra   = str_ends_with( $top, 'px' ) ? (float) $top - $smallest : 0.0;
 			foreach ( StyleSet::STATES as $state ) {
 				$styles->remove( $state, 'spacing.margin.top' );
 				$styles->remove( $state, 'spacing.margin.bottom' );
 			}
+			$base     = $styles->get( 'base' );
+			$is_shown = array() !== array_filter( array_keys( $base ), static fn( string $property ): bool => (bool) preg_match( '/^(color\.(background|gradient)|background|border|shadow)/', $property ) );
+			if ( $extra > 0 && ! $is_shown ) {
+				$padding = (string) ( $base['spacing.padding.top'] ?? '' );
+				$styles->set( 'base', 'spacing.padding.top', '' !== $padding && 0.0 !== (float) $padding ? 'calc(' . $padding . ' + ' . $extra . 'px)' : $extra . 'px' );
+			}
 			$columns[] = self::with_column( $child, $child->props, $styles );
 		}
-		return array( $columns, $largest );
+		return array( $columns, $largest, $smallest > 0 ? $smallest . 'px' : '' );
 	}
 
 	/**
@@ -2606,8 +2625,10 @@ final class CoreBuilders {
 			$attrs['style']['spacing']['blockGap'] = $gap;
 		}
 		foreach ( array( 'tablet', 'mobile' ) as $state ) {
-			$count      = (int) ( $node->props[ 'columns_' . $state ] ?? 0 );
-			$is_changed = $count > 0 && $count !== $columns && $ctx->caps->has_feature( 'responsive_css' );
+			$count = (int) ( $node->props[ 'columns_' . $state ] ?? 0 );
+			// Core shows at most two columns on phones by itself.
+			$core       = 'mobile' === $state ? min( 2, max( 1, $columns ) ) : $columns;
+			$is_changed = $count > 0 && $count !== $core && $ctx->caps->has_feature( 'responsive_css' );
 			if ( $is_changed ) {
 				$own   = (string) ( $node->props[ 'gap_' . $state ] ?? '' );
 				$space = '' !== $gap ? $gap : 'var(--wp--style--block-gap, 0.5em)';

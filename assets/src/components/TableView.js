@@ -1,12 +1,13 @@
 /**
  * DataViews in table layout over local data (filter, sort, search, paging).
+ * Loaded on demand by Table.js: DataViews is most of the wizard's code.
  */
 import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews/wp';
 import { useMemo, useState } from '@wordpress/element';
 
 const NO_ACTIONS = [];
 
-export default function Table( {
+export default function TableView( {
 	data,
 	fields,
 	initialView = {},

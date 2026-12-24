@@ -230,6 +230,41 @@ final class ConverterTest extends TestCase {
 		$this->assertStringNotContainsString( '::before', self::convert( array( $button( false ) ), '6.9' )->markup, 'no icon before block custom CSS' );
 	}
 
+	public function test_gallery_columns_on_phones_and_tablets(): void {
+		$images  = array(
+			array(
+				'id'  => 0,
+				'url' => 'https://example.test/a.jpg',
+			),
+			array(
+				'id'  => 0,
+				'url' => 'https://example.test/b.jpg',
+			),
+			array(
+				'id'  => 0,
+				'url' => 'https://example.test/c.jpg',
+			),
+		);
+		$gallery = static fn( int $tablet, int $mobile ): Node => self::node(
+			'gallery',
+			array(
+				'images'         => $images,
+				'columns'        => 3,
+				'columns_tablet' => $tablet,
+				'columns_mobile' => $mobile,
+			)
+		);
+
+		$result = self::convert( array( $gallery( 2, 1 ) ), '7.2' );
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertStringContainsString( '"@tablet":{"css":', $result->markup );
+		$this->assertStringContainsString( '"@mobile":{"css":"\u0026.wp-block-gallery{gap:var(\u002d\u002dwp\u002d\u002dstyle\u002d\u002dblock-gap, 0.5em) !important} \u0026 figure.wp-block-image{width:calc((100% - var(\u002d\u002dwp\u002d\u002dstyle\u002d\u002dblock-gap, 0.5em) * 0) / 1) !important', $result->markup );
+
+		// Two on phones is what core shows by itself; three has to be written out.
+		$this->assertStringNotContainsString( '@mobile', self::convert( array( $gallery( 3, 2 ) ), '7.2' )->markup );
+		$this->assertStringContainsString( '@mobile', self::convert( array( $gallery( 3, 3 ) ), '7.2' )->markup );
+	}
+
 	public function test_container_with_image_and_overlay(): void {
 		$styles  = static function ( string $overlay, string $height ): StyleSet {
 			$set = ( new StyleSet() )
@@ -510,6 +545,24 @@ final class ConverterTest extends TestCase {
 		$form = self::node( 'form', array( 'label' => 'Contact' ) );
 		$this->assertStringNotContainsString( 'blockVisibility', self::convert( array( $form ), '6.6' )->markup );
 		$this->assertStringContainsString( '"blockVisibility":false', self::convert( array( $form ), '6.9' )->markup );
+	}
+
+	public function test_form_definition_goes_into_the_report(): void {
+		$definition = array(
+			'name'   => 'Contact',
+			'fields' => array(
+				array(
+					'id'       => 'name',
+					'type'     => 'text',
+					'label'    => 'Name',
+					'required' => true,
+					'options'  => '',
+				),
+			),
+		);
+		$result     = self::convert( array( self::node( 'form', compact( 'definition' ) + array( 'label' => 'Contact' ) ) ) );
+		$this->assertSame( $definition, $result->rows[0]['definition'] );
+		$this->assertSame( array(), self::convert( array( self::node( 'heading', array( 'text' => 'Hi' ) ) ) )->rows[0]['definition'] );
 	}
 
 	public function test_hidden_element_is_left_out_before_69(): void {

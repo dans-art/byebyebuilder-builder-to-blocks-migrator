@@ -445,16 +445,26 @@ function SummaryNotices( { scan } ) {
 		<VStack spacing={ 2 }>
 			{ showProLimit && (
 				<Notice status="warning" isDismissible={ false }>
-					{ sprintf(
-						/* translators: 1: number of elements, 2: number of posts, 3: number of library items. */
-						__(
-							'Limited conversion: %1$d Elementor Pro elements in %2$d posts and %3$d Elementor Pro library items (Theme Builder templates, popups, global widgets, loop items) need ByeByeBuilder Pro. Without it, the elements stay HTML and the library items are not converted.',
-							'byebyebuilder'
-						),
-						needsPro.items || 0,
-						needsPro.posts || 0,
-						needsPro.globals || 0
-					) }
+					{ needsPro.items > 0 &&
+						sprintf(
+							/* translators: 1: number of elements, 2: number of posts. */
+							__(
+								'Limited conversion: %1$d elements in %2$d posts are converted only by ByeByeBuilder Pro. Without it, they stay HTML.',
+								'byebyebuilder'
+							),
+							needsPro.items,
+							needsPro.posts || 0
+						) }
+					{ needsPro.globals > 0 && ' ' }
+					{ needsPro.globals > 0 &&
+						sprintf(
+							/* translators: %d: number of library items. */
+							__(
+								'%d library items (theme templates, popups, global elements, loop items) are converted only by ByeByeBuilder Pro. Without it, they are not converted.',
+								'byebyebuilder'
+							),
+							needsPro.globals
+						) }
 					{ proUrl && (
 						<>
 							{ ' ' }

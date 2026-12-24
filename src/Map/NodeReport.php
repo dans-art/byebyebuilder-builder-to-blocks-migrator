@@ -139,6 +139,7 @@ final class NodeReport {
 			'shortcode'    => 'shortcode' === $node->type ? (string) ( $node->props['tag'] ?? '' ) : '',
 			'ref'          => 'global' === $node->type ? (int) ( $node->props['ref'] ?? 0 ) : 0,
 			'form'         => 'form' === $node->type ? (string) ( $node->props['label'] ?? '' ) : '',
+			'definition'   => 'form' === $node->type ? (array) ( $node->props['definition'] ?? array() ) : array(),
 		);
 	}
 }

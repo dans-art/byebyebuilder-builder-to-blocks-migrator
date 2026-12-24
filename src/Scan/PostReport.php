@@ -54,6 +54,7 @@ final class PostReport {
 		$fallbacks            = array();
 		$dropped              = array();
 		$forms                = array();
+		$definitions          = array();
 		$needs_render_missing = false;
 		foreach ( $rows as $row ) {
 			++$counts[ $row['result'] ];
@@ -82,6 +83,11 @@ final class PostReport {
 			}
 			if ( MapPlan::PLACEHOLDER === $row['result'] ) {
 				$forms[] = '' !== $row['form'] ? $row['form'] : $row['label'];
+				// The form's fields, recipients and messages, to rebuild it in a form plugin (D23).
+				$definition = (array) ( $row['definition'] ?? array() );
+				if ( array() !== $definition ) {
+					$definitions[] = array( 'path' => $row['path'] ) + $definition;
+				}
 			}
 		}
 		$page                 = self::page_settings( $document->page_settings, $caps );
@@ -114,6 +120,7 @@ final class PostReport {
 			'fallbacks'    => $fallbacks,
 			'dropped'      => $dropped,
 			'forms'        => $forms,
+			'form_fields'  => $definitions,
 			'page'         => $page['notes'],
 			'warnings'     => $document->warnings(),
 			'upgrade'      => self::upgrade_gain( $rows, $upgraded, $caps ),

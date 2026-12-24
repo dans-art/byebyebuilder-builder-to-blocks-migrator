@@ -954,10 +954,15 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 			case 'video':
 				return $this->video_props( $tag, $atts, $inner );
 			case 'gallery':
+				$columns = (int) ( $atts['columns'] ?? 0 );
+				// Without own numbers Avada shows two columns on tablets and one on phones (three and two of six).
+				$is_six = 6 === $columns;
 				return array(
-					'columns'      => (int) ( $atts['columns'] ?? 0 ),
-					'images'       => $this->gallery_images( $children ),
-					'aspect_ratio' => self::aspect_ratio( (string) ( $atts['aspect_ratio'] ?? '' ), (string) ( $atts['custom_aspect_ratio'] ?? '' ) ),
+					'columns'        => $columns,
+					'columns_tablet' => self::or_number( (int) ( $atts['columns_medium'] ?? 0 ), $is_six ? 3 : 2 ),
+					'columns_mobile' => self::or_number( (int) ( $atts['columns_small'] ?? 0 ), $is_six ? 2 : 1 ),
+					'images'         => $this->gallery_images( $children ),
+					'aspect_ratio'   => self::aspect_ratio( (string) ( $atts['aspect_ratio'] ?? '' ), (string) ( $atts['custom_aspect_ratio'] ?? '' ) ),
 				);
 			case 'tabs':
 			case 'accordion':
@@ -1001,8 +1006,9 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 			case 'form':
 				$form_id = (int) ( $atts['form_post_id'] ?? 0 );
 				return array(
-					'form_id' => $form_id,
-					'label'   => $form_id > 0 ? html_entity_decode( get_the_title( $form_id ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : '',
+					'form_id'    => $form_id,
+					'label'      => $form_id > 0 ? html_entity_decode( get_the_title( $form_id ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : '',
+					'definition' => AvadaForm::definition( $form_id ),
 				);
 			default:
 				return array( 'html' => $inner );
@@ -1575,6 +1581,16 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 				'valign' => 'top',
 			),
 		);
+	}
+
+	/**
+	 * A number, or the fallback when it is not set (0).
+	 *
+	 * @param int $value    Number.
+	 * @param int $fallback Fallback.
+	 */
+	private static function or_number( int $value, int $fallback ): int {
+		return $value > 0 ? $value : $fallback;
 	}
 
 	/**

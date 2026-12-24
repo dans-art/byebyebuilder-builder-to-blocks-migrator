@@ -1733,7 +1733,13 @@ final class ElementorAdapter implements SourceAdapter {
 			'link'    => 'file' === $link_to ? 'media' : 'none',
 		);
 		if ( ! $is_pro ) {
-			return $props;
+			// Elementor's basic gallery: its columns from 768px, two below, one below 480px.
+			$columns = $props['columns'] > 0 ? $props['columns'] : 4;
+			return array(
+				'columns'        => $columns,
+				'columns_tablet' => min( 2, $columns ),
+				'columns_mobile' => 1,
+			) + $props;
 		}
 		$gap   = ElementorStyles::scalar( $settings['gap'] ?? null );
 		$ratio = (string) ( $settings['aspect_ratio'] ?? '3:2' );
