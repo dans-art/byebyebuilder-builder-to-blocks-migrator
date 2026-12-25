@@ -20,6 +20,7 @@ function Checkboxes( { id, label, options, selected, onChange } ) {
 			<VStack spacing={ 2 }>
 				{ options.map( ( option ) => (
 					<CheckboxControl
+						id={ `${ id }-${ option.value }` }
 						__nextHasNoMarginBottom
 						key={ option.value }
 						label={ option.label }

@@ -92,6 +92,7 @@ export default function Environment( { status, onBack, onNext } ) {
 				data={ builders }
 				fields={ BUILDER_FIELDS }
 				search={ false }
+				toolbar={ false }
 				initialView={ {
 					titleField: 'label',
 					mediaField: 'icon',
@@ -159,8 +160,14 @@ export default function Environment( { status, onBack, onNext } ) {
 			) }
 			{ showProLimit && (
 				<Notice status="warning" isDismissible={ false }>
+					{ elementor.pro_active
+						? __( 'Elementor Pro is active.', 'byebyebuilder' )
+						: __(
+								'Elementor Pro is installed. Pages made while it was active may still contain its elements.',
+								'byebyebuilder'
+							) }{ ' ' }
 					{ __(
-						'Elementor Pro is in use. The free ByeByeBuilder converts free Elementor elements only: Elementor Pro widgets stay HTML, and Theme Builder templates, popups and Pro custom CSS are not converted. ByeByeBuilder Pro converts them too.',
+						'The free ByeByeBuilder converts free Elementor elements only: Elementor Pro widgets stay HTML, and Theme Builder templates, popups and Pro custom CSS are not converted. ByeByeBuilder Pro converts them too.',
 						'byebyebuilder'
 					) }
 					{ settings.proUrl && (

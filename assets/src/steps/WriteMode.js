@@ -16,6 +16,7 @@ export default function WriteMode( {
 	setCustomCss,
 	downloadFonts,
 	setDownloadFonts,
+	fontDownloads,
 	onStart,
 	onBack,
 } ) {
@@ -24,6 +25,22 @@ export default function WriteMode( {
 	const [ skipped, setSkipped ] = useState( [] );
 	const canMigrate = status.custom_css;
 	const cssMode = canMigrate ? customCss : 'report';
+	// Only when the scan found fonts that need it; scans from before the check have no list.
+	const hasFontList = Array.isArray( fontDownloads );
+	const showsFontSwitch = ! hasFontList || fontDownloads.length > 0;
+	const fontHelp = hasFontList
+		? sprintf(
+				/* translators: %s: font names. */
+				__(
+					'Your pages use fonts this site does not have yet: %s. They are downloaded once from Google and stored on this site, so visitors no longer load them from Google. When off, these fonts are left out.',
+					'byebyebuilder'
+				),
+				fontDownloads.join( ', ' )
+			)
+		: __(
+				'Recommended if your builder uses Google Fonts. Fonts your new theme lacks are downloaded once from Google and stored on this site, so visitors no longer load them from Google. When off, only fonts already on this site are used.',
+				'byebyebuilder'
+			);
 
 	const start = async () => {
 		setBusy( true );
@@ -109,16 +126,18 @@ export default function WriteMode( {
 					},
 				] }
 			/>
-			<ToggleControl
-				__nextHasNoMarginBottom
-				label={ __( 'Download missing Google Fonts', 'byebyebuilder' ) }
-				help={ __(
-					'Recommended if the builder loads its fonts from Google. Fonts your new theme does not have are downloaded once from WordPress.org and Google, and saved in the Font Library of this site. After that your visitors load them from your own server. If this is off, only fonts already stored on this site are used.',
-					'byebyebuilder'
-				) }
-				checked={ downloadFonts }
-				onChange={ setDownloadFonts }
-			/>
+			{ showsFontSwitch && (
+				<ToggleControl
+					__nextHasNoMarginBottom
+					label={ __(
+						'Download missing Google Fonts',
+						'byebyebuilder'
+					) }
+					help={ fontHelp }
+					checked={ downloadFonts }
+					onChange={ setDownloadFonts }
+				/>
+			) }
 			{ error && (
 				<Notice status="error" isDismissible={ false }>
 					{ error }

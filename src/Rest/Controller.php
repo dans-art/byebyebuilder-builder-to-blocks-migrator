@@ -16,6 +16,7 @@ use ByeByeBuilder\Cleanup\InventoryScanner;
 use ByeByeBuilder\Convert\ConvertRun;
 use ByeByeBuilder\Data\Items;
 use ByeByeBuilder\Data\Runs;
+use ByeByeBuilder\Express\ExpressRun;
 use ByeByeBuilder\Detect\Detector;
 use ByeByeBuilder\Finalise\Deactivation;
 use ByeByeBuilder\Finalise\FinaliseRun;
@@ -222,6 +223,19 @@ final class Controller {
 		self::route( '/runs/(?P<id>\d+)/tick', $write, 'tick_run', $id );
 		self::route( '/runs/(?P<id>\d+)/cancel', $write, 'cancel_run', $id );
 		self::route( '/items/(?P<id>\d+)/original', $read, 'original', $id );
+		self::route(
+			'/express',
+			$write,
+			'start_express',
+			array(
+				'backup' => array(
+					'type'    => 'boolean',
+					'default' => false,
+				),
+			)
+		);
+		self::route( '/express/(?P<id>\d+)', $read, 'express_state', $id );
+		self::route( '/express/(?P<id>\d+)', $write, 'express_status', $id );
 		self::route( '/restore', $write, 'restore', self::selection_args( true ) );
 		self::route( '/apply', $write, 'apply', self::selection_args( false ) );
 	}
@@ -425,6 +439,64 @@ final class Controller {
 		}
 		JobRunner::queue( $run_id );
 		return new WP_REST_Response( array( 'run' => self::run_summary( (array) Runs::get( $run_id ) ) ), 201 );
+	}
+
+	/**
+	 * Starts “Just do it!” (D104): the whole Complete removal with every option on.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function start_express( WP_REST_Request $request ) {
+		$run_id = ExpressRun::start( (bool) $request['backup'] );
+		if ( is_wp_error( $run_id ) ) {
+			return $run_id;
+		}
+		return new WP_REST_Response( self::express_summary( (array) Runs::get( $run_id ) ), 201 );
+	}
+
+	/**
+	 * Moves “Just do it!” on (like a wizard tick) and returns where it is.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function express_status( WP_REST_Request $request ) {
+		$run_id = (int) $request['id'];
+		ExpressRun::advance( $run_id );
+		$run      = Runs::get( $run_id );
+		$is_found = null !== $run && ExpressRun::TYPE === $run['type'];
+		if ( ! $is_found ) {
+			return self::not_found();
+		}
+		return new WP_REST_Response( self::express_summary( $run ) );
+	}
+
+	/**
+	 * Where “Just do it!” is, without moving it on: the welcome screen reads
+	 * this while another request does the work.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function express_state( WP_REST_Request $request ) {
+		$run      = Runs::get( (int) $request['id'] );
+		$is_found = null !== $run && ExpressRun::TYPE === $run['type'];
+		if ( ! $is_found ) {
+			return self::not_found();
+		}
+		return new WP_REST_Response( self::express_summary( $run ) );
+	}
+
+	/**
+	 * Welcome-screen state of an express run, with its current phase run.
+	 *
+	 * @param array<string, mixed> $run Express run.
+	 * @return array<string, mixed>
+	 */
+	private static function express_summary( array $run ): array {
+		$child = (int) ( $run['counts']['child'] ?? 0 );
+		return ExpressRun::summary( $run, $child > 0 ? Runs::get( $child ) : null );
 	}
 
 	/**
@@ -661,7 +733,6 @@ final class Controller {
 				'run'           => self::run_summary( $run ),
 				'preview_theme' => $preview,
 				'preview_name'  => '' !== $preview ? (string) wp_get_theme( $preview )->get( 'Name' ) : '',
-				'home_url'      => self::with_preview( home_url( '/' ), $preview ),
 				'items'         => self::run_items( (int) $run['id'], $preview ),
 				'created'       => ItemActions::created_counts( $created ),
 				'created_items' => ItemActions::created_summary( $created ),

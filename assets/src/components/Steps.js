@@ -1,8 +1,9 @@
 /**
- * Step indicator built from core parts (D25): the steps of the chosen mode,
- * a marker icon over the current one, and a full-width progress bar under the row.
+ * Step indicator built from core parts (D25): the steps of the chosen mode in
+ * equal columns, a marker icon over the current one, and a progress bar under
+ * the row that runs from the center of the first label to the center of the last.
  */
-import { Icon, __experimentalHStack as HStack } from '@wordpress/components';
+import { Icon } from '@wordpress/components';
 import { useContext } from '@wordpress/element';
 import { mapMarker } from '@wordpress/icons';
 import Progress from './Progress.js';
@@ -15,8 +16,11 @@ export default function Steps() {
 		return null;
 	}
 	return (
-		<nav className="byebyebuilder-steps">
-			<HStack as="ol" justify="space-between" alignment="bottom">
+		<nav
+			className="byebyebuilder-steps"
+			style={ { '--byebyebuilder-steps': steps.length } }
+		>
+			<ol>
 				{ steps.map( ( step, index ) => {
 					const isCurrent = index === position;
 					return (
@@ -34,7 +38,7 @@ export default function Steps() {
 						</li>
 					);
 				} ) }
-			</HStack>
+			</ol>
 			<Progress
 				value={ position }
 				max={ steps.length - 1 }

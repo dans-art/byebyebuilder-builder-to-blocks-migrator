@@ -1,6 +1,6 @@
 <?php
 /**
- * Tools → ByeByeBuilder and the plugin-row link (§9 Admin UI rules, D25).
+ * The ByeByeBuilder admin menu page and the plugin-row link (§9 Admin UI rules, D25).
  *
  * @package ByeByeBuilder
  */
@@ -11,6 +11,7 @@ namespace ByeByeBuilder\Admin;
 
 use ByeByeBuilder\Convert\ConvertRun;
 use ByeByeBuilder\Data\Runs;
+use ByeByeBuilder\Express\ExpressRun;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -64,17 +65,27 @@ final class Page {
 	}
 
 	/**
-	 * Adds the Tools page.
+	 * Adds the top-level menu page.
 	 */
 	public static function menu(): void {
-		$hook       = add_management_page(
+		$hook = add_menu_page(
 			__( 'ByeByeBuilder', 'byebyebuilder' ),
 			__( 'ByeByeBuilder', 'byebyebuilder' ),
 			'manage_options',
 			self::SLUG,
-			array( self::class, 'render' )
+			array( self::class, 'render' ),
+			// A file URL, not inline SVG: WordPress repaints inline menu icons
+			// in one color, which would lose the purple and green bars.
+			plugin_dir_url( self::$plugin_file ) . 'assets/images/icon.svg'
 		);
 		self::$hook = false !== $hook ? $hook : '';
+	}
+
+	/**
+	 * Address of the page.
+	 */
+	public static function url(): string {
+		return admin_url( 'admin.php?page=' . self::SLUG );
 	}
 
 	/**
@@ -83,15 +94,14 @@ final class Page {
 	 * the app takes it over with the same markup.
 	 */
 	public static function render(): void {
-		$logo         = plugin_dir_url( self::$plugin_file ) . 'assets/images/logo.svg';
 		$show_welcome = self::shows_welcome();
 		$wrap_class   = $show_welcome ? 'wrap byebyebuilder-wrap byebyebuilder-welcome-active' : 'wrap byebyebuilder-wrap';
 		echo '<div class="' . esc_attr( $wrap_class ) . '">';
-		echo '<h1 class="wp-heading-inline byebyebuilder-logo"><img src="' . esc_url( $logo ) . '" alt="' . esc_attr__( 'ByeByeBuilder', 'byebyebuilder' ) . '" width="240" height="43"></h1>';
+		echo '<h1 class="wp-heading-inline byebyebuilder-logo">' . self::logo() . '</h1>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in logo().
 		echo '<hr class="wp-header-end">';
 		echo '<div id="byebyebuilder-app" data-start="' . esc_attr( $show_welcome ? 'welcome' : 'status' ) . '">';
 		if ( $show_welcome ) {
-			self::welcome( $logo );
+			self::welcome();
 		} else {
 			echo '<p>' . esc_html__( 'Loading…', 'byebyebuilder' ) . '</p>';
 		}
@@ -108,19 +118,58 @@ final class Page {
 		$opens_run = isset( $_GET['run'] ) && absint( wp_unslash( $_GET['run'] ) ) > 0;
 		$active    = Runs::active( ConvertRun::LOCKING_TYPES );
 		$is_busy   = null !== $active && 'convert' === $active['type'];
+		// “Just do it!” shows its progress on the welcome screen (D104).
+		$is_express = null !== ExpressRun::running();
+		if ( $is_express ) {
+			return true;
+		}
 		return ! $opens_run && ! $is_busy;
 	}
 
 	/**
-	 * Welcome markup; must match steps/Welcome.js.
+	 * The logo for light and for dark mode; CSS shows one of them (D69).
+	 * The welcome screen has the version with the tagline, the header the
+	 * one without.
 	 *
-	 * @param string $logo Logo URL.
+	 * @param bool $tagline With “Page Builder To Block Editor Converter”.
+	 * @return string Two img tags, escaped.
 	 */
-	private static function welcome( string $logo ): void {
+	private static function logo( bool $tagline = false ): string {
+		$urls  = self::logo_urls( $tagline );
+		$alt   = esc_attr__( 'ByeByeBuilder', 'byebyebuilder' );
+		$sizes = $tagline ? array( 'width="1462" height="266"', 'width="1487" height="266"' ) : array( 'width="1462" height="180"', 'width="1462" height="180"' );
+		$light = '<img class="byebyebuilder-logo-light" src="' . esc_url( $urls['light'] ) . '" alt="' . $alt . '" ' . $sizes[0] . '>';
+		$dark  = '<img class="byebyebuilder-logo-dark" src="' . esc_url( $urls['dark'] ) . '" alt="' . $alt . '" ' . $sizes[1] . '>';
+		return $light . $dark;
+	}
+
+	/**
+	 * Logo URLs: dark text for light mode, white text for dark mode.
+	 *
+	 * @param bool $tagline With the tagline (welcome screen).
+	 * @return array{light: string, dark: string}
+	 */
+	private static function logo_urls( bool $tagline = false ): array {
+		$base = plugin_dir_url( self::$plugin_file ) . 'assets/images/' . ( $tagline ? 'logo-tagline' : 'logo' );
+		return array(
+			'light' => $base . '.svg',
+			'dark'  => $base . '-dark.svg',
+		);
+	}
+
+	/**
+	 * Welcome markup; must match steps/Welcome.js.
+	 */
+	private static function welcome(): void {
 		echo '<div class="byebyebuilder-welcome">';
-		echo '<img src="' . esc_url( $logo ) . '" alt="" width="360" height="64">';
+		echo self::logo( true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in logo().
 		echo '<h2 class="byebyebuilder-welcome__title">' . esc_html__( 'Let’s make a change', 'byebyebuilder' ) . '</h2>';
+		echo '<div class="byebyebuilder-welcome__actions">';
+		if ( ExpressRun::is_available() ) {
+			echo '<button type="button" class="components-button is-primary is-destructive is-next-40px-default-size" disabled title="' . esc_attr__( 'This converts everything and removes the builder completely.', 'byebyebuilder' ) . '">' . esc_html__( 'Just do it!', 'byebyebuilder' ) . '</button>';
+		}
 		echo '<button type="button" class="components-button is-primary is-next-40px-default-size" disabled>' . esc_html__( 'Continue', 'byebyebuilder' ) . '</button>';
+		echo '</div>';
 		echo '</div>';
 	}
 
@@ -161,16 +210,19 @@ final class Page {
 			wp_enqueue_style( 'wp-components' );
 		}
 		$settings = array(
-			'pageUrl'    => admin_url( 'tools.php?page=' . self::SLUG ),
+			'pageUrl'    => self::url(),
 			'updatesUrl' => admin_url( 'update-core.php' ),
 			'pluginsUrl' => admin_url( 'plugins.php' ),
 			'siteName'   => (string) get_bloginfo( 'name' ),
 			'exportBase' => rest_url( 'byebyebuilder/v1/scans/' ),
 			'restNonce'  => wp_create_nonce( 'wp_rest' ),
-			'homeUrl'    => home_url( '/' ),
-			'logoUrl'    => plugin_dir_url( self::$plugin_file ) . 'assets/images/logo.svg',
+			'logoUrls'   => self::logo_urls( true ),
 			'proUrl'     => \ByeByeBuilder\Pro::url(),
 			'proActive'  => \ByeByeBuilder\Pro::is_active(),
+			'express'    => array(
+				'available' => ExpressRun::is_available(),
+				'running'   => (int) ( ExpressRun::running()['id'] ?? 0 ),
+			),
 		);
 		wp_add_inline_script( self::HANDLE, 'window.byebyebuilderSettings = ' . wp_json_encode( $settings ) . ';', 'before' );
 	}
@@ -185,7 +237,7 @@ final class Page {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return $links;
 		}
-		$link = sprintf( '<a href="%s">%s</a>', esc_url( admin_url( 'tools.php?page=' . self::SLUG ) ), esc_html__( 'Convert to blocks', 'byebyebuilder' ) );
+		$link = sprintf( '<a href="%s">%s</a>', esc_url( self::url() ), esc_html__( 'Convert to blocks', 'byebyebuilder' ) );
 		array_unshift( $links, $link );
 		return $links;
 	}
@@ -212,7 +264,7 @@ final class Page {
 			return;
 		}
 		update_user_option( $user_id, self::SEEN_OPTION, (int) $run['id'] );
-		$url     = add_query_arg( 'run', (int) $run['id'], admin_url( 'tools.php?page=' . self::SLUG ) );
+		$url     = add_query_arg( 'run', (int) $run['id'], self::url() );
 		$message = sprintf(
 			/* translators: 1: run ID, 2: link to the review step. */
 			__( 'ByeByeBuilder run %1$d finished. <a href="%2$s">Review the converted posts</a>. Clear your page cache and CDN cache so visitors see the converted pages.', 'byebyebuilder' ),

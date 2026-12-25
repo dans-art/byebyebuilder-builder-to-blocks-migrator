@@ -23,6 +23,16 @@ import { CATEGORY_LABELS } from './CleanupPreview.js';
 
 const POLL_MS = 3000;
 
+/**
+ * Column widths of the log; the time column gets the rest.
+ */
+const LOG_COLUMN_WIDTHS = {
+	level: { width: '8%' },
+	action: { width: '18%' },
+	object: { width: '14%' },
+	details: { width: '44%' },
+};
+
 const LOG_FIELDS = [
 	{
 		id: 'created_at',
@@ -62,6 +72,40 @@ export const CACHE_NOTICE = __(
 );
 
 export const postCounts = ( counts ) => counts.posts || {};
+
+/**
+ * How a run ended, in words.
+ *
+ * @param {string} status Run status.
+ * @return {string} Text.
+ */
+const runEnding = ( status ) => {
+	const endings = {
+		done: __( 'Finished', 'byebyebuilder' ),
+		failed: __( 'Stopped by an error', 'byebyebuilder' ),
+		cancelled: __( 'Cancelled', 'byebyebuilder' ),
+	};
+	return endings[ status ] || status;
+};
+
+/**
+ * One count of the result line, e.g. "8 partly converted".
+ *
+ * @param {string} key   Count key (post status, or deleted category).
+ * @param {number} value Count.
+ * @return {string} Text.
+ */
+const countLabel = ( key, value ) => {
+	const labels = {
+		converted: __( 'converted', 'byebyebuilder' ),
+		partial: __( 'partly converted', 'byebyebuilder' ),
+		failed: __( 'failed', 'byebyebuilder' ),
+		skipped: __( 'skipped', 'byebyebuilder' ),
+		dry_run: __( 'checked without saving', 'byebyebuilder' ),
+	};
+	const label = labels[ key ] || key.replace( /_/g, ' ' );
+	return `${ value } ${ label }`;
+};
 
 /**
  * Stages in the order JobRunner works through them.
@@ -455,18 +499,16 @@ export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 						isDismissible={ false }
 					>
 						{ sprintf(
-							/* translators: 1: run ID, 2: run status, 3: per-status counts. */
-							__( 'Run %1$d %2$s: %3$s.', 'byebyebuilder' ),
-							run.id,
-							run.status,
+							/* translators: 1: how the run ended, 2: counts, e.g. "6 converted, 8 partly converted". */
+							__( '%1$s: %2$s.', 'byebyebuilder' ),
+							runEnding( run.status ),
 							Object.entries(
 								isCleanup( run )
 									? run.counts.deleted || {}
 									: counts
 							)
-								.map(
-									( [ key, value ] ) =>
-										`${ value } ${ key.replace( /_/g, ' ' ) }`
+								.map( ( [ key, value ] ) =>
+									countLabel( key, value )
 								)
 								.join( ', ' ) ||
 								__( 'nothing converted', 'byebyebuilder' )
@@ -512,6 +554,8 @@ export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 							perPage: 10,
 							fields: [ 'level', 'action', 'object', 'details' ],
 							titleField: 'created_at',
+							// The time takes what the other columns leave (about 16 %).
+							layout: { styles: LOG_COLUMN_WIDTHS },
 						} }
 					/>
 				</PanelBody>

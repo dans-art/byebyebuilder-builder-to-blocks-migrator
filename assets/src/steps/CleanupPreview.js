@@ -14,7 +14,7 @@ import {
 	__experimentalVStack as VStack,
 } from '@wordpress/components';
 import { useEffect, useState } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { errorMessage, post } from '../api.js';
 import StepCard from '../components/StepCard.js';
 import Table from '../components/Table.js';
@@ -45,6 +45,16 @@ const formatSize = ( bytes ) => {
 	return `${ ( bytes / Math.pow( 1024, power ) ).toFixed(
 		power ? 1 : 0
 	) } ${ units[ power ] }`;
+};
+
+/**
+ * Column widths of the items to delete; the item column gets the rest.
+ */
+const ROW_COLUMN_WIDTHS = {
+	category: { width: '24%' },
+	builder: { width: '14%' },
+	count: { width: '10%' },
+	size: { width: '12%' },
 };
 
 const ROW_FIELDS = [
@@ -299,6 +309,7 @@ export default function CleanupPreview( { status, onBack, onStarted } ) {
 								) }
 							</p>
 							<CheckboxControl
+								id="byebyebuilder-cleanup-backup"
 								__nextHasNoMarginBottom
 								label={ __(
 									'I have a current backup of the database and the uploads folder.',
@@ -359,6 +370,7 @@ export default function CleanupPreview( { status, onBack, onStarted } ) {
 					) }
 					{ needsCustomCode && (
 						<CheckboxControl
+							id="byebyebuilder-cleanup-custom-code"
 							__nextHasNoMarginBottom
 							label={ __(
 								'I have moved my custom code.',
@@ -376,6 +388,7 @@ export default function CleanupPreview( { status, onBack, onStarted } ) {
 							.filter( ( line ) => line.items > 0 )
 							.map( ( line ) => (
 								<CheckboxControl
+									id={ `byebyebuilder-cleanup-${ line.category }` }
 									key={ line.category }
 									__nextHasNoMarginBottom
 									label={ categoryLabel( line ) }
@@ -405,7 +418,12 @@ export default function CleanupPreview( { status, onBack, onStarted } ) {
 						<Heading level={ 3 }>
 							{ sprintf(
 								/* translators: %d: number of items. */
-								__( 'Dry run: %d items', 'byebyebuilder' ),
+								_n(
+									'%d item will be deleted',
+									'%d items will be deleted',
+									rows.length,
+									'byebyebuilder'
+								),
 								rows.length
 							) }
 						</Heading>
@@ -428,6 +446,8 @@ export default function CleanupPreview( { status, onBack, onStarted } ) {
 						initialView={ {
 							titleField: 'name',
 							fields: [ 'category', 'builder', 'count', 'size' ],
+							// The item takes what the other columns leave (about 40 %).
+							layout: { styles: ROW_COLUMN_WIDTHS },
 						} }
 					/>
 				</>

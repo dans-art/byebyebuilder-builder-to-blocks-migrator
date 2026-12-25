@@ -156,7 +156,6 @@ const summaryLines = ( items, created, typeNames ) => {
 };
 
 function Summary( { data, items, typeNames } ) {
-	const settings = window.byebyebuilderSettings || {};
 	const run = data.run;
 	const counts = run.counts.posts || {};
 	const problems = ( counts.failed || 0 ) + ( counts.skipped || 0 );
@@ -208,18 +207,6 @@ function Summary( { data, items, typeNames } ) {
 					) }
 				</p>
 			) }
-			{ settings.homeUrl && (
-				<HStack justify="flex-end">
-					<Button
-						__next40pxDefaultSize
-						variant="primary"
-						href={ data.home_url || settings.homeUrl }
-						target="_blank"
-					>
-						{ __( 'Check out your website', 'byebyebuilder' ) }
-					</Button>
-				</HStack>
-			) }
 		</VStack>
 	);
 }
@@ -242,6 +229,16 @@ const countsLine = ( counts ) =>
 	Object.entries( counts || {} )
 		.map( ( [ key, value ] ) => `${ value } ${ key.replace( /_/g, ' ' ) }` )
 		.join( ', ' );
+
+/**
+ * Column widths of the converted posts; the title column gets the rest.
+ */
+const COLUMN_WIDTHS = {
+	post_type: { width: '10%' },
+	status: { width: '14%' },
+	elements: { width: '10%' },
+	notes: { width: '40%' },
+};
 
 const FIELDS = [
 	{
@@ -594,9 +591,8 @@ export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 			{ data && (
 				<p>
 					{ sprintf(
-						/* translators: 1: run ID, 2: write mode. */
-						__( 'Run %1$d · mode: %2$s', 'byebyebuilder' ),
-						data.run.id,
+						/* translators: %s: write mode. */
+						__( 'Write mode: %s', 'byebyebuilder' ),
 						data.run.options.mode === 'copy'
 							? __( 'second page', 'byebyebuilder' )
 							: __( 'overwrite', 'byebyebuilder' )
@@ -647,6 +643,8 @@ export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 				initialView={ {
 					titleField: 'title',
 					fields: [ 'post_type', 'status', 'elements', 'notes' ],
+					// The title takes what the other columns and the actions leave.
+					layout: { styles: COLUMN_WIDTHS },
 				} }
 			/>
 			{ original && (

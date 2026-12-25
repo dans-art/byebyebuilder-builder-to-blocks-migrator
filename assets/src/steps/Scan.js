@@ -32,7 +32,7 @@ export const STATUS_LABELS = {
 	has_form: __( 'Has form', 'byebyebuilder' ),
 	needs_builder: __( 'Needs builder', 'byebyebuilder' ),
 	error: __( 'Error', 'byebyebuilder' ),
-	stale: __( 'Stale', 'byebyebuilder' ),
+	stale: __( 'Edited since the scan', 'byebyebuilder' ),
 };
 
 const CONVERTIBLE = [ 'ready', 'partial', 'has_form' ];
@@ -124,7 +124,6 @@ const elementFields = ( extensions ) => [
 		enableGlobalSearch: true,
 		enableHiding: false,
 	},
-	{ id: 'builder', label: __( 'Builder', 'byebyebuilder' ) },
 	{ id: 'uses', label: __( 'Uses', 'byebyebuilder' ), type: 'integer' },
 	{ id: 'posts', label: __( 'Posts', 'byebyebuilder' ), type: 'integer' },
 	{
@@ -132,13 +131,20 @@ const elementFields = ( extensions ) => [
 		label: __( 'Result', 'byebyebuilder' ),
 		elements: [ 'mapped', 'degraded', 'html', 'placeholder' ].map( option ),
 		filterBy: { operators: [ 'isAny' ] },
-		render: ( { item } ) =>
-			applyFilters(
+		render: ( { item } ) => {
+			const label = applyFilters(
 				'byebyebuilder.elementResult',
 				item.result,
 				item,
 				extensions
-			),
+			);
+			const isText = typeof label === 'string';
+			return isText ? (
+				<ResultWord result={ item.result }>{ label }</ResultWord>
+			) : (
+				label
+			);
+		},
 	},
 	{ id: 'blocks', label: __( 'Target block', 'byebyebuilder' ) },
 	{ id: 'needs_js', label: __( 'Needs JS', 'byebyebuilder' ) },
@@ -219,6 +225,23 @@ const selectedElements = ( byPost, picked ) => {
 		.sort( ( a, b ) => b.uses - a.uses );
 };
 
+/**
+ * A result word (mapped, degraded, html, placeholder) in its own look:
+ * mapped green, degraded orange, html bold, placeholder italic.
+ *
+ * @param {Object} props
+ * @param {string} props.result   Result.
+ * @param {Object} props.children Shown text, else the result.
+ * @return {Object} Element.
+ */
+export function ResultWord( { result, children } ) {
+	return (
+		<span className={ `byebyebuilder-result is-${ result }` }>
+			{ children || result }
+		</span>
+	);
+}
+
 const RESULT_HELP = [
 	[
 		'mapped',
@@ -267,10 +290,28 @@ function ResultHelp( { extensions } ) {
 		<ul>
 			{ rows.map( ( [ result, text ] ) => (
 				<li key={ result }>
-					<strong>{ result }</strong>: { text }
+					<ResultWord result={ result } />: { text }
 				</li>
 			) ) }
 		</ul>
+	);
+}
+
+/**
+ * A list shown one entry per line, so long condition lists stay readable.
+ *
+ * @param {Object}        props
+ * @param {Array<string>} props.items Entries.
+ * @return {Object} Element.
+ */
+function Lines( { items } ) {
+	const entries = items || [];
+	return (
+		<span className="byebyebuilder-lines">
+			{ entries.map( ( entry, index ) => (
+				<span key={ index }>{ entry }</span>
+			) ) }
+		</span>
 	);
 }
 
@@ -292,19 +333,47 @@ const GLOBAL_FIELDS = [
 		id: 'conditions',
 		label: __( 'Display conditions', 'byebyebuilder' ),
 		getValue: ( { item } ) => ( item.conditions || [] ).join( ', ' ),
+		render: ( { item } ) => <Lines items={ item.conditions } />,
 	},
 	{
 		id: 'templates',
 		label: __( 'Templates', 'byebyebuilder' ),
 		getValue: ( { item } ) => ( item.templates || [] ).join( ', ' ),
+		render: ( { item } ) => <Lines items={ item.templates } />,
 	},
 	{
 		id: 'lost',
 		label: __( 'Lost conditions', 'byebyebuilder' ),
 		getValue: ( { item } ) => ( item.lost || [] ).join( ', ' ),
+		render: ( { item } ) => <Lines items={ item.lost } />,
 	},
 	{ id: 'error', label: __( 'Error', 'byebyebuilder' ) },
 ];
+
+/**
+ * Column widths of the element summary; the element column gets the rest.
+ */
+const ELEMENT_COLUMN_WIDTHS = {
+	uses: { width: '6%' },
+	posts: { width: '6%' },
+	result: { width: '10%' },
+	blocks: { width: '18%' },
+	needs_js: { width: '7%' },
+	degraded: { width: '31%' },
+};
+
+/**
+ * Column widths of the global items table; the title column gets the rest.
+ */
+const GLOBAL_COLUMN_WIDTHS = {
+	kind: { width: '10%' },
+	becomes: { width: '14%' },
+	referenced: { width: '7%' },
+	conditions: { width: '22%' },
+	templates: { width: '15%' },
+	lost: { width: '10%' },
+	error: { width: '8%' },
+};
 
 function List( { title, items } ) {
 	if ( ! items || items.length === 0 ) {
@@ -361,6 +430,17 @@ function Details( { scanId, item, onClose } ) {
 				)
 			)
 		: [];
+	const lists = [
+		fallbacks,
+		dropped,
+		report ? report.forms : [],
+		report ? report.page : [],
+		report ? report.warnings : [],
+		upgrade,
+	];
+	const hasLists = lists.some( ( list ) => list && list.length > 0 );
+	const isLoaded = Boolean( report ) && ! report.error;
+	const isClean = isLoaded && ! hasLists;
 	return (
 		<Modal
 			title={ item.title || `#${ item.id }` }
@@ -378,6 +458,14 @@ function Details( { scanId, item, onClose } ) {
 					<Notice status="error" isDismissible={ false }>
 						{ report.error }
 					</Notice>
+				) }
+				{ isClean && (
+					<p>
+						{ __(
+							'Great! Every element can be converted.',
+							'byebyebuilder'
+						) }
+					</p>
 				) }
 				<List
 					title={ __(
@@ -583,7 +671,11 @@ function SummaryNotices( { scan } ) {
 					) }
 				</Notice>
 			) }
-			{ summary.viewport_note && <p>{ summary.viewport_note }</p> }
+			{ summary.viewport_note && (
+				<Notice status="info" isDismissible={ false }>
+					{ summary.viewport_note }
+				</Notice>
+			) }
 		</VStack>
 	);
 }
@@ -730,6 +822,7 @@ export default function Scan( {
 								) }
 							</p>
 							<CheckboxControl
+								id="byebyebuilder-scan-backup"
 								__nextHasNoMarginBottom
 								label={ __(
 									'I have a current backup and I know there can be some data loss or formatting changes.',
@@ -810,7 +903,7 @@ export default function Scan( {
 					</Heading>
 					<p>
 						{ __(
-							'Select the posts to convert. Posts with errors, posts that need the builder active, stale posts and posts converted earlier cannot be selected.',
+							'Select the posts to convert. Posts with errors, posts that need the builder active, posts edited since the scan (rescan to include them) and posts converted earlier cannot be selected.',
 							'byebyebuilder'
 						) }
 					</p>
@@ -837,6 +930,7 @@ export default function Scan( {
 					/>
 					{ needsReview && (
 						<CheckboxControl
+							id="byebyebuilder-scan-reviewed"
 							__nextHasNoMarginBottom
 							label={ __(
 								'I have reviewed the selected posts that are not Ready (open Details for each).',
@@ -861,50 +955,57 @@ export default function Scan( {
 								/>
 							);
 						} ) }
-					<Heading level={ 3 }>
-						{ __(
-							'Summary of the selected posts',
-							'byebyebuilder'
-						) }
-					</Heading>
-					{ picked.length === 0 && (
-						<p>
-							{ __(
-								'Select posts above to see what their elements become.',
-								'byebyebuilder'
-							) }
-						</p>
-					) }
-					{ picked.length > 0 && (
-						<ResultHelp extensions={ extensions } />
-					) }
-					{ picked.length > 0 && (
-						<Table
-							data={ elements }
-							fields={ elementFieldList }
-							getItemId={ ( item ) =>
-								`${ item.builder }:${ item.element }`
-							}
-							initialView={ {
-								titleField: 'element',
-								fields: [
-									'builder',
-									'uses',
-									'posts',
-									'result',
-									'blocks',
-									'needs_js',
-									'degraded',
-								],
-								sort: { field: 'uses', direction: 'desc' },
-							} }
-						/>
-					) }
-					{ ( scan.summary.globals || [] ).length > 0 && (
-						<>
+					<details className="byebyebuilder-details">
+						<summary>
 							<Heading level={ 3 }>
-								{ __( 'Global items', 'byebyebuilder' ) }
+								{ __(
+									'Summary of the selected posts',
+									'byebyebuilder'
+								) }
 							</Heading>
+						</summary>
+						{ picked.length === 0 && (
+							<p>
+								{ __(
+									'Select posts above to see what their elements become.',
+									'byebyebuilder'
+								) }
+							</p>
+						) }
+						{ picked.length > 0 && (
+							<ResultHelp extensions={ extensions } />
+						) }
+						{ picked.length > 0 && (
+							<Table
+								data={ elements }
+								fields={ elementFieldList }
+								getItemId={ ( item ) =>
+									`${ item.builder }:${ item.element }`
+								}
+								initialView={ {
+									titleField: 'element',
+									fields: [
+										'uses',
+										'posts',
+										'result',
+										'blocks',
+										'needs_js',
+										'degraded',
+									],
+									sort: { field: 'uses', direction: 'desc' },
+									// The element takes what the other columns leave (about 22 %).
+									layout: { styles: ELEMENT_COLUMN_WIDTHS },
+								} }
+							/>
+						) }
+					</details>
+					{ ( scan.summary.globals || [] ).length > 0 && (
+						<details className="byebyebuilder-details">
+							<summary>
+								<Heading level={ 3 }>
+									{ __( 'Global items', 'byebyebuilder' ) }
+								</Heading>
+							</summary>
 							{ isRemoval ? (
 								<p>
 									{ __(
@@ -914,6 +1015,7 @@ export default function Scan( {
 								</p>
 							) : (
 								<CheckboxControl
+									id="byebyebuilder-scan-site-parts"
 									__nextHasNoMarginBottom
 									label={ __(
 										'Convert header, footer and global elements',
@@ -948,9 +1050,11 @@ export default function Scan( {
 										'lost',
 										'error',
 									],
+									// The title takes what the other columns leave (about 14 %).
+									layout: { styles: GLOBAL_COLUMN_WIDTHS },
 								} }
 							/>
-						</>
+						</details>
 					) }
 				</>
 			) }

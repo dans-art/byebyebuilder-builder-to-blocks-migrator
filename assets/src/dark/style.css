@@ -106,11 +106,9 @@ body.byebyebuilder-dark #wpbody-content .notice {
 	color: var(--bbb-text);
 }
 
-/* Welcome screen: the light graphic is dimmed. */
+/* Welcome screen: the same waves in deep blues, so they stay blue on the dark page. */
 body.byebyebuilder-dark .byebyebuilder-welcome {
-	background:
-		linear-gradient(rgba(30, 30, 30, 0.82), rgba(30, 30, 30, 0.82)),
-		url(../../images/welcome-background.svg) right bottom / cover no-repeat;
+	background: url(../../images/welcome-background-dark.svg) right bottom / cover no-repeat;
 }
 
 /* Cards */
@@ -276,4 +274,38 @@ body.byebyebuilder-dark .byebyebuilder-mode-range .components-range-control__mar
 body.byebyebuilder-dark .byebyebuilder-steps__label,
 body.byebyebuilder-dark .byebyebuilder-steps__marker {
 	color: var(--bbb-text);
+}
+
+/* Result words */
+body.byebyebuilder-dark .byebyebuilder-result.is-mapped {
+	color: #6fd98a;
+}
+
+body.byebyebuilder-dark .byebyebuilder-result.is-degraded {
+	color: #ffad5c;
+}
+
+/* Modals (post details) */
+body.byebyebuilder-dark .components-modal__screen-overlay {
+	background: rgba(0, 0, 0, 0.6);
+}
+
+body.byebyebuilder-dark .components-modal__frame,
+body.byebyebuilder-dark .components-modal__header {
+	background: var(--bbb-surface);
+	color: var(--bbb-text);
+}
+
+body.byebyebuilder-dark .components-modal__header-heading,
+body.byebyebuilder-dark .components-modal__content h3 {
+	color: var(--bbb-text);
+}
+
+/* White logo in dark mode (D69). */
+body.byebyebuilder-dark .byebyebuilder-wrap img.byebyebuilder-logo-light {
+	display: none;
+}
+
+body.byebyebuilder-dark .byebyebuilder-wrap img.byebyebuilder-logo-dark {
+	display: block;
 }

@@ -18,7 +18,7 @@ It works for **Elementor** (classic and the newer atomic elements) and **Avada**
 
 = How it works =
 
-A wizard under **Tools → ByeByeBuilder** takes you through it step by step:
+A wizard under **ByeByeBuilder** in the admin menu takes you through it step by step:
 
 1. **Status check** – which builders, themes and WordPress features this site has.
 2. **Choose what should happen** – convert only, remove the builder completely, or only clean up what a removed builder left behind.
@@ -73,7 +73,7 @@ The files are saved in the Font Library of your site. Your visitors load them fr
 1. Install and activate ByeByeBuilder under **Plugins → Add New**.
 2. Make a full backup of the site (files and database).
 3. Keep the builder plugin active for now: the converter uses it to render elements that have no matching block.
-4. Open **Tools → ByeByeBuilder** and follow the wizard.
+4. Open **ByeByeBuilder** in the admin menu and follow the wizard.
 
 == Frequently Asked Questions ==
 

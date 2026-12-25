@@ -11,6 +11,7 @@ namespace ByeByeBuilder\Tests;
 
 use ByeByeBuilder\Fonts\AvadaFonts;
 use ByeByeBuilder\Fonts\ElementorFonts;
+use ByeByeBuilder\Fonts\FontInstaller;
 use ByeByeBuilder\Fonts\FontUsage;
 use ByeByeBuilder\Fonts\LocalFonts;
 use PHPUnit\Framework\TestCase;
@@ -124,6 +125,30 @@ final class FontsTest extends TestCase {
 			),
 		);
 		$this->assertSame( $faces, $usage->needed( 'Thin Only', $faces ) );
+	}
+
+	public function test_only_fonts_without_any_source_need_the_download(): void {
+		$theme = wp_get_theme( 'twentytwentyfive' );
+		if ( ! $theme->exists() ) {
+			$this->markTestSkipped( 'Twenty Twenty-Five is not installed.' );
+		}
+		$usage = new FontUsage();
+		foreach ( array( 'Manrope', 'Arial', 'Bbb Local Sans', 'Bbb Remote Sans' ) as $family ) {
+			$usage->add( $family, '400' );
+		}
+		$local = array(
+			'bbb local sans' => array(
+				array(
+					'weight' => '400',
+					'style'  => 'normal',
+					'file'   => '/tmp/bbb-local-sans.woff2',
+					'range'  => '',
+				),
+			),
+		);
+		$installer = new FontInstaller( $theme, $usage, $local, null, 0 );
+		// Manrope: the theme has it; Arial: every device has it; Bbb Local Sans: the builder keeps its files.
+		$this->assertSame( array( 'Bbb Remote Sans' ), $installer->downloads() );
 	}
 
 	public function test_generic_names_are_no_fonts(): void {

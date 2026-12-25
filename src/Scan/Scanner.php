@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Scan;
 
+use ByeByeBuilder\Fonts\FontInstaller;
 use ByeByeBuilder\Capabilities\Capabilities;
 use ByeByeBuilder\Data\Items;
 use ByeByeBuilder\Data\Runs;
@@ -100,8 +101,9 @@ final class Scanner {
 				}
 			}
 			$this->scan_global_items( $run_id, $summary, (string) $options['target_theme'] );
-			$report                = $summary->report( $caps );
-			$report['custom_code'] = GlobalItems::custom_code();
+			$report                   = $summary->report( $caps );
+			$report['custom_code']    = GlobalItems::custom_code();
+			$report['font_downloads'] = $this->font_downloads( array_map( 'intval', $ids ), $options, $caps );
 			Runs::finish( $run_id, 'done', $summary->counts( $total, microtime( true ) - $started ), $report );
 		} catch ( \Throwable $error ) {
 			Logger::error( 'scan.run', $error, array( 'run_id' => $run_id ) );
@@ -109,6 +111,31 @@ final class Scanner {
 			throw $error;
 		}
 		return $run_id;
+	}
+
+	/**
+	 * Fonts the run could only bring by downloading them (D93): the download
+	 * switch is shown only when there are some. Nothing is fetched here.
+	 *
+	 * @param array<int, int>      $post_ids Scanned posts.
+	 * @param array<string, mixed> $options  Scan options.
+	 * @param Capabilities         $caps     Capabilities used.
+	 * @return array<int, string>
+	 */
+	private function font_downloads( array $post_ids, array $options, Capabilities $caps ): array {
+		$adapters = $this->detector->adapters();
+		$adapter  = $adapters[ (string) ( $options['builder'] ?? '' ) ] ?? null;
+		foreach ( $adapters as $candidate ) {
+			$adapter = $adapter ?? ( $candidate->is_available() ? $candidate : null );
+		}
+		$theme       = wp_get_theme( (string) $options['target_theme'] );
+		$has_library = $caps->has_feature( 'font_library' );
+		$can_install = null !== $adapter && $has_library && $theme->is_block_theme();
+		if ( ! $can_install ) {
+			return array();
+		}
+		$installer = new FontInstaller( $theme, $adapter->fonts( $post_ids ), $adapter->local_fonts(), null, 0 );
+		return $installer->downloads();
 	}
 
 	/**

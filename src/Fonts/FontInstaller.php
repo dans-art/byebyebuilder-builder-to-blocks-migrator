@@ -28,6 +28,33 @@ final class FontInstaller {
 	private const BUDGET = 20;
 
 	/**
+	 * Fonts every device has (the builders' system fonts), lowercase: never downloaded.
+	 */
+	private const SYSTEM_FONTS = array(
+		'arial',
+		'helvetica',
+		'helvetica neue',
+		'verdana',
+		'tahoma',
+		'trebuchet ms',
+		'georgia',
+		'times',
+		'times new roman',
+		'courier',
+		'courier new',
+		'lucida console',
+		'lucida grande',
+		'lucida sans unicode',
+		'palatino',
+		'palatino linotype',
+		'garamond',
+		'impact',
+		'segoe ui',
+		'-apple-system',
+		'blinkmacsystemfont',
+	);
+
+	/**
 	 * Creates the installer.
 	 *
 	 * @param \WP_Theme                                                                                    $theme    Target theme.
@@ -99,6 +126,29 @@ final class FontInstaller {
 	public function wanted(): array {
 		$offered = GlobalStyles::font_presets( $this->theme );
 		return array_values( array_filter( $this->usage->families(), static fn( string $name ): bool => ! isset( $offered[ strtolower( $name ) ] ) ) );
+	}
+
+	/**
+	 * Fonts only a download can bring: the theme does not offer them, the Font
+	 * Library does not have them, the builder keeps no files for them and they
+	 * are not fonts every device has. The scan uses it to show the download
+	 * switch only when it does something.
+	 *
+	 * @return array<int, string>
+	 */
+	public function downloads(): array {
+		$names = array();
+		foreach ( $this->wanted() as $name ) {
+			$key           = strtolower( $name );
+			$is_system     = in_array( $key, self::SYSTEM_FONTS, true );
+			$has_files     = array() !== ( $this->local[ $key ] ?? array() );
+			$is_in_library = null !== self::library_family( $name );
+			if ( $is_system || $has_files || $is_in_library ) {
+				continue;
+			}
+			$names[] = $name;
+		}
+		return $names;
 	}
 
 	/**

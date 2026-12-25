@@ -148,6 +148,7 @@ function Deactivate( { blocker, status, onStatusChange } ) {
 					<>
 						{ items.map( ( item ) => (
 							<CheckboxControl
+								id={ `byebyebuilder-mode-${ item.id }` }
 								key={ item.id }
 								__nextHasNoMarginBottom
 								label={ itemLabel( item ) }

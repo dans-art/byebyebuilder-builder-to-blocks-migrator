@@ -29,6 +29,18 @@ import Theme from './steps/Theme.js';
 import Welcome from './steps/Welcome.js';
 import WriteMode, { startRun } from './steps/WriteMode.js';
 
+/**
+ * Whether the scan found fonts only a download can bring (D93). Scans from
+ * before this check have no list and keep the switch.
+ *
+ * @param {Object|null} scan Scan report.
+ * @return {boolean} Needs the download switch.
+ */
+const needsFontDownload = ( scan ) => {
+	const list = scan ? scan.summary.font_downloads : undefined;
+	return ! Array.isArray( list ) || list.length > 0;
+};
+
 const EMPTY_SELECTION = {
 	post_type: [],
 	status: [ 'publish', 'draft', 'pending', 'private', 'future' ],
@@ -182,6 +194,16 @@ export default function App() {
 	const [ step, setStep ] = useState(
 		() => resumeStep( saved ) || startStep()
 	);
+	// The large logo replaces the small one above the app on the welcome
+	// screen. Set here, from the step shown: the server sets it for the
+	// welcome screen, and a reload can come back to a later step instead.
+	const isWelcome = step === 'welcome';
+	useEffect( () => {
+		const wrap = document.querySelector( '.byebyebuilder-wrap' );
+		if ( wrap ) {
+			wrap.classList.toggle( 'byebyebuilder-welcome-active', isWelcome );
+		}
+	}, [ isWelcome ] );
 	const [ wizardMode, setWizardMode ] = useState( () =>
 		restore( 'wizardMode', 'convert' )
 	);
@@ -239,6 +261,28 @@ export default function App() {
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [] );
 
+	// A reopened run brings back the choices it was started with: the wizard
+	// mode (so Complete removal keeps its later steps) and the target theme.
+	const restoreFromRun = ( id ) =>
+		get( `/runs/${ id }` )
+			.then( ( data ) => {
+				const run = data.run || {};
+				const options = run.options || {};
+				const isRemoval = options.wizard_mode === 'removal';
+				const isCleanupRun = run.type === 'cleanup';
+				if ( isRemoval ) {
+					setWizardMode( 'removal' );
+				} else if ( isCleanupRun ) {
+					setWizardMode( 'cleanup' );
+				}
+				if ( options.target_theme ) {
+					setTheme( options.target_theme );
+				}
+			} )
+			.catch( () => {
+				// The Run step reports a missing run itself.
+			} );
+
 	useEffect( () => {
 		get( '/status' )
 			.then( ( response ) => {
@@ -263,14 +307,21 @@ export default function App() {
 				const isActiveCleanup =
 					Boolean( active ) && active.type === 'cleanup';
 				const activePhase = active ? PHASE_STEPS[ active.type ] : '';
+				// “Just do it!” keeps the welcome screen while its runs work (D104).
+				const express =
+					( window.byebyebuilderSettings || {} ).express || {};
+				const isExpress = Boolean( express.running );
 				// A run in progress (or one opened by link) skips the welcome screen (D62).
-				if ( activePhase ) {
+				if ( isExpress ) {
+					setStep( 'welcome' );
+				} else if ( activePhase ) {
 					setWizardMode( 'removal' );
 					setPhaseRunId( active.id );
 					setStep( activePhase );
 				} else if ( fromUrl > 0 ) {
 					setRunId( fromUrl );
 					setStep( 'run' );
+					restoreFromRun( fromUrl );
 				} else if ( isActiveConvert || isActiveCleanup ) {
 					if ( isActiveCleanup ) {
 						setWizardMode( 'cleanup' );
@@ -278,6 +329,7 @@ export default function App() {
 					setRunId( active.id );
 					rememberRun( active.id );
 					setStep( 'run' );
+					restoreFromRun( active.id );
 				}
 			} )
 			.catch( ( failure ) => setError( errorMessage( failure ) ) );
@@ -378,7 +430,7 @@ export default function App() {
 			post__in: picked.map( Number ),
 			wizard_mode: wizardMode,
 			site_parts: wizardMode === 'removal' || siteParts,
-			download_fonts: downloadFonts,
+			download_fonts: downloadFonts && needsFontDownload( scan ),
 			extensions,
 		} );
 		setRunId( created.id );
@@ -506,6 +558,9 @@ export default function App() {
 					setCustomCss={ setCustomCss }
 					downloadFonts={ downloadFonts }
 					setDownloadFonts={ setDownloadFonts }
+					fontDownloads={
+						scan ? scan.summary.font_downloads : undefined
+					}
 					onStart={ start }
 					onBack={ back }
 				/>
@@ -576,6 +631,7 @@ export default function App() {
 			);
 			break;
 		default:
+			// The first step after the welcome screen has no Back.
 			screen = (
 				<Environment
 					status={ status }

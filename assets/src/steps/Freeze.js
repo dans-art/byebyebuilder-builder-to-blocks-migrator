@@ -108,6 +108,7 @@ export default function Freeze( { onBack, onStarted, onSkip } ) {
 								) }
 							</p>
 							<CheckboxControl
+								id="byebyebuilder-freeze-backup"
 								__nextHasNoMarginBottom
 								label={ __(
 									'I have a current backup of the database and the uploads folder.',

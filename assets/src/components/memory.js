@@ -29,11 +29,28 @@ const NOT_RESUMABLE = [
 export const isResumable = ( step ) => ! NOT_RESUMABLE.includes( step );
 
 /**
- * Saved wizard state, or null.
+ * Whether this page load is a reload. Opening the wizard again from the menu
+ * or a link (e.g. after activating the plugin) starts on the welcome screen.
+ *
+ * @return {boolean} Reloaded.
+ */
+const isReload = () => {
+	const entries = window.performance?.getEntriesByType?.( 'navigation' );
+	const navigation = entries && entries.length ? entries[ 0 ] : null;
+	return Boolean( navigation ) && navigation.type === 'reload';
+};
+
+/**
+ * Saved wizard state, or null. Only a reload comes back to it; any other
+ * visit forgets it.
  *
  * @return {Object|null} State.
  */
 export const loadWizard = () => {
+	if ( ! isReload() ) {
+		forgetWizard();
+		return null;
+	}
 	try {
 		const raw = window.sessionStorage.getItem( STORAGE_KEY );
 		const data = raw ? JSON.parse( raw ) : null;

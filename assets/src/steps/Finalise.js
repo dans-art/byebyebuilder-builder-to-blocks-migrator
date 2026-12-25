@@ -136,6 +136,7 @@ export default function Finalise( { theme, onBack, onStarted, onSkip } ) {
 							<VStack spacing={ 2 }>
 								{ plan.plugins.map( ( item ) => (
 									<CheckboxControl
+										id={ `byebyebuilder-plugin-${ item.id }` }
 										key={ item.id }
 										__nextHasNoMarginBottom
 										label={

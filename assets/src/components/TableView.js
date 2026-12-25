@@ -17,6 +17,7 @@ export default function TableView( {
 	onChangeSelection,
 	isLoading = false,
 	search = true,
+	toolbar = true,
 } ) {
 	const [ view, setView ] = useState( {
 		type: 'table',
@@ -47,6 +48,14 @@ export default function TableView( {
 			onChangeSelection={ onChangeSelection }
 			isLoading={ isLoading }
 			search={ search }
-		/>
+		>
+			{ /* Without the toolbar (search, filters, view options) only the table and its paging show. */ }
+			{ toolbar ? null : (
+				<>
+					<DataViews.Layout />
+					<DataViews.Footer />
+				</>
+			) }
+		</DataViews>
 	);
 }
