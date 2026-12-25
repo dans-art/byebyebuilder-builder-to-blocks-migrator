@@ -1,8 +1,8 @@
 /**
- * Review (D61): success summary, then converted posts with View / Edit /
- * Original, Restore and Apply (§9).
+ * Review: success summary, then converted posts with View / Edit /
+ * Original, Restore and Apply.
  *
- * Extensions (e.g. Pro's AI fixes, D81) add panels below the summary with
+ * Extensions (e.g. Pro's AI fixes) add panels below the summary with
  * the JS filter `byebyebuilder.reviewPanels`: a list of { id, component };
  * each component gets `runId`, `run` (the run data) and `reload`.
  */
@@ -21,13 +21,12 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { errorMessage, get, post } from '../api.js';
 import StepCard from '../components/StepCard.js';
 import Table from '../components/Table.js';
-import { MODE_LABELS } from './Mode.js';
 import { CACHE_NOTICE } from './Run.js';
 
 const DONE = [ 'converted', 'copied', 'applied' ];
 
 /**
- * Parts of the site styles carried over (D85), as sent by the server.
+ * Parts of the site styles carried over, as sent by the server.
  */
 const SITE_STYLE_PARTS = {
 	page: __( 'page background and text', 'byebyebuilder' ),
@@ -160,9 +159,6 @@ function Summary( { data, items, typeNames } ) {
 	const counts = run.counts.posts || {};
 	const problems = ( counts.failed || 0 ) + ( counts.skipped || 0 );
 	const isClean = run.status === 'done' && problems === 0;
-	const modeLabel =
-		MODE_LABELS[ run.options.wizard_mode || 'convert' ] ||
-		MODE_LABELS.convert;
 	const lines = summaryLines( items, data.created_items || [], typeNames );
 	return (
 		<VStack spacing={ 4 }>
@@ -171,19 +167,20 @@ function Summary( { data, items, typeNames } ) {
 				isDismissible={ false }
 			>
 				<p>
+					{ /* The review is of the conversion, also in Complete removal: the rest comes after it. */ }
 					{ isClean
-						? sprintf(
-								/* translators: %s: mode name. */
-								__( '%s was successful', 'byebyebuilder' ),
-								modeLabel
+						? __(
+								'The conversion was successful.',
+								'byebyebuilder'
 							)
 						: sprintf(
-								/* translators: 1: mode name, 2: number of posts with problems. */
-								__(
-									'%1$s finished; %2$d posts were skipped or failed (see the list below).',
+								/* translators: %d: number of posts with problems. */
+								_n(
+									'The conversion finished; %d post was skipped or failed (see the list below).',
+									'The conversion finished; %d posts were skipped or failed (see the list below).',
+									problems,
 									'byebyebuilder'
 								),
-								modeLabel,
 								problems
 							) }
 				</p>

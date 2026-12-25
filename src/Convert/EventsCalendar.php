@@ -1,6 +1,6 @@
 <?php
 /**
- * Events of The Events Calendar keep their details (D102).
+ * Events of The Events Calendar keep their details.
  *
  * @package ByeByeBuilder
  */

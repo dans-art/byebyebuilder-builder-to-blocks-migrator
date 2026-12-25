@@ -1,8 +1,8 @@
 /**
- * Select content + Preview (§8, D60): filters on top, the scan report below.
+ * Select content + Preview: filters on top, the scan report below.
  * Posts to convert are picked here, and the backup is confirmed (point of no return).
  *
- * Extensions (e.g. Pro's AI conversion, D72) can add panels below the posts
+ * Extensions (e.g. Pro's AI conversion) can add panels below the posts
  * (`byebyebuilder.previewPanels`), relabel element results
  * (`byebyebuilder.elementResult`) and explain extra results
  * (`byebyebuilder.resultHelp`), based on the settings of their wizard steps.
@@ -112,7 +112,7 @@ function postFields( posts ) {
 }
 
 /**
- * Element summary fields (selected posts, D82); extensions can relabel the result.
+ * Element summary fields (selected posts); extensions can relabel the result.
  *
  * @param {Object} extensions Settings of extension steps.
  * @return {Array<Object>} Fields.
@@ -162,7 +162,7 @@ const elementFields = ( extensions ) => [
 const RESULT_ORDER = [ 'placeholder', 'html', 'degraded' ];
 
 /**
- * Element rows of the selected posts (D82), shaped like the scan's site-wide
+ * Element rows of the selected posts, shaped like the scan's site-wide
  * rows: the per-post usage of the scan added up.
  *
  * @param {Object}        byPost Post ID => element usage list.
@@ -535,20 +535,33 @@ function SummaryNotices( { scan } ) {
 				<Notice status="warning" isDismissible={ false }>
 					{ needsPro.items > 0 &&
 						sprintf(
-							/* translators: 1: number of elements, 2: number of posts. */
-							__(
-								'Limited conversion: %1$d elements in %2$d posts are converted only by ByeByeBuilder Pro. Without it, they stay HTML.',
+							/* translators: 1: number of elements, 2: “3 posts”. */
+							_n(
+								'Limited conversion: %1$d element in %2$s is converted only by ByeByeBuilder Pro. Without it, it stays HTML.',
+								'Limited conversion: %1$d elements in %2$s are converted only by ByeByeBuilder Pro. Without it, they stay HTML.',
+								needsPro.items,
 								'byebyebuilder'
 							),
 							needsPro.items,
-							needsPro.posts || 0
+							sprintf(
+								/* translators: %d: number of posts. */
+								_n(
+									'%d post',
+									'%d posts',
+									needsPro.posts || 0,
+									'byebyebuilder'
+								),
+								needsPro.posts || 0
+							)
 						) }
 					{ needsPro.globals > 0 && ' ' }
 					{ needsPro.globals > 0 &&
 						sprintf(
 							/* translators: %d: number of library items. */
-							__(
+							_n(
+								'%d library item (theme template, popup, global element or loop item) is converted only by ByeByeBuilder Pro. Without it, it is not converted.',
 								'%d library items (theme templates, popups, global elements, loop items) are converted only by ByeByeBuilder Pro. Without it, they are not converted.',
+								needsPro.globals,
 								'byebyebuilder'
 							),
 							needsPro.globals

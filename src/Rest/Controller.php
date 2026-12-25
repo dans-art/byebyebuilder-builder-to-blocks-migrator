@@ -1,6 +1,6 @@
 <?php
 /**
- * REST API `byebyebuilder/v1` for the wizard (§13, §14).
+ * REST API `byebyebuilder/v1` for the wizard.
  *
  * @package ByeByeBuilder
  */
@@ -262,7 +262,7 @@ final class Controller {
 	}
 
 	/**
-	 * Wizard, scan and report need `manage_options` (§14).
+	 * Wizard, scan and report need `manage_options`.
 	 */
 	public static function can_manage(): bool {
 		return current_user_can( 'manage_options' );
@@ -317,7 +317,7 @@ final class Controller {
 	}
 
 	/**
-	 * Builders plus the wordpress.org icon URL of each (D63).
+	 * Builders plus the wordpress.org icon URL of each.
 	 *
 	 * @param array<string, array<string, mixed>> $builders Detector::builders().
 	 * @return array<string, array<string, mixed>>
@@ -330,7 +330,7 @@ final class Controller {
 	}
 
 	/**
-	 * Deactivates builder plugins and switches away from the builder theme (Cleanup, D59, §11).
+	 * Deactivates builder plugins and switches away from the builder theme (Cleanup).
 	 * The changes take effect on the next request, so the wizard reloads /status afterwards.
 	 *
 	 * @param WP_REST_Request $request Request.
@@ -341,7 +341,7 @@ final class Controller {
 	}
 
 	/**
-	 * What a builder left on this site (read-only, §10).
+	 * What a builder left on this site (read-only).
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
@@ -356,7 +356,7 @@ final class Controller {
 	}
 
 	/**
-	 * Cleanup dry run: rows, category summary and pre-flight checks (§10). Changes nothing.
+	 * Cleanup dry run: rows, category summary and pre-flight checks. Changes nothing.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 */
@@ -366,7 +366,7 @@ final class Controller {
 	}
 
 	/**
-	 * Starts the irreversible cleanup run (Phase C, D15). Needs the typed host,
+	 * Starts the irreversible cleanup run (Phase C). Needs the typed host,
 	 * the backup confirmation and passing pre-flight checks.
 	 *
 	 * @param WP_REST_Request $request Request.
@@ -390,7 +390,7 @@ final class Controller {
 	}
 
 	/**
-	 * Freeze dry run: posts to freeze, listed widgets/options, pre-flight checks (§10). Changes nothing.
+	 * Freeze dry run: posts to freeze, listed widgets/options, pre-flight checks. Changes nothing.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 */
@@ -399,7 +399,7 @@ final class Controller {
 	}
 
 	/**
-	 * Starts Phase A – Freeze (§10, D14).
+	 * Starts Phase A – Freeze.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
@@ -417,14 +417,14 @@ final class Controller {
 	}
 
 	/**
-	 * What finalising would do: theme choice, plugins, warnings (§11).
+	 * What finalising would do: theme choice, plugins, warnings.
 	 */
 	public static function finalise_plan(): WP_REST_Response {
 		return new WP_REST_Response( FinaliseRun::plan() );
 	}
 
 	/**
-	 * Starts Phase B – Finalise (§11).
+	 * Starts Phase B – Finalise.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
@@ -442,7 +442,7 @@ final class Controller {
 	}
 
 	/**
-	 * Starts “Just do it!” (D104): the whole Complete removal with every option on.
+	 * Starts “Just do it!”: the whole Complete removal with every option on.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
@@ -500,7 +500,7 @@ final class Controller {
 	}
 
 	/**
-	 * Installed themes for the theme step (D19); builder themes are left out.
+	 * Installed themes for the theme step; builder themes are left out.
 	 */
 	public static function themes(): WP_REST_Response {
 		$default = Environment::default_target_theme();
@@ -625,7 +625,7 @@ final class Controller {
 	}
 
 	/**
-	 * Streams the CSV or JSON export (§8) and ends the request; nothing is written to disk.
+	 * Streams the CSV or JSON export and ends the request; nothing is written to disk.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 */
@@ -896,14 +896,14 @@ final class Controller {
 	}
 
 	/**
-	 * Settings of extension steps for the run options (D72).
+	 * Settings of extension steps for the run options.
 	 *
 	 * @param array<string, mixed> $raw Settings as sent by the wizard.
 	 * @return array<string, mixed>|WP_Error
 	 */
 	private static function run_extensions( array $raw ) {
 		/**
-		 * Validates the settings extension steps sent with a convert run (D72).
+		 * Validates the settings extension steps sent with a convert run.
 		 * Only keys an extension returns are stored in the run options; the
 		 * rest is dropped. Return a WP_Error to refuse the run.
 		 *
@@ -1098,7 +1098,7 @@ final class Controller {
 	}
 
 	/**
-	 * Notes of a converted post, with its new address when its type changed (D94).
+	 * Notes of a converted post, with its new address when its type changed.
 	 *
 	 * @param array<string, mixed> $report Item report.
 	 * @return array<int, string>

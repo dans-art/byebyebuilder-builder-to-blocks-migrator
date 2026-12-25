@@ -1,6 +1,6 @@
 <?php
 /**
- * Environment section of the scan report (§8).
+ * Environment section of the scan report.
  *
  * @package ByeByeBuilder
  */
@@ -20,17 +20,17 @@ defined( 'ABSPATH' ) || exit;
 final class Environment {
 
 	/**
-	 * Parent themes that need a builder; they and their child themes are never a target (D19).
+	 * Parent themes that need a builder; they and their child themes are never a target.
 	 */
 	public const BUILDER_THEMES = array( 'avada' );
 
 	/**
-	 * Themes made for a builder (template slug); they must be inactive before Cleanup (D59).
+	 * Themes made for a builder (template slug); they must be inactive before Cleanup.
 	 */
 	public const LINKED_THEMES = array( 'avada', 'hello-elementor' );
 
 	/**
-	 * Plugin file per builder, for the wordpress.org icon (D63).
+	 * Plugin file per builder, for the wordpress.org icon.
 	 */
 	private const PLUGIN_FILES = array(
 		'elementor' => 'elementor/elementor.php',
@@ -74,7 +74,7 @@ final class Environment {
 
 	/**
 	 * URL of the icon wordpress.org serves for a builder plugin ('' when unknown).
-	 * Only the URL from the update data is passed on; nothing is downloaded (D63).
+	 * Only the URL from the update data is passed on; nothing is downloaded.
 	 *
 	 * @param string $builder Builder ID.
 	 */
@@ -99,7 +99,7 @@ final class Environment {
 	}
 
 	/**
-	 * Active multilingual plugins (D43).
+	 * Active multilingual plugins.
 	 *
 	 * @return array<int, string>
 	 */
@@ -118,7 +118,7 @@ final class Environment {
 	}
 
 	/**
-	 * Default target theme (D19): current WP default theme if installed, else the first block theme.
+	 * Default target theme: current WP default theme if installed, else the first block theme.
 	 */
 	public static function default_target_theme(): string {
 		$default        = \WP_Theme::get_core_default_theme();

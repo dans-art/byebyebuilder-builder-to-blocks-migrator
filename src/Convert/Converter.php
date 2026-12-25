@@ -1,6 +1,6 @@
 <?php
 /**
- * Map → Fallback → Serialize → Validate for one document (§3 pipeline, steps 3–6).
+ * Map → Fallback → Serialize → Validate for one document.
  *
  * @package ByeByeBuilder
  */
@@ -83,7 +83,7 @@ final class Converter {
 	 * @param StyleMapper        $styles      Style mapper (target theme presets, CSS mode).
 	 * @param SourceAdapter|null $adapter     Adapter that renders fallbacks.
 	 * @param array<int, int>    $patterns    Source template ID → wp_block ID.
-	 * @param bool               $migrate_css Migrate page custom CSS (D48).
+	 * @param bool               $migrate_css Migrate page custom CSS.
 	 * @param Menus|null         $menus       Classic menu → wp_navigation service (null: nothing is created).
 	 */
 	public function __construct(
@@ -156,7 +156,7 @@ final class Converter {
 		}
 		/**
 		 * Filters all blocks of a converted document, before the page CSS is
-		 * applied, e.g. to add a block at the end of the page (D74).
+		 * applied, e.g. to add a block at the end of the page.
 		 *
 		 * @param Block[]    $blocks   Blocks.
 		 * @param Document   $document Document.
@@ -328,7 +328,7 @@ final class Converter {
 	}
 
 	/**
-	 * Builder-rendered HTML in core/html (D9), sanitised (§14). Visibility and
+	 * Builder-rendered HTML in core/html, sanitised. Visibility and
 	 * custom CSS go onto a wrapper group.
 	 *
 	 * @param Node $node Node.
@@ -377,7 +377,7 @@ final class Converter {
 	}
 
 	/**
-	 * Page custom CSS onto the outermost group (D48); wraps the content in one
+	 * Page custom CSS onto the outermost group; wraps the content in one
 	 * group if it does not have a single one.
 	 *
 	 * @param array<int, Block> $blocks Blocks.

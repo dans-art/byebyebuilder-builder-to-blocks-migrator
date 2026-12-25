@@ -1,7 +1,7 @@
 <?php
 /**
- * Rules found by the batch run of 2026-12-24: event details (D102), off-canvas
- * links (D8) and order flipped on tablets or phones.
+ * Rules found by the batch run of 2026-12-24: event details, off-canvas
+ * links and order flipped on tablets or phones.
  *
  * @package ByeByeBuilder
  */

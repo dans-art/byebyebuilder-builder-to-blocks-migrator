@@ -1,6 +1,6 @@
 <?php
 /**
- * Finds a builder's inventory items on this site (read-only, §10).
+ * Finds a builder's inventory items on this site (read-only).
  *
  * @package ByeByeBuilder
  */
@@ -20,7 +20,7 @@ defined( 'ABSPATH' ) || exit;
 final class InventoryScanner {
 
 	/**
-	 * The adapter's inventory, after the `byebyebuilder_cleanup_inventory` filter (§13).
+	 * The adapter's inventory, after the `byebyebuilder_cleanup_inventory` filter.
 	 *
 	 * @param SourceAdapter $adapter Adapter.
 	 */

@@ -1,6 +1,6 @@
 <?php
 /**
- * Google Fonts, downloaded once when the user asks for it (D93).
+ * Google Fonts, downloaded once when the user asks for it.
  *
  * @package ByeByeBuilder
  */

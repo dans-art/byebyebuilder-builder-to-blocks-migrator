@@ -1,5 +1,5 @@
 /**
- * Step indicator built from core parts (D25): the steps of the chosen mode in
+ * Step indicator built from core parts: the steps of the chosen mode in
  * equal columns, a marker icon over the current one, and a progress bar under
  * the row that runs from the center of the first label to the center of the last.
  */

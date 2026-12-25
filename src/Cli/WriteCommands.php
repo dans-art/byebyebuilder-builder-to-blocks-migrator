@@ -1,6 +1,6 @@
 <?php
 /**
- * WP-CLI commands that change content: convert, convert-templates, convert-theme, apply, restore, snapshots (§12).
+ * WP-CLI commands that change content: convert, convert-templates, convert-theme, apply, restore, snapshots.
  *
  * @package ByeByeBuilder
  */
@@ -32,7 +32,7 @@ defined( 'ABSPATH' ) || exit;
 final class WriteCommands {
 
 	/**
-	 * Cache notice shown after every write run (D44).
+	 * Cache notice shown after every write run.
 	 */
 	private const CACHE_NOTICE = 'Clear your page cache and CDN cache so visitors see the converted pages.';
 
@@ -109,11 +109,11 @@ final class WriteCommands {
 	 * [--content-only]
 	 * : Only convert the selected posts: no patterns from saved templates and no
 	 * theme templates (header, footer). Patterns from earlier runs are still
-	 * used (D82).
+	 * used.
 	 *
 	 * [--download-fonts]
 	 * : Download Google Fonts the site uses and the target theme does not offer,
-	 * once, and store them in the Font Library (D93). Without it only font files
+	 * once, and store them in the Font Library. Without it only font files
 	 * the builder keeps on the site are used.
 	 *
 	 * [--async]
@@ -362,7 +362,7 @@ final class WriteCommands {
 
 	/**
 	 * Converts Theme Builder parts / Avada Layouts into templates and template
-	 * parts of the target theme (D50).
+	 * parts of the target theme.
 	 *
 	 * Templates and parts that already exist for the theme are kept. Created
 	 * ones are restored (deleted) with `wp byebyebuilder restore --run=<id>`.
@@ -762,7 +762,7 @@ final class WriteCommands {
 	}
 
 	/**
-	 * CLI runs need a user with manage_options (§12).
+	 * CLI runs need a user with manage_options.
 	 */
 	private function require_user(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {

@@ -115,7 +115,7 @@ final class AvadaStyles {
 		}
 		$gradient = self::gradient( $atts, $colors );
 		if ( '' !== $gradient ) {
-			// Over an image the gradient is an overlay layer of the background (D87).
+			// Over an image the gradient is an overlay layer of the background.
 			$has_image = '' !== trim( (string) ( $atts['background_image'] ?? '' ) );
 			$styles->set( 'base', $has_image ? 'background.gradient' : 'color.gradient', $gradient );
 		}
@@ -164,7 +164,7 @@ final class AvadaStyles {
 	/**
 	 * A semi-transparent background color under an image: Avada blends the
 	 * two (blend mode overlay unless one is set, none hides the color) →
-	 * an overlay layer over the image with that blend mode (D87).
+	 * an overlay layer over the image with that blend mode.
 	 *
 	 * @param array<string, string> $atts   Attributes.
 	 * @param StyleSet              $styles Target.
@@ -356,7 +356,7 @@ final class AvadaStyles {
 	}
 
 	/**
-	 * Adds px to unitless lengths (§7 Units).
+	 * Adds px to unitless lengths.
 	 *
 	 * @param string $property Property.
 	 * @param string $value    Value.

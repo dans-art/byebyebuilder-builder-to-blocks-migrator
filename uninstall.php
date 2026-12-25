@@ -1,7 +1,7 @@
 <?php
 /**
- * Uninstall: drops all plugin tables and the option on every site (D57), and
- * removes what the bundled Action Scheduler stored for the plugin (D71).
+ * Uninstall: drops all plugin tables and the option on every site, and
+ * removes what the bundled Action Scheduler stored for the plugin.
  * Converted content is never touched.
  *
  * @package ByeByeBuilder

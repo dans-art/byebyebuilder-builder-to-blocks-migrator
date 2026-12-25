@@ -92,7 +92,7 @@ final class Items {
 	public const INTERRUPTED = array( 'converting', 'freezing' );
 
 	/**
-	 * Statuses restore can undo: active items, frozen posts (§10 Phase A)
+	 * Statuses restore can undo: active items, frozen posts
 	 * and interrupted writes.
 	 */
 	public const RESTORABLE = array( 'converted', 'copied', 'applied', 'frozen', 'converting', 'freezing' );

@@ -1,6 +1,6 @@
 <?php
 /**
- * Sliders of separate slider plugins stay with that plugin (D75). Posts are
+ * Sliders of separate slider plugins stay with that plugin. Posts are
  * built in memory; Elementor data is served through a meta filter.
  *
  * @package ByeByeBuilder
@@ -70,7 +70,13 @@ final class SliderPluginsTest extends TestCase {
 
 	public function test_revolution_title_is_not_taken_for_the_alias(): void {
 		$this->assertSame( '', SliderPlugins::elementor_shortcode( 'slider_revolution', array( 'revslidertitle' => 'Home Slider' ) ) );
-		$text = SliderPlugins::elementor_shortcode( 'slider_revolution', array( 'revslidertitle' => 'Home Slider', 'text' => '[rev_slider alias="home-1"]' ) );
+		$text = SliderPlugins::elementor_shortcode(
+			'slider_revolution',
+			array(
+				'revslidertitle' => 'Home Slider',
+				'text'           => '[rev_slider alias="home-1"]',
+			)
+		);
 		$this->assertSame( '[rev_slider alias="home-1"]', $text );
 	}
 
@@ -112,11 +118,35 @@ final class SliderPluginsTest extends TestCase {
 	}
 
 	public function test_avada_page_slider_option_becomes_the_first_section(): void {
-		$cases = array(
-			array( array( 'slider_type' => 'rev', 'revslider' => 'home' ), 'rev_slider' ),
-			array( array( 'slider_type' => 'flex', 'wooslider' => 'collection' ), 'fusion_fusionslider' ),
-			array( array( 'slider_type' => 'flex', 'wooslider' => '0' ), null ),
-			array( array( 'slider_type' => 'no', 'revslider' => 'home' ), null ),
+		$cases   = array(
+			array(
+				array(
+					'slider_type' => 'rev',
+					'revslider'   => 'home',
+				),
+				'rev_slider',
+			),
+			array(
+				array(
+					'slider_type' => 'flex',
+					'wooslider'   => 'collection',
+				),
+				'fusion_fusionslider',
+			),
+			array(
+				array(
+					'slider_type' => 'flex',
+					'wooslider'   => '0',
+				),
+				null,
+			),
+			array(
+				array(
+					'slider_type' => 'no',
+					'revslider'   => 'home',
+				),
+				null,
+			),
 		);
 		$content = '[fusion_builder_container][fusion_builder_row][fusion_builder_column type="1_1"][fusion_text]Hi[/fusion_text][/fusion_builder_column][/fusion_builder_row][/fusion_builder_container]';
 		foreach ( $cases as [ $options, $expected ] ) {

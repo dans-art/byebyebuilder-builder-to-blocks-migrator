@@ -1,7 +1,7 @@
 <?php
 /**
- * Theme elements → core theme structures (D50). Elementor Pro theme widgets
- * are tested in ByeByeBuilder Pro (D64).
+ * Theme elements → core theme structures. Elementor Pro theme widgets
+ * are tested in ByeByeBuilder Pro.
  *
  * @package ByeByeBuilder
  */

@@ -1,6 +1,6 @@
 <?php
 /**
- * Builder fonts → Font Library of WordPress (D42, D93).
+ * Builder fonts → Font Library of WordPress.
  *
  * @package ByeByeBuilder
  */

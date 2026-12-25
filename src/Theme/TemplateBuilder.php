@@ -1,6 +1,6 @@
 <?php
 /**
- * Composes template markup from planned parts (D50).
+ * Composes template markup from planned parts.
  *
  * @package ByeByeBuilder
  */
@@ -41,7 +41,7 @@ final class TemplateBuilder {
 	 *
 	 * @param array{slug: string, header: string, footer: string, title_bar: ThemePart|null, body: ThemePart|null} $template  Planned template.
 	 * @param array<int, array<int, Block>>                                                                        $converted Source part ID → converted blocks.
-	 * @param array<int, string>                                                                                   $hidden    Blocks the pages it shows hide (D24), e.g. core/post-title: left out of the theme's template.
+	 * @param array<int, string>                                                                                   $hidden    Blocks the pages it shows hide, e.g. core/post-title: left out of the theme's template.
 	 * @param array<string, string>                                                                                $padding Space above and below the content (keys top, bottom).
 	 * @param bool                                                                                                 $owns_frame Header and footer both come from the builder.
 	 * @param array<int, Block>                                                                                    $plain     Content in the design of the builder's theme, for templates without one from the builder.

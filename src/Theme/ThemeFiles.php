@@ -1,6 +1,6 @@
 <?php
 /**
- * Templates and parts of the target theme, read from its files (D50).
+ * Templates and parts of the target theme, read from its files.
  *
  * @package ByeByeBuilder
  */
@@ -205,7 +205,7 @@ final class ThemeFiles {
 
 	/**
 	 * A custom template that shows the content without the post title and
-	 * the other hidden blocks (D24), or null.
+	 * the other hidden blocks, or null.
 	 *
 	 * @param string             $post_type Post type.
 	 * @param array<int, string> $hidden    Block names the template must not show.

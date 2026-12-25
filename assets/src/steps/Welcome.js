@@ -1,8 +1,8 @@
 /**
- * Welcome screen (D62). Page::welcome() renders the same markup on the server,
+ * Welcome screen. Page::welcome() renders the same markup on the server,
  * so the screen shows before this script loads.
  *
- * “Just do it!” (D104) runs the whole Complete removal from here with every
+ * “Just do it!” runs the whole Complete removal from here with every
  * option on; the screen stays and shows its progress, then a short message.
  */
 import {

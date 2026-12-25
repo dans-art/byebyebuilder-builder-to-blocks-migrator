@@ -1,6 +1,6 @@
 <?php
 /**
- * Defaults of Elementor widgets (D91).
+ * Defaults of Elementor widgets.
  *
  * @package ByeByeBuilder
  */

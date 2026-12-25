@@ -1,6 +1,6 @@
 <?php
 /**
- * Run option `site_parts` (D82): header, footer and global elements optional.
+ * Run option `site_parts`: header, footer and global elements optional.
  *
  * @package ByeByeBuilder
  */

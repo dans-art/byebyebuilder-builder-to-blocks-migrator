@@ -1,6 +1,6 @@
 <?php
 /**
- * Cleanup dry run (§10): selection, opt-in rows and pre-flight checks.
+ * Cleanup dry run: selection, opt-in rows and pre-flight checks.
  *
  * @package ByeByeBuilder
  */

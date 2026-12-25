@@ -1,6 +1,6 @@
 <?php
 /**
- * Definition of an Avada form for the report (D23).
+ * Definition of an Avada form for the report.
  *
  * @package ByeByeBuilder
  */

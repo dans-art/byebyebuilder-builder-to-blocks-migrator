@@ -1,6 +1,6 @@
 <?php
 /**
- * Small HTML tree with source offsets (§6 HTML-to-blocks splitter).
+ * Small HTML tree with source offsets.
  *
  * @package ByeByeBuilder
  */

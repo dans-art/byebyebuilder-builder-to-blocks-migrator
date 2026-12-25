@@ -1,6 +1,6 @@
 <?php
 /**
- * Removes what the bundled Action Scheduler stored for ByeByeBuilder (D71).
+ * Removes what the bundled Action Scheduler stored for ByeByeBuilder.
  *
  * Runs on uninstall, when ByeByeBuilder and its copy of the library are no
  * longer loaded, so it works on the tables directly. Always deletes the

@@ -1,6 +1,6 @@
 <?php
 /**
- * WP-CLI commands for Remove Dependency: inventory, cleanup (§10, §12).
+ * WP-CLI commands for Remove Dependency: inventory, cleanup.
  *
  * @package ByeByeBuilder
  */

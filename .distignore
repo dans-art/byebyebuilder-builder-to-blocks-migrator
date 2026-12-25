@@ -1,4 +1,4 @@
-# Files and folders that never ship (D53). Used by tools/release.sh.
+# Files and folders that never ship. Used by tools/release.sh.
 /.git
 /.gitignore
 /.distignore
@@ -10,6 +10,7 @@
 /tests
 /tools
 /dist
+/.wordpress-org
 /assets/src
 /TODO.md
 /ByeByeBuilder – Technical Specification.md

@@ -1,6 +1,6 @@
 <?php
 /**
- * Plans template parts and templates from builder theme parts (§9, D50).
+ * Plans template parts and templates from builder theme parts.
  *
  * @package ByeByeBuilder
  */

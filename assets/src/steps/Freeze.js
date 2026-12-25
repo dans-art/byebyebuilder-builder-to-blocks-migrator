@@ -1,5 +1,5 @@
 /**
- * Complete removal, Phase A – Freeze (§10, D14): what is left of the builder
+ * Complete removal, Phase A – Freeze: what is left of the builder
  * becomes static HTML before the builder is switched off.
  */
 import {

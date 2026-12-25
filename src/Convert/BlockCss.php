@@ -1,6 +1,6 @@
 <?php
 /**
- * Builder custom CSS rewritten for block custom CSS (D48).
+ * Builder custom CSS rewritten for block custom CSS.
  *
  * @package ByeByeBuilder
  */
@@ -25,7 +25,7 @@ final class BlockCss {
 	/**
 	 * Properties a desktop-only rule may set on the block itself: on tablets
 	 * and phones they are set back to `initial`, which for these is what the
-	 * block has without the rule (D100). Spacing is left out: core's layout
+	 * block has without the rule. Spacing is left out: core's layout
 	 * classes set it on the same element, `initial` would wipe that.
 	 */
 	private const UNDO_SAFE = array( 'width', 'height', 'min-width', 'max-width', 'min-height', 'max-height' );
@@ -83,7 +83,7 @@ final class BlockCss {
 
 	/**
 	 * Like convert(), with media queries on the screen width carried over to
-	 * the per-screen CSS of tablets and phones (D100, WP 7.2+). A query counts
+	 * the per-screen CSS of tablets and phones (WP 7.2+). A query counts
 	 * for a screen when it holds at the screen's middle width (desktop:
 	 * 1440px). Rules for tablets and/or phones go to their CSS; rules for all
 	 * screens to the block CSS; rules that include desktops but not all

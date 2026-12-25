@@ -1,5 +1,5 @@
 /**
- * Dark mode for the ByeByeBuilder screen (D69). The choice is stored in this
+ * Dark mode for the ByeByeBuilder screen. The choice is stored in this
  * browser only (localStorage), so nothing is saved on the site. Without a
  * stored choice the screen follows the system setting.
  */

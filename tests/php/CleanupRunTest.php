@@ -1,6 +1,6 @@
 <?php
 /**
- * Cleanup run gates (§10, D15). Only the refusals are tested here: they
+ * Cleanup run gates. Only the refusals are tested here: they
  * return before a run is created, so nothing on the test site changes.
  *
  * @package ByeByeBuilder

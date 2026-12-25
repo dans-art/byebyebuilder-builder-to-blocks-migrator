@@ -1,6 +1,6 @@
 <?php
 /**
- * Font families a site uses, with their weights and styles (D42, D93).
+ * Font families a site uses, with their weights and styles.
  *
  * @package ByeByeBuilder
  */

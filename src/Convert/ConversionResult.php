@@ -33,7 +33,7 @@ final class ConversionResult {
 	public string $markup = '';
 
 	/**
-	 * Round-trip mismatches; any entry aborts the post (§3 step 6).
+	 * Round-trip mismatches; any entry aborts the post.
 	 *
 	 * @var array<int, string>
 	 */
@@ -54,7 +54,7 @@ final class ConversionResult {
 	public array $rows = array();
 
 	/**
-	 * Page custom CSS that was not migrated (D48), '' if none.
+	 * Page custom CSS that was not migrated, '' if none.
 	 *
 	 * @var string
 	 */
@@ -82,7 +82,7 @@ final class ConversionResult {
 	}
 
 	/**
-	 * Report summary for the items table (no content, D57).
+	 * Report summary for the items table (no content).
 	 *
 	 * @return array<string, mixed>
 	 */

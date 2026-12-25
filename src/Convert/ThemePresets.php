@@ -1,6 +1,6 @@
 <?php
 /**
- * Presets of the target theme (§7: target theme first).
+ * Presets of the target theme (target theme first).
  *
  * @package ByeByeBuilder
  */

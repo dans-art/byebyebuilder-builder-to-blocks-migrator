@@ -1,6 +1,6 @@
 <?php
 /**
- * Font files a builder stored on the site (D42).
+ * Font files a builder stored on the site.
  *
  * @package ByeByeBuilder
  */

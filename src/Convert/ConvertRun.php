@@ -1,6 +1,6 @@
 <?php
 /**
- * One convert run: patterns, then theme templates, then one post at a time (§9, §13).
+ * One convert run: patterns, then theme templates, then one post at a time.
  *
  * @package ByeByeBuilder
  */
@@ -37,7 +37,7 @@ defined( 'ABSPATH' ) || exit;
 final class ConvertRun {
 
 	/**
-	 * Run types that hold the site lock (one at a time, §13).
+	 * Run types that hold the site lock (one at a time).
 	 */
 	public const LOCKING_TYPES = array( 'convert', 'theme', 'apply', 'restore', 'freeze', 'finalise', 'cleanup' );
 
@@ -89,7 +89,7 @@ final class ConvertRun {
 		/**
 		 * A convert run is handled in this request (each queued step creates
 		 * its handler again). Extensions read their settings from
-		 * `$options['extensions']` here, e.g. Pro's form plugin choice (D76).
+		 * `$options['extensions']` here, e.g. Pro's form plugin choice.
 		 * `$run_id` is 0 and nothing may be written for selections and dry runs.
 		 *
 		 * @param int                  $run_id  Run ID (0 when nothing is written).
@@ -101,7 +101,7 @@ final class ConvertRun {
 	/**
 	 * Validates and completes run options.
 	 *
-	 * @param array<string, mixed> $options mode, custom_css, target_theme, target_wp, post__in, post_type, status, builder, rescan, dry_run, scan_run, wizard_mode (convert or removal, D59), site_parts (patterns and theme templates first, D82; default on), download_fonts (missing Google Fonts, D93; default off).
+	 * @param array<string, mixed> $options mode, custom_css, target_theme, target_wp, post__in, post_type, status, builder, rescan, dry_run, scan_run, wizard_mode (convert or removal), site_parts (patterns and theme templates first; default on), download_fonts (missing Google Fonts; default off).
 	 * @return array<string, mixed>
 	 * @throws \InvalidArgumentException On invalid options.
 	 */
@@ -119,7 +119,7 @@ final class ConvertRun {
 		if ( ! wp_get_theme( $theme )->exists() ) {
 			throw new \InvalidArgumentException( sprintf( 'Theme "%s" is not installed.', esc_html( $theme ) ) );
 		}
-		// Complete removal always converts the site parts: the builder goes away (D82).
+		// Complete removal always converts the site parts: the builder goes away.
 		$is_removal = 'removal' === ( $options['wizard_mode'] ?? '' );
 		$site_parts = $is_removal || ! array_key_exists( 'site_parts', $options ) || ! empty( $options['site_parts'] );
 		return array(
@@ -136,7 +136,7 @@ final class ConvertRun {
 			'scan_run'       => max( 0, (int) ( $options['scan_run'] ?? 0 ) ),
 			'wizard_mode'    => $is_removal ? 'removal' : 'convert',
 			'site_parts'     => $site_parts,
-			// Nothing is fetched from other servers unless the user asks for it (D93).
+			// Nothing is fetched from other servers unless the user asks for it.
 			'download_fonts' => ! empty( $options['download_fonts'] ),
 		);
 	}
@@ -254,7 +254,7 @@ final class ConvertRun {
 
 	/**
 	 * Prepares what the conversion refers to before it exists: categories of
-	 * builder post types that become posts (D94).
+	 * builder post types that become posts.
 	 *
 	 * @param array<int, int> $post_ids Posts of the run.
 	 */
@@ -266,7 +266,7 @@ final class ConvertRun {
 
 	/**
 	 * Brings the builder's fonts into the Font Library and activates them for
-	 * the target theme (D42), before anything is converted: only fonts the
+	 * the target theme, before anything is converted: only fonts the
 	 * theme offers become presets. Repeat with the result until `finished`.
 	 *
 	 * @param array<int, int>      $post_ids Posts of the run.
@@ -334,7 +334,7 @@ final class ConvertRun {
 
 	/**
 	 * Converts Theme Builder parts and Avada Layouts into template parts and
-	 * templates of the target theme (D50), after the patterns and before any
+	 * templates of the target theme, after the patterns and before any
 	 * page. A failure here is reported and never stops the posts.
 	 *
 	 * @return array{created: int, skipped: int, failed: int, notes: array<int, string>}
@@ -375,7 +375,7 @@ final class ConvertRun {
 	}
 
 	/**
-	 * Writes the builder's breakpoints (D83, WP 7.1+) and site styles (D85)
+	 * Writes the builder's breakpoints (WP 7.1+) and site styles
 	 * to the target theme's global styles.
 	 *
 	 * @return array<int, string> Notes.
@@ -405,7 +405,7 @@ final class ConvertRun {
 
 	/**
 	 * Whether the run converts the site parts (patterns, theme templates) before
-	 * the posts (D82).
+	 * the posts.
 	 */
 	public function converts_site_parts(): bool {
 		return (bool) ( $this->options['site_parts'] ?? true );
@@ -440,7 +440,7 @@ final class ConvertRun {
 			}
 			/**
 			 * Fires before a converted post is written, while the builder still
-			 * renders it (Pro renders the original for the AI compare, D81).
+			 * renders it (Pro renders the original for the AI compare).
 			 *
 			 * @param \WP_Post                                    $post    Post.
 			 * @param \ByeByeBuilder\Source\SourceAdapter          $adapter Builder adapter.
@@ -477,7 +477,7 @@ final class ConvertRun {
 	}
 
 	/**
-	 * Assigns the converted single template of a builder post type (D94),
+	 * Assigns the converted single template of a builder post type,
 	 * unless the item has a template of its own.
 	 *
 	 * @param \WP_Post $post       Source post.
@@ -496,7 +496,7 @@ final class ConvertRun {
 
 	/**
 	 * A page that hides its title in the builder gets the target theme's
-	 * custom template without the post title (D24), unless a template of its
+	 * custom template without the post title, unless a template of its
 	 * own (page-{slug}, page-{id}, front-page) decides that or it already
 	 * uses one of the theme's custom templates.
 	 *
@@ -540,7 +540,7 @@ final class ConvertRun {
 
 	/**
 	 * The old (active) theme's CSS rules for classes and IDs used in the
-	 * content this run wrote, added to the target theme's custom CSS (D86).
+	 * content this run wrote, added to the target theme's custom CSS.
 	 *
 	 * @return array<int, string> Notes.
 	 */
@@ -609,7 +609,7 @@ final class ConvertRun {
 	}
 
 	/**
-	 * Custom CSS mode (D48).
+	 * Custom CSS mode.
 	 */
 	private function migrates_css(): bool {
 		return 'migrate' === $this->options['custom_css'];

@@ -1,6 +1,6 @@
 <?php
 /**
- * A builder theme part: header, footer, page title bar or body (D50).
+ * A builder theme part: header, footer, page title bar or body.
  *
  * @package ByeByeBuilder
  */

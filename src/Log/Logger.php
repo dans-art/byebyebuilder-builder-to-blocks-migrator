@@ -1,6 +1,6 @@
 <?php
 /**
- * Change log (D57): IDs, keys, hashes and counts only, never content.
+ * Change log: IDs, keys, hashes and counts only, never content.
  *
  * @package ByeByeBuilder
  */
@@ -57,7 +57,7 @@ final class Logger {
 	}
 
 	/**
-	 * Logs a debug entry; only when WP_DEBUG is on (no setting, D57).
+	 * Logs a debug entry; only when WP_DEBUG is on (no setting).
 	 *
 	 * @param string               $action  Action.
 	 * @param array<string, mixed> $context Context.

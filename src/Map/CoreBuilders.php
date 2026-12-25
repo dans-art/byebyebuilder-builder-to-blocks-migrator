@@ -1,6 +1,6 @@
 <?php
 /**
- * Block builders for every IR type (§6 element mapping table).
+ * Block builders for every IR type.
  *
  * @package ByeByeBuilder
  */
@@ -168,7 +168,7 @@ final class CoreBuilders {
 
 	/**
 	 * A top-level section that lies over what follows it, like a header over
-	 * the first section (D99): it takes no room in the page, and stays where
+	 * the first section: it takes no room in the page, and stays where
 	 * it would start. Screens it does not float on keep it in the page;
 	 * WordPress before 7.2 has no CSS per screen, there it floats on all of
 	 * them when it does on desktops.
@@ -321,7 +321,7 @@ final class CoreBuilders {
 	}
 
 	/**
-	 * Background styles a cover takes over (D87).
+	 * Background styles a cover takes over.
 	 */
 	private const COVER_STYLES = array(
 		'background.image',
@@ -365,7 +365,7 @@ final class CoreBuilders {
 
 	/**
 	 * Whether a container becomes a core/cover: a background image with an
-	 * overlay or a fixed attachment, and a minimum height (D87). Without a
+	 * overlay or a fixed attachment, and a minimum height. Without a
 	 * height a cover would take its own default height.
 	 *
 	 * @param Node $node Node.
@@ -389,7 +389,7 @@ final class CoreBuilders {
 	/**
 	 * Container with a background image and overlay → core/cover: the image,
 	 * the overlay as overlay color or gradient with its opacity, the minimum
-	 * height, parallax for a fixed image (D87).
+	 * height, parallax for a fixed image.
 	 *
 	 * @param Node       $node Node.
 	 * @param MapContext $ctx  Context.
@@ -663,7 +663,7 @@ final class CoreBuilders {
 	/**
 	 * A group with a background image and an overlay before WP 7.1 (no
 	 * layered backgrounds): the image on the outer group, the overlay as the
-	 * background of an inner group that holds the padding and content (D87).
+	 * background of an inner group that holds the padding and content.
 	 *
 	 * @param Node                 $node  Node.
 	 * @param array<string, mixed> $attrs Group attributes so far.
@@ -698,7 +698,7 @@ final class CoreBuilders {
 
 	/**
 	 * A boxed flex container: an outer group (styles, content width) around an
-	 * inner flex group, like the builder's inner box (D84).
+	 * inner flex group, like the builder's inner box.
 	 *
 	 * @param Node                 $node         Node.
 	 * @param array<string, mixed> $attrs        Group attributes so far (flex layout).
@@ -759,7 +759,7 @@ final class CoreBuilders {
 		$content_size = (string) ( $props['content_size'] ?? '' );
 		$flows        = 'flex' === $layout && self::flows_like_blocks( $props );
 		if ( $flows ) {
-			// A column whose items stretch is plain block flow (D84).
+			// A column whose items stretch is plain block flow.
 			if ( '' === $content_size ) {
 				return array( 'type' => 'default' );
 			}
@@ -1638,7 +1638,7 @@ final class CoreBuilders {
 
 	/**
 	 * Per-viewport custom CSS for a row whose source columns go full width on
-	 * tablet or phone (D83): stacks the columns and hides empty spacer columns.
+	 * tablet or phone: stacks the columns and hides empty spacer columns.
 	 * Core already stacks below 782px; other width changes are reported.
 	 *
 	 * @param array<int, Node>     $row   Column nodes.
@@ -2252,7 +2252,7 @@ final class CoreBuilders {
 	}
 
 	/**
-	 * The icon of a button (D99), drawn by block custom CSS before or after
+	 * The icon of a button, drawn by block custom CSS before or after
 	 * its text in the text color.
 	 *
 	 * @param array<string, mixed> $props Props: icon_svg, icon_after, icon_gap.
@@ -2376,7 +2376,7 @@ final class CoreBuilders {
 	}
 
 	/**
-	 * Icons in front of list items (D99): block custom CSS draws them before
+	 * Icons in front of list items: block custom CSS draws them before
 	 * each line, from the icon's SVG; items that wrap stay in line with their
 	 * text. One rule for all items when they share their icon.
 	 *
@@ -3437,7 +3437,7 @@ final class CoreBuilders {
 	}
 
 	/**
-	 * Corners of the icon boxes (D99): core's are always round, the builders'
+	 * Corners of the icon boxes: core's are always round, the builders'
 	 * often square or slightly rounded. One rule of block custom CSS.
 	 *
 	 * @param string               $radius CSS radius ('' = round, as core's).
@@ -3630,7 +3630,7 @@ final class CoreBuilders {
 	}
 
 	/**
-	 * Shortcode → core/shortcode, kept as written (D38).
+	 * Shortcode → core/shortcode, kept as written.
 	 *
 	 * @param Node       $node Node.
 	 * @param MapContext $ctx  Context.
@@ -3670,7 +3670,7 @@ final class CoreBuilders {
 	}
 
 	/**
-	 * Theme element → core theme block or structure (D50, see ThemeBuilders).
+	 * Theme element → core theme block or structure (see ThemeBuilders).
 	 *
 	 * @param Node       $node Node.
 	 * @param MapContext $ctx  Context.
@@ -3689,7 +3689,7 @@ final class CoreBuilders {
 	}
 
 	/**
-	 * Form → visible-to-editors placeholder (D23).
+	 * Form → visible-to-editors placeholder.
 	 *
 	 * @param Node       $node Node.
 	 * @param MapContext $ctx  Context.

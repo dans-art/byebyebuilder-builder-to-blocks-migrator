@@ -1,6 +1,6 @@
 <?php
 /**
- * Icons of Avada checklists (D99).
+ * Icons of Avada checklists.
  *
  * @package ByeByeBuilder
  */
@@ -42,8 +42,8 @@ final class AvadaChecklistTest extends TestCase {
 			'checklist_item_size'    => '14px',
 		);
 		add_filter( 'pre_option_fusion_options', $this->options );
-		$content = '[fusion_builder_container][fusion_builder_row][fusion_builder_column type="1_1"][fusion_checklist ' . $atts . ']' . $items . '[/fusion_checklist][/fusion_builder_column][/fusion_builder_row][/fusion_builder_container]';
-		$post    = new \WP_Post(
+		$content       = '[fusion_builder_container][fusion_builder_row][fusion_builder_column type="1_1"][fusion_checklist ' . $atts . ']' . $items . '[/fusion_checklist][/fusion_builder_column][/fusion_builder_row][/fusion_builder_container]';
+		$post          = new \WP_Post(
 			(object) array(
 				'ID'           => 987655,
 				'post_type'    => 'page',
@@ -52,7 +52,7 @@ final class AvadaChecklistTest extends TestCase {
 				'filter'       => 'raw',
 			)
 		);
-		$nodes = ( new AvadaAdapter() )->parse( $post )->nodes;
+		$nodes         = ( new AvadaAdapter() )->parse( $post )->nodes;
 		while ( 'list' !== $nodes[0]->type ) {
 			$nodes = $nodes[0]->children;
 		}

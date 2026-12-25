@@ -1,6 +1,6 @@
 <?php
 /**
- * Post types of the builders that hold content → regular posts (D49, D94).
+ * Post types of the builders that hold content → regular posts.
  *
  * @package ByeByeBuilder
  */

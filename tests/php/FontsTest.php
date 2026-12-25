@@ -1,6 +1,6 @@
 <?php
 /**
- * Fonts used by a site and font files on it (D42, D93).
+ * Fonts used by a site and font files on it.
  *
  * @package ByeByeBuilder
  */
@@ -136,7 +136,7 @@ final class FontsTest extends TestCase {
 		foreach ( array( 'Manrope', 'Arial', 'Bbb Local Sans', 'Bbb Remote Sans' ) as $family ) {
 			$usage->add( $family, '400' );
 		}
-		$local = array(
+		$local     = array(
 			'bbb local sans' => array(
 				array(
 					'weight' => '400',

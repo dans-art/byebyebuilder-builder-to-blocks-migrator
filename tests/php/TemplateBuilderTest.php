@@ -1,6 +1,6 @@
 <?php
 /**
- * Template markup from planned parts (D50).
+ * Template markup from planned parts.
  *
  * @package ByeByeBuilder
  */

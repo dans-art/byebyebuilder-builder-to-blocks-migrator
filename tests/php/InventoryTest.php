@@ -1,6 +1,6 @@
 <?php
 /**
- * Cleanup inventory rules (§10): only builder data may ever match.
+ * Cleanup inventory rules: only builder data may ever match.
  *
  * @package ByeByeBuilder
  */
@@ -31,7 +31,7 @@ final class InventoryTest extends TestCase {
 
 	public function test_elementor_never_owns_other_data(): void {
 		$inventory = ( new ElementorAdapter() )->inventory();
-		// Landing pages are converted to pages first, never deleted (§10).
+		// Landing pages are converted to pages first, never deleted.
 		$this->assertFalse( $inventory->owns( Inventory::POST_TYPES, 'e-landing-page' ) );
 		// Add-ons and look-alike names stay.
 		$this->assertFalse( $inventory->owns( Inventory::POST_TYPES, 'wpr_submissions' ) );

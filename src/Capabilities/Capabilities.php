@@ -1,6 +1,6 @@
 <?php
 /**
- * Capability layer (§6): which core blocks and block features exist.
+ * Capability layer: which core blocks and block features exist.
  *
  * @package ByeByeBuilder
  */
@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
  * Three modes:
  * - site: the running WordPress (registry + version + probes);
  * - target: the site, capped at a lower WordPress version (--target-wp);
- * - all known: every capability this plugin knows, used for the upgrade hint (D37).
+ * - all known: every capability this plugin knows, used for the upgrade hint.
  */
 final class Capabilities {
 
@@ -134,7 +134,7 @@ final class Capabilities {
 	}
 
 	/**
-	 * Every capability known to the plugin (upgrade hint, D37).
+	 * Every capability known to the plugin (upgrade hint).
 	 */
 	public static function all_known(): self {
 		return new self( (string) get_bloginfo( 'version' ), null, true );

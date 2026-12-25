@@ -1,6 +1,6 @@
 <?php
 /**
- * Normalized props of Avada Layout and theme elements (D50).
+ * Normalized props of Avada Layout and theme elements.
  *
  * @package ByeByeBuilder
  */

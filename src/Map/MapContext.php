@@ -1,6 +1,6 @@
 <?php
 /**
- * Everything a mapper needs while building blocks (§3 BlockMapper::map).
+ * Everything a mapper needs while building blocks.
  *
  * @package ByeByeBuilder
  */
@@ -254,7 +254,7 @@ final class MapContext {
 	}
 
 	/**
-	 * Splits free HTML into blocks (§6 HTML-to-blocks splitter).
+	 * Splits free HTML into blocks.
 	 *
 	 * @param string $html  HTML.
 	 * @param bool   $autop Run wpautop() first.
@@ -284,7 +284,7 @@ final class MapContext {
 	}
 
 	/**
-	 * Builder-rendered HTML for the node (D9), and marks its row as a fallback.
+	 * Builder-rendered HTML for the node, and marks its row as a fallback.
 	 *
 	 * @param Node   $node   Node.
 	 * @param string $reason Note for the report.

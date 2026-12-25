@@ -1,9 +1,9 @@
 <?php
 /**
- * Sliders of separate slider plugins stay with that plugin (D75).
+ * Sliders of separate slider plugins stay with that plugin.
  *
  * Avada's “Revolution Slider” and “LayerSlider” elements already save the
- * plugins' own shortcodes, which the Avada adapter keeps as written (D38).
+ * plugins' own shortcodes, which the Avada adapter keeps as written.
  * Elementor uses widgets that the slider plugins register, and Smart Slider
  * adds an Avada element of its own that only works while Avada's builder
  * loads; this class turns them into the plugin's shortcode with the same

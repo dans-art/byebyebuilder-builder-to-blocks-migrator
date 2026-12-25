@@ -1,6 +1,6 @@
 <?php
 /**
- * StyleSet → block attributes (§7 style mapping, D7, D22, D48).
+ * StyleSet → block attributes.
  *
  * @package ByeByeBuilder
  */
@@ -40,8 +40,8 @@ final class StyleMapper {
 	 *
 	 * @param Capabilities       $caps        Target capabilities.
 	 * @param ThemePresets       $presets     Target theme presets.
-	 * @param bool               $migrate_css Migrate custom CSS to block custom CSS (D48).
-	 * @param array<string, int> $breakpoints The builder's largest phone and tablet widths in px (mobile, tablet; D100).
+	 * @param bool               $migrate_css Migrate custom CSS to block custom CSS.
+	 * @param array<string, int> $breakpoints The builder's largest phone and tablet widths in px (mobile, tablet).
 	 */
 	public function __construct(
 		private readonly Capabilities $caps,
@@ -384,7 +384,7 @@ final class StyleMapper {
 	}
 
 	/**
-	 * Custom CSS: block custom CSS on WP 7.0+ when migrating, else reported (D48).
+	 * Custom CSS: block custom CSS on WP 7.0+ when migrating, else reported.
 	 *
 	 * @param StyleResult $result Result.
 	 * @param string      $css    CSS.
@@ -401,7 +401,7 @@ final class StyleMapper {
 			$result->css_reported[] = $css;
 			return;
 		}
-		// Media queries on the screen width go to the tablet and phone CSS (D100, WP 7.2+).
+		// Media queries on the screen width go to the tablet and phone CSS (WP 7.2+).
 		$per_screen = $this->caps->has_feature( 'responsive_css' );
 		$block_css  = $per_screen ? BlockCss::convert_screens( $css, $this->breakpoints ) : BlockCss::convert( $css );
 		foreach ( array( 'tablet', 'mobile' ) as $screen ) {
@@ -425,7 +425,7 @@ final class StyleMapper {
 	}
 
 	/**
-	 * Visibility (D22): hidden everywhere and per-device hiding.
+	 * Visibility: hidden everywhere and per-device hiding.
 	 *
 	 * @param StyleResult $result Result.
 	 * @param Node        $node   Node.

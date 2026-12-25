@@ -1,6 +1,6 @@
 <?php
 /**
- * Avada shortcode tag → IR type map (§6 mapping table).
+ * Avada shortcode tag → IR type map.
  *
  * @package ByeByeBuilder
  */
@@ -73,7 +73,7 @@ final class AvadaElements {
 	public const THEME_PREFIXES = array( 'fusion_tb_', 'fusion_post_', 'fusion_meta' );
 
 	/**
-	 * Script-driven elements (D46): stay HTML, flagged "needs JS".
+	 * Script-driven elements: stay HTML, flagged "needs JS".
 	 */
 	public const NEEDS_JS = array(
 		'fusion_fusionslider',

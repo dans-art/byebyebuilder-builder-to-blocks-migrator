@@ -1,6 +1,6 @@
 <?php
 /**
- * Avada Layouts and Layout Sections as theme parts (D50).
+ * Avada Layouts and Layout Sections as theme parts.
  *
  * @package ByeByeBuilder
  */

@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
  * Widgets made of several parts (an icon box has an icon, a title and a text)
  * keep the colors and fonts of each part under names of their own. Here they
  * become one set of styles per part, so no part takes over another one's look.
- * The values not set are the ones of Elementor's own widget CSS (D91).
+ * The values not set are the ones of Elementor's own widget CSS.
  */
 final class ElementorLook {
 

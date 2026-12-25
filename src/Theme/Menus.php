@@ -1,6 +1,6 @@
 <?php
 /**
- * Classic menus → wp_navigation posts (§9 Theme templates, D50).
+ * Classic menus → wp_navigation posts.
  *
  * @package ByeByeBuilder
  */

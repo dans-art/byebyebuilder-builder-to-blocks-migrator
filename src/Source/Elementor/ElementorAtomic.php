@@ -1,6 +1,6 @@
 <?php
 /**
- * Elementor V4 atomic elements → IR nodes (§5).
+ * Elementor V4 atomic elements → IR nodes.
  *
  * @package ByeByeBuilder
  */
@@ -416,7 +416,7 @@ final class ElementorAtomic {
 	}
 
 	/**
-	 * Form definition for the JSON export (D23), read from the field widgets.
+	 * Form definition for the JSON export, read from the field widgets.
 	 *
 	 * @param array<string, mixed> $element  Element.
 	 * @param array<string, mixed> $settings Settings.

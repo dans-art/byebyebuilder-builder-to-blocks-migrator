@@ -1,5 +1,5 @@
 /**
- * Wizard context: the steps of the chosen mode (D60) and the current one.
+ * Wizard context: the steps of the chosen mode and the current one.
  */
 import { createContext } from '@wordpress/element';
 

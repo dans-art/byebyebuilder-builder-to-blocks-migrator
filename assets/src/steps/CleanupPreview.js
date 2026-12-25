@@ -1,5 +1,5 @@
 /**
- * Cleanup preview (§10, D15, D60): categories, the dry-run list, pre-flight
+ * Cleanup preview: categories, the dry-run list, pre-flight
  * checks, backup checkbox and the typed host name. Starts the cleanup run.
  */
 import {
@@ -116,7 +116,7 @@ const categoryLabel = ( line ) => {
 };
 
 /**
- * Downloads the dry-run list as CSV (§10).
+ * Downloads the dry-run list as CSV.
  *
  * @param {Array} rows Dry-run rows.
  */

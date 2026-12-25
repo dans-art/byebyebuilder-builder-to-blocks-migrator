@@ -1,6 +1,6 @@
 <?php
 /**
- * Elementor widgetType / elType → IR type map (§6 mapping table).
+ * Elementor widgetType / elType → IR type map.
  *
  * @package ByeByeBuilder
  */
@@ -19,8 +19,8 @@ final class ElementorElements {
 	/**
 	 * Free Elementor widget type → IR type. Unlisted widgets are 'unknown'.
 	 * Elementor Pro widgets are mapped by ByeByeBuilder Pro through the
-	 * byebyebuilder_elementor_widget_type filter (D64). The Pro form widget
-	 * stays here: its placeholder protects visitors from a broken form (D23).
+	 * byebyebuilder_elementor_widget_type filter. The Pro form widget
+	 * stays here: its placeholder protects visitors from a broken form.
 	 */
 	public const WIDGETS = array(
 		'heading'          => 'heading',
@@ -50,7 +50,7 @@ final class ElementorElements {
 	);
 
 	/**
-	 * Elementor Pro widgets that ByeByeBuilder Pro converts (D64). Only used
+	 * Elementor Pro widgets that ByeByeBuilder Pro converts. Only used
 	 * to flag them “Needs ByeByeBuilder Pro” in the scan.
 	 */
 	public const PRO_CONVERTED = array(
@@ -132,7 +132,7 @@ final class ElementorElements {
 	);
 
 	/**
-	 * Script-driven widgets (D46).
+	 * Script-driven widgets.
 	 */
 	public const NEEDS_JS = array(
 		'image-carousel',
@@ -159,7 +159,7 @@ final class ElementorElements {
 		$type = self::WIDGETS[ $widget ] ?? 'unknown';
 		/**
 		 * Filters the IR type of an Elementor widget. ByeByeBuilder Pro maps
-		 * the Elementor Pro widgets here (D64).
+		 * the Elementor Pro widgets here.
 		 *
 		 * @param string $type   IR type ('unknown' when the free plugin has no mapping).
 		 * @param string $widget Widget type.
@@ -168,7 +168,7 @@ final class ElementorElements {
 	}
 
 	/**
-	 * Whether ByeByeBuilder Pro converts this Elementor Pro widget (D64).
+	 * Whether ByeByeBuilder Pro converts this Elementor Pro widget.
 	 *
 	 * @param string $widget Widget type.
 	 */

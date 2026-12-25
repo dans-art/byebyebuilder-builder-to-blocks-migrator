@@ -1,6 +1,6 @@
 <?php
 /**
- * Old theme CSS for the converted content (D86).
+ * Old theme CSS for the converted content.
  *
  * @package ByeByeBuilder
  */

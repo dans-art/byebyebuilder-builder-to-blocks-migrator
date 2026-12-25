@@ -1,6 +1,6 @@
 <?php
 /**
- * Builder site styles → theme styles (D85).
+ * Builder site styles → theme styles.
  *
  * @package ByeByeBuilder
  */

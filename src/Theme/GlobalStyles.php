@@ -1,6 +1,6 @@
 <?php
 /**
- * Builder breakpoints and site styles → the target theme's user global styles (D83, D85).
+ * Builder breakpoints and site styles → the target theme's user global styles.
  *
  * @package ByeByeBuilder
  */
@@ -18,11 +18,11 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Writes to the user global styles of the target theme:
  * - the builder's mobile/tablet breakpoints (settings.viewport, WP 7.1+),
- *   only when neither the theme nor the user set breakpoints (D83);
+ *   only when neither the theme nor the user set breakpoints;
  * - the builder's site styles (background, text, links, buttons, headings)
  *   into styles, over the theme's own values; values the user already set
- *   in Styles are kept (D85).
- * - fonts of the builder, activated for the theme (D42).
+ *   in Styles are kept.
+ * - fonts of the builder, activated for the theme.
  * Created items record what was written; restore takes out
  * every value that is still as written.
  */
@@ -138,7 +138,7 @@ final class GlobalStyles {
 
 	/**
 	 * Adds the old theme's CSS for the converted content to the theme's
-	 * custom CSS (styles.css), as one marked block (D86).
+	 * custom CSS (styles.css), as one marked block.
 	 *
 	 * @param string $css        CSS rules.
 	 * @param string $source     Name of the old theme.
@@ -183,7 +183,7 @@ final class GlobalStyles {
 	}
 
 	/**
-	 * Activates a font for the theme, like the Font Library does (D42).
+	 * Activates a font for the theme, like the Font Library does.
 	 *
 	 * @param array<string, mixed> $family  Family: name, slug, fontFamily, fontFace.
 	 * @param int                  $post_id Font Library post the run created for it (0 = it was there before).

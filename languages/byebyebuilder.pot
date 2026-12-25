@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-25T21:22:46+01:00\n"
+"POT-Creation-Date: 2026-12-25T22:22:20+01:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: byebyebuilder\n"
@@ -241,7 +241,7 @@ msgstr ""
 
 #: src/Map/CoreBuilders.php:3093
 #: assets/src/steps/Run.js:64
-#: assets/src/steps/Scan.js:763
+#: assets/src/steps/Scan.js:776
 msgid "Details"
 msgstr ""
 
@@ -441,7 +441,7 @@ msgid "Review"
 msgstr ""
 
 #: assets/src/App.js:69
-#: assets/src/steps/Scan.js:878
+#: assets/src/steps/Scan.js:891
 msgid "Preview"
 msgstr ""
 
@@ -910,7 +910,7 @@ msgid "The free ByeByeBuilder converts free Elementor elements only: Elementor P
 msgstr ""
 
 #: assets/src/steps/Environment.js:177
-#: assets/src/steps/Scan.js:560
+#: assets/src/steps/Scan.js:573
 msgid "Get ByeByeBuilder Pro"
 msgstr ""
 
@@ -963,20 +963,20 @@ msgid "Builder shortcodes in the content"
 msgstr ""
 
 #: assets/src/steps/Freeze.js:27
-#: assets/src/steps/Review.js:246
+#: assets/src/steps/Review.js:243
 #: assets/src/steps/Scan.js:51
 #: assets/src/steps/Scan.js:321
 msgid "Title"
 msgstr ""
 
 #: assets/src/steps/Freeze.js:31
-#: assets/src/steps/Review.js:250
+#: assets/src/steps/Review.js:247
 #: assets/src/steps/Scan.js:58
 msgid "Type"
 msgstr ""
 
 #: assets/src/steps/Freeze.js:32
-#: assets/src/steps/Review.js:253
+#: assets/src/steps/Review.js:250
 #: assets/src/steps/Scan.js:70
 msgid "Status"
 msgstr ""
@@ -1095,273 +1095,273 @@ msgstr ""
 msgid "What should happen?"
 msgstr ""
 
-#: assets/src/steps/Review.js:33
+#: assets/src/steps/Review.js:32
 msgid "page background and text"
 msgstr ""
 
-#: assets/src/steps/Review.js:34
+#: assets/src/steps/Review.js:33
 msgid "links"
 msgstr ""
 
-#: assets/src/steps/Review.js:35
+#: assets/src/steps/Review.js:34
 msgid "buttons"
 msgstr ""
 
-#: assets/src/steps/Review.js:36
+#: assets/src/steps/Review.js:35
 msgid "headings"
 msgstr ""
 
 #. translators: 1: post type name, 2: number of posts.
-#: assets/src/steps/Review.js:57
+#: assets/src/steps/Review.js:56
 #, js-format
 msgid "%1$s: %2$d converted"
 msgstr ""
 
 #. translators: %s: menu name.
-#: assets/src/steps/Review.js:67
+#: assets/src/steps/Review.js:66
 #, js-format
 msgid "Menu “%s” rebuilt"
 msgstr ""
 
 #. translators: %s: template part name, e.g. Header.
-#: assets/src/steps/Review.js:73
+#: assets/src/steps/Review.js:72
 #, js-format
 msgid "“%s” converted"
 msgstr ""
 
 #. translators: %s: breakpoints, e.g. 640px / 1024px.
-#: assets/src/steps/Review.js:79
+#: assets/src/steps/Review.js:78
 #, js-format
 msgid "Breakpoints (mobile / tablet) set to %s"
 msgstr ""
 
 #. translators: %s: list of style parts, e.g. "page, links, buttons".
-#: assets/src/steps/Review.js:88
+#: assets/src/steps/Review.js:87
 #, js-format
 msgid "Site styles of the builder added to the theme: %s"
 msgstr ""
 
 #. translators: %s: category, e.g. Portfolio.
-#: assets/src/steps/Review.js:100
+#: assets/src/steps/Review.js:99
 #, js-format
 msgid "“%s” items are now posts in a category of that name"
 msgstr ""
 
 #. translators: %s: font name.
-#: assets/src/steps/Review.js:109
+#: assets/src/steps/Review.js:108
 #, js-format
 msgid "Font “%s” added to the theme"
 msgstr ""
 
 #. translators: %s: name of the previous theme.
-#: assets/src/steps/Review.js:115
+#: assets/src/steps/Review.js:114
 #, js-format
 msgid "CSS of %s for the converted content added to the theme"
 msgstr ""
 
 #. translators: %s: template name.
-#: assets/src/steps/Review.js:124
+#: assets/src/steps/Review.js:123
 #, js-format
 msgid "Template “%s” created"
 msgstr ""
 
 #. translators: %d: number of patterns.
-#: assets/src/steps/Review.js:145
+#: assets/src/steps/Review.js:144
 #, js-format
 msgid "%d pattern created"
 msgid_plural "%d patterns created"
 msgstr[0] ""
 msgstr[1] ""
 
-#. translators: %s: mode name.
-#: assets/src/steps/Review.js:177
-#, js-format
-msgid "%s was successful"
+#: assets/src/steps/Review.js:172
+msgid "The conversion was successful."
 msgstr ""
 
-#. translators: 1: mode name, 2: number of posts with problems.
-#: assets/src/steps/Review.js:182
+#. translators: %d: number of posts with problems.
+#: assets/src/steps/Review.js:178
 #, js-format
-msgid "%1$s finished; %2$d posts were skipped or failed (see the list below)."
-msgstr ""
+msgid "The conversion finished; %d post was skipped or failed (see the list below)."
+msgid_plural "The conversion finished; %d posts were skipped or failed (see the list below)."
+msgstr[0] ""
+msgstr[1] ""
 
 #. translators: %s: theme name.
-#: assets/src/steps/Review.js:202
+#: assets/src/steps/Review.js:199
 #, js-format
 msgid "The posts were converted for %s, which is not active yet. The links below show them with that theme (only you see this preview)."
 msgstr ""
 
-#: assets/src/steps/Review.js:215
+#: assets/src/steps/Review.js:212
 msgid "Converted"
 msgstr ""
 
-#: assets/src/steps/Review.js:216
+#: assets/src/steps/Review.js:213
 msgid "Copy created"
 msgstr ""
 
-#: assets/src/steps/Review.js:217
+#: assets/src/steps/Review.js:214
 msgid "Applied to original"
 msgstr ""
 
-#: assets/src/steps/Review.js:218
+#: assets/src/steps/Review.js:215
 msgid "Restored"
 msgstr ""
 
-#: assets/src/steps/Review.js:219
+#: assets/src/steps/Review.js:216
 msgid "Failed"
 msgstr ""
 
-#: assets/src/steps/Review.js:220
+#: assets/src/steps/Review.js:217
 msgid "Skipped"
 msgstr ""
 
-#: assets/src/steps/Review.js:221
+#: assets/src/steps/Review.js:218
 msgid "Converting"
 msgstr ""
 
-#: assets/src/steps/Review.js:264
+#: assets/src/steps/Review.js:261
 msgid "Elements"
 msgstr ""
 
-#: assets/src/steps/Review.js:269
+#: assets/src/steps/Review.js:266
 msgid "Notes"
 msgstr ""
 
 #. translators: %s: post title.
-#: assets/src/steps/Review.js:289
+#: assets/src/steps/Review.js:286
 #, js-format
 msgid "Original of “%s”"
 msgstr ""
 
-#: assets/src/steps/Review.js:307
+#: assets/src/steps/Review.js:304
 msgid "This snapshot was purged."
 msgstr ""
 
 #. translators: %s: date.
-#: assets/src/steps/Review.js:314
+#: assets/src/steps/Review.js:311
 #, js-format
 msgid "Builder content as saved on %s UTC"
 msgstr ""
 
-#: assets/src/steps/Review.js:338
+#: assets/src/steps/Review.js:335
 #: assets/src/steps/Welcome.js:145
 msgid "Cancel"
 msgstr ""
 
-#: assets/src/steps/Review.js:422
+#: assets/src/steps/Review.js:419
 #: assets/src/steps/Scan.js:503
 msgid "View"
 msgstr ""
 
-#: assets/src/steps/Review.js:431
+#: assets/src/steps/Review.js:428
 #: assets/src/steps/Scan.js:508
 msgid "Edit"
 msgstr ""
 
-#: assets/src/steps/Review.js:439
+#: assets/src/steps/Review.js:436
 msgid "Original"
 msgstr ""
 
-#: assets/src/steps/Review.js:453
+#: assets/src/steps/Review.js:450
 msgid "Apply to original"
 msgstr ""
 
-#: assets/src/steps/Review.js:458
+#: assets/src/steps/Review.js:455
 msgid "Apply to original?"
 msgstr ""
 
 #. translators: %d: number of posts.
-#: assets/src/steps/Review.js:461
+#: assets/src/steps/Review.js:458
 #, js-format
 msgid "The reviewed copy replaces the content of %d original post, and the copy is moved to the trash. A snapshot of the original is kept."
 msgid_plural "The reviewed copies replace the content of %d original posts, and the copies are moved to the trash. Snapshots of the originals are kept."
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/src/steps/Review.js:469
+#: assets/src/steps/Review.js:466
 msgid "Apply"
 msgstr ""
 
-#: assets/src/steps/Review.js:475
-#: assets/src/steps/Review.js:492
+#: assets/src/steps/Review.js:472
+#: assets/src/steps/Review.js:489
 msgid "Restore"
 msgstr ""
 
-#: assets/src/steps/Review.js:481
+#: assets/src/steps/Review.js:478
 msgid "Restore?"
 msgstr ""
 
 #. translators: %d: number of posts.
-#: assets/src/steps/Review.js:484
+#: assets/src/steps/Review.js:481
 #, js-format
 msgid "%d post gets its builder content back from the snapshot (block copies are deleted)."
 msgid_plural "%d posts get their builder content back from the snapshots (block copies are deleted)."
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/src/steps/Review.js:509
+#: assets/src/steps/Review.js:506
 msgid "Restore the whole run?"
 msgstr ""
 
 #. translators: 1: number of posts, 2: number of templates, template parts and navigation menus, 3: number of patterns.
-#: assets/src/steps/Review.js:512
+#: assets/src/steps/Review.js:509
 #, js-format
 msgid "%1$d posts get their builder content back. Up to %2$d templates, template parts and navigation menus and %3$d patterns this run created are deleted (edited ones, and ones still in use, are kept)."
 msgstr ""
 
-#: assets/src/steps/Review.js:520
+#: assets/src/steps/Review.js:517
 msgid "Restore run"
 msgstr ""
 
-#: assets/src/steps/Review.js:527
+#: assets/src/steps/Review.js:524
 msgid "Continue: remove the builder"
 msgstr ""
 
-#: assets/src/steps/Review.js:540
+#: assets/src/steps/Review.js:537
 msgid "Restore whole run"
 msgstr ""
 
-#: assets/src/steps/Review.js:548
+#: assets/src/steps/Review.js:545
 msgid "Start a new conversion"
 msgstr ""
 
 #. translators: %s: write mode.
-#: assets/src/steps/Review.js:595
+#: assets/src/steps/Review.js:592
 #, js-format
 msgid "Write mode: %s"
 msgstr ""
 
-#: assets/src/steps/Review.js:597
+#: assets/src/steps/Review.js:594
 msgid "second page"
 msgstr ""
 
-#: assets/src/steps/Review.js:598
+#: assets/src/steps/Review.js:595
 msgid "overwrite"
 msgstr ""
 
 #. translators: 1: created, 2: kept, 3: failed templates and template parts.
-#: assets/src/steps/Review.js:606
+#: assets/src/steps/Review.js:603
 #, js-format
 msgid "Theme templates and parts: %1$d created, %2$d kept, %3$d failed. Edit them in Appearance → Editor after you switch the theme."
 msgstr ""
 
-#: assets/src/steps/Review.js:618
+#: assets/src/steps/Review.js:615
 msgid "Font notes"
 msgstr ""
 
-#: assets/src/steps/Review.js:629
+#: assets/src/steps/Review.js:626
 msgid "Theme template notes"
 msgstr ""
 
-#: assets/src/steps/Review.js:668
+#: assets/src/steps/Review.js:665
 msgid "Edited after conversion"
 msgstr ""
 
-#: assets/src/steps/Review.js:669
+#: assets/src/steps/Review.js:666
 msgid "Restore anyway"
 msgstr ""
 
-#: assets/src/steps/Review.js:674
+#: assets/src/steps/Review.js:671
 msgid "These posts were edited after they were converted. Restoring them loses those edits."
 msgstr ""
 
@@ -1594,7 +1594,7 @@ msgid "Uses"
 msgstr ""
 
 #: assets/src/steps/Scan.js:128
-#: assets/src/steps/Scan.js:902
+#: assets/src/steps/Scan.js:915
 msgid "Posts"
 msgstr ""
 
@@ -1684,30 +1684,42 @@ msgstr ""
 msgid "Upgrade gain"
 msgstr ""
 
-#. translators: 1: number of elements, 2: number of posts.
+#. translators: 1: number of elements, 2: “3 posts”.
 #: assets/src/steps/Scan.js:539
 #, js-format
-msgid "Limited conversion: %1$d elements in %2$d posts are converted only by ByeByeBuilder Pro. Without it, they stay HTML."
-msgstr ""
+msgid "Limited conversion: %1$d element in %2$s is converted only by ByeByeBuilder Pro. Without it, it stays HTML."
+msgid_plural "Limited conversion: %1$d elements in %2$s are converted only by ByeByeBuilder Pro. Without it, they stay HTML."
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of posts.
+#: assets/src/steps/Scan.js:548
+#, js-format
+msgid "%d post"
+msgid_plural "%d posts"
+msgstr[0] ""
+msgstr[1] ""
 
 #. translators: %d: number of library items.
-#: assets/src/steps/Scan.js:550
+#: assets/src/steps/Scan.js:561
 #, js-format
-msgid "%d library items (theme templates, popups, global elements, loop items) are converted only by ByeByeBuilder Pro. Without it, they are not converted."
-msgstr ""
+msgid "%d library item (theme template, popup, global element or loop item) is converted only by ByeByeBuilder Pro. Without it, it is not converted."
+msgid_plural "%d library items (theme templates, popups, global elements, loop items) are converted only by ByeByeBuilder Pro. Without it, they are not converted."
+msgstr[0] ""
+msgstr[1] ""
 
 #. translators: 1: WordPress version, 2: element count, 3: list, 4: settings count, 5: running version.
-#: assets/src/steps/Scan.js:586
+#: assets/src/steps/Scan.js:599
 #, js-format
 msgid "WordPress %1$s would convert %2$d more elements to native blocks (%3$s) and keep %4$d more settings. You are running %5$s."
 msgstr ""
 
-#: assets/src/steps/Scan.js:599
+#: assets/src/steps/Scan.js:612
 msgid "Updates"
 msgstr ""
 
 #. translators: %d: number of elements.
-#: assets/src/steps/Scan.js:608
+#: assets/src/steps/Scan.js:621
 #, js-format
 msgid "%d element falls back to HTML that needs JavaScript and will not work after conversion. Replace it by hand."
 msgid_plural "%d elements fall back to HTML that needs JavaScript and will not work after conversion. Replace them by hand."
@@ -1715,7 +1727,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of forms.
-#: assets/src/steps/Scan.js:622
+#: assets/src/steps/Scan.js:635
 #, js-format
 msgid "%d form will be replaced by a placeholder. Rebuild it with a form plugin."
 msgid_plural "%d forms will be replaced by a placeholder. Rebuild them with a form plugin."
@@ -1723,13 +1735,13 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: shortcode tag.
-#: assets/src/steps/Scan.js:640
+#: assets/src/steps/Scan.js:653
 #, js-format
 msgid "[%s] is not registered by any active plugin and will show as raw text."
 msgstr ""
 
 #. translators: %d: number of snippets.
-#: assets/src/steps/Scan.js:652
+#: assets/src/steps/Scan.js:665
 #, js-format
 msgid "%d Elementor Pro Custom Code snippet stops loading after cleanup. Copy it from the JSON export first."
 msgid_plural "%d Elementor Pro Custom Code snippets stop loading after cleanup. Copy them from the JSON export first."
@@ -1737,98 +1749,98 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: plugin names.
-#: assets/src/steps/Scan.js:666
+#: assets/src/steps/Scan.js:679
 #, js-format
 msgid "%s is active. TranslatePress matches translations by string, so some may need re-translating after conversion. WPML and Polylang translations are separate posts and are converted on their own; use Apply to original to keep copies linked to their translation group."
 msgstr ""
 
-#: assets/src/steps/Scan.js:769
+#: assets/src/steps/Scan.js:782
 msgid "Convert selected"
 msgstr ""
 
 #. translators: %d: number of posts.
-#: assets/src/steps/Scan.js:790
+#: assets/src/steps/Scan.js:803
 #, js-format
 msgid "Continue with %d post"
 msgid_plural "Continue with %d posts"
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/src/steps/Scan.js:798
+#: assets/src/steps/Scan.js:811
 msgid "Start scan"
 msgstr ""
 
-#: assets/src/steps/Scan.js:810
+#: assets/src/steps/Scan.js:823
 msgid "Rescan"
 msgstr ""
 
-#: assets/src/steps/Scan.js:819
+#: assets/src/steps/Scan.js:832
 msgid "This is the point of no return. Make sure you have a current backup before you continue."
 msgstr ""
 
-#: assets/src/steps/Scan.js:827
+#: assets/src/steps/Scan.js:840
 msgid "I have a current backup and I know there can be some data loss or formatting changes."
 msgstr ""
 
-#: assets/src/steps/Scan.js:838
+#: assets/src/steps/Scan.js:851
 msgid "The scan converts nothing. It shows what each post becomes and what cannot be converted, so you can decide before anything is written."
 msgstr ""
 
-#: assets/src/steps/Scan.js:853
+#: assets/src/steps/Scan.js:866
 msgid "The filters changed since the scan. Rescan to see the matching posts."
 msgstr ""
 
-#: assets/src/steps/Scan.js:868
+#: assets/src/steps/Scan.js:881
 msgid "Scanning… this can take a few minutes on large sites."
 msgstr ""
 
 #. translators: 1: scan ID, 2: number of posts, 3: finish time.
-#: assets/src/steps/Scan.js:884
+#: assets/src/steps/Scan.js:897
 #, js-format
 msgid "Scan %1$d: %2$d builder posts, finished %3$s UTC."
 msgstr ""
 
-#: assets/src/steps/Scan.js:894
+#: assets/src/steps/Scan.js:907
 msgid "Export CSV"
 msgstr ""
 
-#: assets/src/steps/Scan.js:897
+#: assets/src/steps/Scan.js:910
 msgid "Export JSON"
 msgstr ""
 
-#: assets/src/steps/Scan.js:905
+#: assets/src/steps/Scan.js:918
 msgid "Select the posts to convert. Posts with errors, posts that need the builder active, posts edited since the scan (rescan to include them) and posts converted earlier cannot be selected."
 msgstr ""
 
-#: assets/src/steps/Scan.js:935
+#: assets/src/steps/Scan.js:948
 msgid "I have reviewed the selected posts that are not Ready (open Details for each)."
 msgstr ""
 
-#: assets/src/steps/Scan.js:961
+#: assets/src/steps/Scan.js:974
 msgid "Summary of the selected posts"
 msgstr ""
 
-#: assets/src/steps/Scan.js:969
+#: assets/src/steps/Scan.js:982
 msgid "Select posts above to see what their elements become."
 msgstr ""
 
-#: assets/src/steps/Scan.js:1006
+#: assets/src/steps/Scan.js:1019
 msgid "Global items"
 msgstr ""
 
-#: assets/src/steps/Scan.js:1011
+#: assets/src/steps/Scan.js:1024
 msgid "Complete removal always converts the header, footer and global elements, because the builder goes away."
 msgstr ""
 
-#: assets/src/steps/Scan.js:1020
+#: assets/src/steps/Scan.js:1033
 msgid "Convert header, footer and global elements"
 msgstr ""
 
-#: assets/src/steps/Scan.js:1026
+#: assets/src/steps/Scan.js:1039
 msgid "These items are converted first, whichever posts are selected. Templates that already exist in the target theme are kept."
 msgstr ""
 
-#: assets/src/steps/Scan.js:1030
+#: assets/src/steps/Scan.js:1043
 msgid "Only the selected posts are converted. Global elements in them use patterns converted earlier; the header and footer stay as they are."
 msgstr ""
 

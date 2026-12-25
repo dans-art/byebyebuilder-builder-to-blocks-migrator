@@ -1,6 +1,6 @@
 <?php
 /**
- * What each Theme Builder part / Avada Layout section becomes, for the scan (§8 Global items, D50).
+ * What each Theme Builder part / Avada Layout section becomes, for the scan.
  *
  * @package ByeByeBuilder
  */

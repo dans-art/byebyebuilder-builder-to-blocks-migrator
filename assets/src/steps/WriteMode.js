@@ -1,5 +1,5 @@
 /**
- * Write mode and custom CSS (D10, D48), then start the run.
+ * Write mode and custom CSS, then start the run.
  */
 import { Notice, RadioControl, ToggleControl } from '@wordpress/components';
 import { useState } from '@wordpress/element';

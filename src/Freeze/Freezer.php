@@ -1,6 +1,6 @@
 <?php
 /**
- * Renders a post's builder content to static HTML for Phase A – Freeze (§10, D14, D39).
+ * Renders a post's builder content to static HTML for Phase A – Freeze.
  *
  * @package ByeByeBuilder
  */
@@ -19,12 +19,12 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Builder shortcodes are rendered by the builder; every other shortcode is
  * protected with a placeholder while rendering and put back as written
- * afterwards, so WordPress still runs it when the page is shown (D38).
+ * afterwards, so WordPress still runs it when the page is shown.
  */
 final class Freezer {
 
 	/**
-	 * Builder shortcodes in content (§10: fusion_*, awb_*, elementor-template).
+	 * Builder shortcodes in content (fusion_*, awb_*, elementor-template).
 	 */
 	public const SHORTCODE_PATTERN = '/\[(?:fusion_|awb_|elementor-template)/';
 
@@ -165,7 +165,7 @@ final class Freezer {
 
 	/**
 	 * Runs a render with third-party shortcodes protected, then sanitises the
-	 * HTML (scripts, styles, data-*; §10) and puts the protected shortcodes back.
+	 * HTML (scripts, styles, data-*) and puts the protected shortcodes back.
 	 *
 	 * @param \Closure $render Returns HTML.
 	 */

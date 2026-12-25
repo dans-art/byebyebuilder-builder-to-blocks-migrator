@@ -1,6 +1,6 @@
 <?php
 /**
- * Site-wide summary of a scan (§8).
+ * Site-wide summary of a scan.
  *
  * @package ByeByeBuilder
  */
@@ -78,7 +78,7 @@ final class SiteSummary {
 	private int $forms = 0;
 
 	/**
-	 * Items only ByeByeBuilder Pro converts, and the posts holding them (D64).
+	 * Items only ByeByeBuilder Pro converts, and the posts holding them.
 	 *
 	 * @var array{items: int, posts: int}
 	 */
@@ -183,7 +183,7 @@ final class SiteSummary {
 	}
 
 	/**
-	 * What only ByeByeBuilder Pro converts on this site (D64): elements and
+	 * What only ByeByeBuilder Pro converts on this site: elements and
 	 * page CSS in posts, plus Elementor Pro library items (Theme Builder
 	 * parts, popups, global widgets, loop items).
 	 *

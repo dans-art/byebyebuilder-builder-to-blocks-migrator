@@ -1,6 +1,6 @@
 <?php
 /**
- * Display condition → template slug (§9 Theme templates table, D50).
+ * Display condition → template slug.
  *
  * @package ByeByeBuilder
  */
@@ -27,7 +27,7 @@ final class ConditionMapper {
 	public static function resolve( Condition $condition ): Condition {
 		$slug = $condition->is_site() ? null : self::slug( $condition->scope );
 		/**
-		 * Filters the template slug for a display condition (D50).
+		 * Filters the template slug for a display condition.
 		 *
 		 * @param string|null $slug      Template slug, or null when it cannot be expressed.
 		 * @param string      $scope     Normalized scope (e.g. singular:page:12).
@@ -74,7 +74,7 @@ final class ConditionMapper {
 		}
 		$template = BuilderTypes::template( $type );
 		if ( '' !== $template ) {
-			// These items become posts (D94) and get this template assigned.
+			// These items become posts and get this template assigned.
 			$post = $post_id > 0 ? get_post( $post_id ) : null;
 			return $post instanceof \WP_Post ? 'single-post-' . $post->post_name : $template;
 		}
@@ -89,7 +89,7 @@ final class ConditionMapper {
 	}
 
 	/**
-	 * Post type archives: archive or archive-{type}; a builder's type becomes a category (D94).
+	 * Post type archives: archive or archive-{type}; a builder's type becomes a category.
 	 *
 	 * @param string $type Post type.
 	 */

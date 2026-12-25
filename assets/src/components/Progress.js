@@ -1,5 +1,5 @@
 /**
- * Progress: core ProgressBar where the running WordPress has it, else <progress> (D25).
+ * Progress: core ProgressBar where the running WordPress has it, else <progress>.
  */
 import * as components from '@wordpress/components';
 

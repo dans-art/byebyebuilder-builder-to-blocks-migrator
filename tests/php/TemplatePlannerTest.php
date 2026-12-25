@@ -1,6 +1,6 @@
 <?php
 /**
- * Theme templates: conditions → template parts and templates (D50).
+ * Theme templates: conditions → template parts and templates.
  *
  * @package ByeByeBuilder
  */

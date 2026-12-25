@@ -1,6 +1,6 @@
 <?php
 /**
- * Scan report export: CSV and JSON (D12), generated on demand.
+ * Scan report export: CSV and JSON, generated on demand.
  *
  * @package ByeByeBuilder
  */
@@ -94,7 +94,7 @@ final class ReportExporter {
 	}
 
 	/**
-	 * Element usage per post, for the summary of the selected posts (D82):
+	 * Element usage per post, for the summary of the selected posts:
 	 * post ID => list of { builder, element, uses, results, blocks, needs_js, degraded }.
 	 *
 	 * @param int $run_id Scan run ID.

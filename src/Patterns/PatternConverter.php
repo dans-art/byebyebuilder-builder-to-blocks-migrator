@@ -1,6 +1,6 @@
 <?php
 /**
- * Saved templates and global elements → wp_block patterns (D8, §9 Global templates first).
+ * Saved templates and global elements → wp_block patterns.
  *
  * @package ByeByeBuilder
  */

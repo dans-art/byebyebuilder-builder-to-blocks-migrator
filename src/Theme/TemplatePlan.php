@@ -1,6 +1,6 @@
 <?php
 /**
- * Result of planning theme templates (D50).
+ * Result of planning theme templates.
  *
  * @package ByeByeBuilder
  */

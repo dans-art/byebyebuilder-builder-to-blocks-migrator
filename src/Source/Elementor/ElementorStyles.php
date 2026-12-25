@@ -22,7 +22,7 @@ defined( 'ABSPATH' ) || exit;
 final class ElementorStyles {
 
 	/**
-	 * Responsive suffix → state. Custom breakpoints fold into tablet/mobile (§5).
+	 * Responsive suffix → state. Custom breakpoints fold into tablet/mobile.
 	 */
 	private const SUFFIXES = array(
 		''              => 'base',
@@ -110,7 +110,7 @@ final class ElementorStyles {
 		self::background( $settings, $styles );
 		self::overlay( $settings, $styles );
 		self::effects( $settings, $styles );
-		// Element custom CSS is an Elementor Pro feature, added by ByeByeBuilder Pro (D64).
+		// Element custom CSS is an Elementor Pro feature, added by ByeByeBuilder Pro.
 		return $styles;
 	}
 
@@ -290,7 +290,7 @@ final class ElementorStyles {
 	/**
 	 * Background overlay (a color or gradient layer over the background, with
 	 * its own opacity) → an overlay layer (background.gradient), the opacity
-	 * folded into the colors: a cover over a background image (D87), a
+	 * folded into the colors: a cover over a background image, a
 	 * background gradient layer otherwise (WP 7.1+), with its blend mode.
 	 * Overlay images are reported.
 	 *

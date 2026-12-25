@@ -1,6 +1,6 @@
 <?php
 /**
- * Runs the mappers' plans over a document (pipeline up to Map, §3).
+ * Runs the mappers' plans over a document (pipeline up to Map).
  *
  * @package ByeByeBuilder
  */

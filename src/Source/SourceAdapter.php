@@ -1,6 +1,6 @@
 <?php
 /**
- * Contract for builder-specific readers (§3).
+ * Contract for builder-specific readers.
  *
  * @package ByeByeBuilder
  */
@@ -42,7 +42,7 @@ interface SourceAdapter {
 	public function installed_version(): ?string;
 
 	/**
-	 * Oldest supported builder version (D47).
+	 * Oldest supported builder version.
 	 */
 	public function min_version(): string;
 
@@ -69,14 +69,14 @@ interface SourceAdapter {
 	public function template_post_types(): array;
 
 	/**
-	 * Whether a shortcode tag belongs to this builder (D38).
+	 * Whether a shortcode tag belongs to this builder.
 	 *
 	 * @param string $tag Shortcode tag.
 	 */
 	public function owns_shortcode( string $tag ): bool;
 
 	/**
-	 * The builder's own HTML for one node, unsanitised (D9). '' when it cannot be rendered.
+	 * The builder's own HTML for one node, unsanitised. '' when it cannot be rendered.
 	 *
 	 * @param Node     $node Node.
 	 * @param \WP_Post $post Post the node belongs to.
@@ -85,7 +85,7 @@ interface SourceAdapter {
 
 	/**
 	 * The post's content area rendered by the builder, unsanitised (Phase A –
-	 * Freeze, D14, D39). Never the theme header, footer or sidebars. '' when
+	 * Freeze). Never the theme header, footer or sidebars. '' when
 	 * the builder code is not loaded.
 	 *
 	 * @param \WP_Post $post Post.
@@ -93,7 +93,7 @@ interface SourceAdapter {
 	public function freeze( \WP_Post $post ): string;
 
 	/**
-	 * Builder meta keys that switch a post to the builder (removed or reset on write, §9).
+	 * Builder meta keys that switch a post to the builder (removed or reset on write).
 	 *
 	 * @return array<string, string|null> Meta key → value to write (null: delete).
 	 */
@@ -108,7 +108,7 @@ interface SourceAdapter {
 
 	/**
 	 * Theme Builder parts (headers, footers, title bars, bodies) with their
-	 * display conditions resolved to template slugs (D50).
+	 * display conditions resolved to template slugs.
 	 *
 	 * @return array<int, \ByeByeBuilder\Theme\ThemePart>
 	 */
@@ -124,7 +124,7 @@ interface SourceAdapter {
 
 	/**
 	 * The builder's responsive breakpoints in px (largest width of each
-	 * viewport), written to the target theme's viewport settings (D83).
+	 * viewport), written to the target theme's viewport settings.
 	 *
 	 * @return array{mobile: int, tablet: int}
 	 */
@@ -132,7 +132,7 @@ interface SourceAdapter {
 
 	/**
 	 * Site-wide styles (background, text, links, buttons, headings) per
-	 * element, see SiteStyles; written to the target theme's styles (D85).
+	 * element, see SiteStyles; written to the target theme's styles.
 	 *
 	 * @return array<string, array<string, string>>
 	 */
@@ -141,14 +141,14 @@ interface SourceAdapter {
 	/**
 	 * The builder's global CSS custom properties (name with -- → value), e.g.
 	 * Elementor's --e-global-color-primary; theme CSS that is carried over
-	 * may use them (D86).
+	 * may use them.
 	 *
 	 * @return array<string, string>
 	 */
 	public function css_variables(): array;
 
 	/**
-	 * Fonts used by the site styles, the saved templates and the given posts (D42).
+	 * Fonts used by the site styles, the saved templates and the given posts.
 	 *
 	 * @param array<int, int> $post_ids Post IDs.
 	 */
@@ -156,7 +156,7 @@ interface SourceAdapter {
 
 	/**
 	 * Fonts the builder keeps as files on the site (custom fonts, locally
-	 * hosted Google Fonts): lowercase family name → faces (D42).
+	 * hosted Google Fonts): lowercase family name → faces.
 	 *
 	 * @return array<string, array<int, array{weight: string, style: string, file: string, range: string}>>
 	 */
@@ -165,14 +165,14 @@ interface SourceAdapter {
 	/**
 	 * The builder's site-wide custom CSS (Elementor Pro Site Settings, Avada
 	 * Global Options). Rules for classes and IDs of the converted content are
-	 * carried over like the old theme's CSS (D86).
+	 * carried over like the old theme's CSS.
 	 *
 	 * @return array<int, string>
 	 */
 	public function site_css(): array;
 
 	/**
-	 * What the builder leaves behind, for Remove Dependency (§4, §5, §10).
+	 * What the builder leaves behind, for Remove Dependency.
 	 */
 	public function inventory(): Inventory;
 }

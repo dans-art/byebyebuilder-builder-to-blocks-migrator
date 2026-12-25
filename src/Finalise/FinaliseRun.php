@@ -1,6 +1,6 @@
 <?php
 /**
- * Phase B of Remove Dependency: theme switch, builder deactivation, shortcode self-check (§11).
+ * Phase B of Remove Dependency: theme switch, builder deactivation, shortcode self-check.
  *
  * @package ByeByeBuilder
  */
@@ -25,7 +25,7 @@ defined( 'ABSPATH' ) || exit;
  * Two steps in two requests: the first switches the theme and deactivates
  * the builder plugins; the second renders converted and frozen posts and
  * looks for builder shortcodes shown as raw text. It runs in its own request
- * because the builder code is still loaded in the one that deactivated it (§11).
+ * because the builder code is still loaded in the one that deactivated it.
  * Nothing is deleted; the previous theme is kept in the run options.
  */
 final class FinaliseRun implements SteppedRun {
@@ -36,7 +36,7 @@ final class FinaliseRun implements SteppedRun {
 	public const TYPE = 'finalise';
 
 	/**
-	 * Posts rendered by the self-check (§11).
+	 * Posts rendered by the self-check.
 	 */
 	private const CHECK_POSTS = 20;
 
@@ -87,7 +87,7 @@ final class FinaliseRun implements SteppedRun {
 	}
 
 	/**
-	 * Theme chosen in the wizard's theme step (the newest convert run), else the default target theme (D19).
+	 * Theme chosen in the wizard's theme step (the newest convert run), else the default target theme.
 	 */
 	public static function target_theme(): string {
 		$latest = Runs::latest( 'convert' );
@@ -243,7 +243,7 @@ final class FinaliseRun implements SteppedRun {
 
 	/**
 	 * Renders up to 20 converted and frozen posts in post context and lists the
-	 * ones that show builder shortcodes as raw text (§11, D45: no HTTP requests).
+	 * ones that show builder shortcodes as raw text (no HTTP requests).
 	 *
 	 * @return array<int, array<string, mixed>>
 	 */

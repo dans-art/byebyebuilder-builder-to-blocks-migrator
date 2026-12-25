@@ -1,6 +1,6 @@
 <?php
 /**
- * Stack-based shortcode tree parser for Avada content (§4).
+ * Stack-based shortcode tree parser for Avada content.
  *
  * @package ByeByeBuilder
  */
@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
  * Builds a tree of builder shortcodes without do_shortcode(), so it works when
  * Avada is inactive. Handles nesting, self-closing tags, unclosed tags, stray
  * closing tags and text between tags. Shortcodes that do not belong to the
- * builder are kept verbatim inside text nodes (D38).
+ * builder are kept verbatim inside text nodes.
  *
  * Tree node shape:
  *   [ 'tag' => 'fusion_text', 'atts' => [], 'children' => [], 'raw' => '[fusion_text]…[/fusion_text]', 'inner' => '…', 'offset' => 12 ]

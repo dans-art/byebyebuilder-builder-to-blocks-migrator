@@ -1,6 +1,6 @@
 <?php
 /**
- * Posts whose fonts count for a run (D42).
+ * Posts whose fonts count for a run.
  *
  * @package ByeByeBuilder
  */

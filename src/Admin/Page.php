@@ -1,6 +1,6 @@
 <?php
 /**
- * The ByeByeBuilder admin menu page and the plugin-row link (§9 Admin UI rules, D25).
+ * The ByeByeBuilder admin menu page and the plugin-row link.
  *
  * @package ByeByeBuilder
  */
@@ -18,7 +18,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Renders the mount point for the wizard and loads its script. The app uses
  * core components; the stylesheet loaded with it is DataViews' own plus the
- * small layout stylesheet (D25, §9 Loading).
+ * small layout stylesheet.
  */
 final class Page {
 
@@ -90,7 +90,7 @@ final class Page {
 
 	/**
 	 * Page markup: core admin wrapper plus the app root. The welcome screen
-	 * (D62) is rendered here already, so it shows before the script loads;
+	 * is rendered here already, so it shows before the script loads;
 	 * the app takes it over with the same markup.
 	 */
 	public static function render(): void {
@@ -111,14 +111,14 @@ final class Page {
 	}
 
 	/**
-	 * Whether the app opens on the welcome screen: no run in progress and none opened by link (D62).
+	 * Whether the app opens on the welcome screen: no run in progress and none opened by link.
 	 */
 	private static function shows_welcome(): bool {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only: which run to show.
 		$opens_run = isset( $_GET['run'] ) && absint( wp_unslash( $_GET['run'] ) ) > 0;
 		$active    = Runs::active( ConvertRun::LOCKING_TYPES );
 		$is_busy   = null !== $active && 'convert' === $active['type'];
-		// “Just do it!” shows its progress on the welcome screen (D104).
+		// “Just do it!” shows its progress on the welcome screen.
 		$is_express = null !== ExpressRun::running();
 		if ( $is_express ) {
 			return true;
@@ -127,7 +127,7 @@ final class Page {
 	}
 
 	/**
-	 * The logo for light and for dark mode; CSS shows one of them (D69).
+	 * The logo for light and for dark mode; CSS shows one of them.
 	 * The welcome screen has the version with the tagline, the header the
 	 * one without.
 	 *
@@ -195,7 +195,7 @@ final class Page {
 		/**
 		 * Script handles that must load before the wizard, e.g. an extension's
 		 * script that adds wizard steps with the `byebyebuilder.wizardSteps`
-		 * JS filter (D72). Register the handle before adding it here.
+		 * JS filter. Register the handle before adding it here.
 		 *
 		 * @param string[] $dependencies Script handles.
 		 */
@@ -243,7 +243,7 @@ final class Page {
 	}
 
 	/**
-	 * "Conversion finished" on other admin screens (§9 Messages), once per run and user.
+	 * "Conversion finished" on other admin screens, once per run and user.
 	 */
 	public static function finished_notice(): void {
 		$screen      = get_current_screen();

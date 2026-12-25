@@ -1,6 +1,6 @@
 <?php
 /**
- * Phase C of Remove Dependency: deletes the dry-run rows (§10, D15).
+ * Phase C of Remove Dependency: deletes the dry-run rows.
  *
  * @package ByeByeBuilder
  */
@@ -31,7 +31,7 @@ final class CleanupRun implements SteppedRun {
 	public const TYPE = 'cleanup';
 
 	/**
-	 * Rows per DELETE … LIMIT batch (§10).
+	 * Rows per DELETE … LIMIT batch.
 	 */
 	private const SQL_BATCH = 1000;
 
@@ -58,7 +58,7 @@ final class CleanupRun implements SteppedRun {
 	) {}
 
 	/**
-	 * Host the user must type to confirm (D15).
+	 * Host the user must type to confirm.
 	 */
 	public static function confirm_host(): string {
 		return (string) wp_parse_url( home_url(), PHP_URL_HOST );
@@ -68,7 +68,7 @@ final class CleanupRun implements SteppedRun {
 	 * Validates the request, freezes the dry-run rows into a new run and returns its ID.
 	 *
 	 * @param array<int, string> $categories        Selected categories.
-	 * @param bool               $custom_code_moved Custom code confirmed moved (D41).
+	 * @param bool               $custom_code_moved Custom code confirmed moved.
 	 * @param string             $confirm           Typed host name.
 	 * @param bool               $backup            "I have a current backup" ticked again.
 	 * @return int|\WP_Error Run ID.
@@ -175,7 +175,7 @@ final class CleanupRun implements SteppedRun {
 	}
 
 	/**
-	 * Closes the run: caches and rewrite rules, then the summary (§10 step 4).
+	 * Closes the run: caches and rewrite rules, then the summary.
 	 *
 	 * @param array<string, mixed> $counts Counts.
 	 */
@@ -247,7 +247,7 @@ final class CleanupRun implements SteppedRun {
 			throw new \RuntimeException( 'User meta is shared by every site of the network.' );
 		}
 		$table = $is_user_meta ? $wpdb->usermeta : $wpdb->postmeta;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.SlowDBQuery.slow_query_meta_key -- Batched cleanup delete (§10); $table is a core table.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.SlowDBQuery.slow_query_meta_key -- Batched cleanup delete; $table is a core table.
 		$deleted = (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE meta_key = %s LIMIT %d", $key, self::SQL_BATCH ) );
 		$more    = self::SQL_BATCH === $deleted;
 		if ( $deleted > 0 ) {
@@ -325,7 +325,7 @@ final class CleanupRun implements SteppedRun {
 	 */
 	private function delete_taxonomy( string $taxonomy ): array {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Unregistered taxonomy, see §10.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Unregistered taxonomy.
 		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT term_taxonomy_id, term_id FROM {$wpdb->term_taxonomy} WHERE taxonomy = %s LIMIT %d", $taxonomy, self::SQL_BATCH ), ARRAY_A );
 		if ( array() === $rows ) {
 			return array(
@@ -435,7 +435,7 @@ final class CleanupRun implements SteppedRun {
 	}
 
 	/**
-	 * Deletes one batch of revisions created before the post was converted (D40).
+	 * Deletes one batch of revisions created before the post was converted.
 	 *
 	 * @param int $post_id Converted post.
 	 * @param int $run_id  Convert run that wrote it.
@@ -479,7 +479,7 @@ final class CleanupRun implements SteppedRun {
 	}
 
 	/**
-	 * One change-log entry per key or batch (§13).
+	 * One change-log entry per key or batch.
 	 *
 	 * @param string $action Action.
 	 * @param string $name   Key, name, hook, table or folder.

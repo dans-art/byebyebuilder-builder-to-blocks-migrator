@@ -1,6 +1,6 @@
 <?php
 /**
- * Elementor source adapter (§5). Reads classic (V3) elements; atomic (V4)
+ * Elementor source adapter. Reads classic (V3) elements; atomic (V4)
  * elements go to ElementorAtomic.
  *
  * @package ByeByeBuilder
@@ -37,7 +37,7 @@ defined( 'ABSPATH' ) || exit;
 final class ElementorAdapter implements SourceAdapter {
 
 	/**
-	 * Rendered builder HTML per post ID (rendered once per post, D9).
+	 * Rendered builder HTML per post ID (rendered once per post).
 	 *
 	 * @var array<int, string>
 	 */
@@ -122,7 +122,7 @@ final class ElementorAdapter implements SourceAdapter {
 
 	/**
 	 * Whether the run carries the old theme's and the kit's class CSS to the
-	 * target theme (D86), so containers may leave their spacing to it.
+	 * target theme, so containers may leave their spacing to it.
 	 *
 	 * @var bool
 	 */
@@ -260,7 +260,7 @@ final class ElementorAdapter implements SourceAdapter {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * Elementor's builder content for the post, without its CSS (§10).
+	 * Elementor's builder content for the post, without its CSS.
 	 *
 	 * @param \WP_Post $post Post.
 	 */
@@ -417,7 +417,7 @@ final class ElementorAdapter implements SourceAdapter {
 		if ( $is_boxed ) {
 			$props['content_size'] = $this->boxed_width( $settings );
 		}
-		// A slider plugin's widget keeps using that plugin (D75).
+		// A slider plugin's widget keeps using that plugin.
 		$slider          = 'unknown' === $type ? SliderPlugins::elementor_shortcode( $widget, $settings ) : '';
 		$is_plugin_slide = '' !== $slider;
 		if ( $is_plugin_slide ) {
@@ -429,7 +429,7 @@ final class ElementorAdapter implements SourceAdapter {
 		}
 		/**
 		 * Filters the normalized props of a classic Elementor element.
-		 * ByeByeBuilder Pro fills in the props of the Elementor Pro widgets (D64).
+		 * ByeByeBuilder Pro fills in the props of the Elementor Pro widgets.
 		 *
 		 * @param array<string, mixed> $props    Props.
 		 * @param string               $type     IR type.
@@ -468,7 +468,7 @@ final class ElementorAdapter implements SourceAdapter {
 		}
 		$has_dynamic = ! empty( $settings['__dynamic__'] );
 		$is_layout   = in_array( $type, array( 'container', 'columns', 'column' ), true );
-		// Theme widgets read the current post by design; their dynamic tags are not frozen (D50).
+		// Theme widgets read the current post by design; their dynamic tags are not frozen.
 		$is_theme = 'theme_element' === $type;
 		if ( $is_theme ) {
 			$has_dynamic = false;
@@ -1051,7 +1051,7 @@ final class ElementorAdapter implements SourceAdapter {
 	 * Element widths (Advanced → Width: full, inline, custom) of a container's
 	 * children. In a row they become the child's flex width (core child layout,
 	 * per viewport); in a column a custom width becomes a box of that content
-	 * width around the child, aligned like the child (D84).
+	 * width around the child, aligned like the child.
 	 *
 	 * @param array<string, mixed> $settings    Container settings.
 	 * @param array<int, Node>     $child_nodes Child nodes.
@@ -1839,7 +1839,7 @@ final class ElementorAdapter implements SourceAdapter {
 	}
 
 	/**
-	 * Icon of a button (D99): its SVG, on which side and how far from the text.
+	 * Icon of a button: its SVG, on which side and how far from the text.
 	 *
 	 * @param array<string, mixed> $settings Settings.
 	 * @return array<string, mixed>
@@ -1859,7 +1859,7 @@ final class ElementorAdapter implements SourceAdapter {
 	}
 
 	/**
-	 * Icon list: texts with their links, their icons (D99) and their look.
+	 * Icon list: texts with their links, their icons and their look.
 	 *
 	 * @param array<string, mixed> $settings Settings.
 	 * @return array<string, mixed>
@@ -1897,7 +1897,7 @@ final class ElementorAdapter implements SourceAdapter {
 	}
 
 	/**
-	 * Form definition for the JSON export (D23): fields, labels, required flags, recipients.
+	 * Form definition for the JSON export: fields, labels, required flags, recipients.
 	 *
 	 * @param array<string, mixed> $settings Settings.
 	 * @return array<string, mixed>
@@ -2203,7 +2203,7 @@ final class ElementorAdapter implements SourceAdapter {
 	 * {@inheritDoc}
 	 *
 	 * Site Settings custom CSS is an Elementor Pro feature: ByeByeBuilder Pro
-	 * adds it through the filter (D64).
+	 * adds it through the filter.
 	 */
 	public function site_css(): array {
 		/**
@@ -2307,7 +2307,7 @@ final class ElementorAdapter implements SourceAdapter {
 	}
 
 	/**
-	 * Page-level settings (D24).
+	 * Page-level settings.
 	 *
 	 * @param \WP_Post $post Post.
 	 * @return array<string, mixed>
@@ -2341,7 +2341,7 @@ final class ElementorAdapter implements SourceAdapter {
 		}
 		/**
 		 * Filters the normalized page settings of an Elementor post. ByeByeBuilder
-		 * Pro adds the Elementor Pro page custom CSS here (D64).
+		 * Pro adds the Elementor Pro page custom CSS here.
 		 *
 		 * @param array<string, mixed> $page     Page settings.
 		 * @param array<string, mixed> $settings Raw _elementor_page_settings.
@@ -2390,7 +2390,7 @@ final class ElementorAdapter implements SourceAdapter {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * Spec list (§5) checked with `inventory elementor --discover` on Elementor
+	 * Spec list checked with `inventory elementor --discover` on Elementor
 	 * + Pro 4.4 (adds e_editor_counter and __elementor_* meta).
 	 */
 	public function inventory(): Inventory {
@@ -2431,7 +2431,7 @@ final class ElementorAdapter implements SourceAdapter {
 	public function theme_parts(): array {
 		/**
 		 * Filters the Elementor Theme Builder parts. Theme Builder is an Elementor
-		 * Pro feature, so ByeByeBuilder Pro supplies them (D64).
+		 * Pro feature, so ByeByeBuilder Pro supplies them.
 		 *
 		 * @param array<int, \ByeByeBuilder\Theme\ThemePart> $parts Parts.
 		 */

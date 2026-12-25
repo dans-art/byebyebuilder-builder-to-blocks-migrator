@@ -1,6 +1,6 @@
 <?php
 /**
- * Fonts of an Elementor site (D42, D93).
+ * Fonts of an Elementor site.
  *
  * @package ByeByeBuilder
  */

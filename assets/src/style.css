@@ -1,7 +1,7 @@
 /*
- * Layout only (D25): widths, spacing and positioning. Exceptions: the welcome
- * screen's background graphic and heading size (D62). No colors or fonts;
- * dark mode colors live in dark/style.css (D69).
+ * Layout only: widths, spacing and positioning. Exceptions: the welcome
+ * screen's background graphic and heading size. No colors or fonts;
+ * dark mode colors live in dark/style.css.
  */
 .byebyebuilder-logo img {
 	display: block;
@@ -10,7 +10,7 @@
 	height: auto;
 }
 
-/* Logo for light mode; dark/style.css swaps in the white one (D69). */
+/* Logo for light mode; dark/style.css swaps in the white one. */
 .byebyebuilder-wrap img.byebyebuilder-logo-dark {
 	display: none;
 }
@@ -82,7 +82,7 @@
 	height: auto;
 }
 
-/* The one typography rule: the welcome heading (D62). */
+/* The one typography rule: the welcome heading. */
 .byebyebuilder-welcome__title {
 	margin: 0;
 	font-size: clamp(32px, 6vw, 96px);
@@ -140,7 +140,7 @@ body:has(.byebyebuilder-welcome-active) #wpfooter {
 }
 
 /*
- * Mode slider labels (D25 exception): 10 % bigger than core's 11px and in the
+ * Mode slider labels (an exception to layout only): 10 % bigger than core's 11px and in the
  * normal text color instead of core's light gray, so they are easy to read.
  */
 .byebyebuilder-mode-range .components-range-control__mark-label {
@@ -165,7 +165,7 @@ body:has(.byebyebuilder-welcome-active) #wpfooter {
 	transform: translateX(100%);
 }
 
-/* Step explanation (D69) */
+/* Step explanation */
 .byebyebuilder-intro__lead {
 	margin: 0 0 4px;
 }
@@ -180,7 +180,7 @@ body:has(.byebyebuilder-welcome-active) #wpfooter {
 	margin: 0 0 4px;
 }
 
-/* Dark mode switch, top right of the screen (D69) */
+/* Dark mode switch, top right of the screen */
 .byebyebuilder-wrap {
 	position: relative;
 }
@@ -216,7 +216,7 @@ body:has(.byebyebuilder-welcome-active) #wpfooter {
 }
 
 /*
- * Result words (D25 exception): mapped green, degraded orange, html bold,
+ * Result words (an exception to layout only): mapped green, degraded orange, html bold,
  * placeholder italic, so the results read at a glance. Dark mode colors in
  * dark/style.css.
  */
@@ -243,7 +243,7 @@ body:has(.byebyebuilder-welcome-active) #wpfooter {
 	gap: 4px;
 }
 
-/* Welcome buttons: “Just do it!” left of Continue (D104). */
+/* Welcome buttons: “Just do it!” left of Continue. */
 .byebyebuilder-welcome__actions {
 	display: flex;
 	flex-wrap: wrap;

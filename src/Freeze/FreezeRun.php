@@ -1,6 +1,6 @@
 <?php
 /**
- * Phase A of Remove Dependency: freezes builder content to static HTML (§10, D14).
+ * Phase A of Remove Dependency: freezes builder content to static HTML.
  *
  * @package ByeByeBuilder
  */
@@ -294,7 +294,7 @@ final class FreezeRun implements SteppedRun {
 	}
 
 	/**
-	 * Text widgets and options holding builder shortcodes: listed, not rewritten (§10).
+	 * Text widgets and options holding builder shortcodes: listed, not rewritten.
 	 * Builder-owned options are left out; the cleanup deletes them.
 	 *
 	 * @return array<int, array<string, string>>
@@ -333,7 +333,7 @@ final class FreezeRun implements SteppedRun {
 	}
 
 	/**
-	 * Pre-flight checks of the freeze (§10).
+	 * Pre-flight checks of the freeze.
 	 *
 	 * @param array<int, array<string, mixed>> $targets Targets.
 	 * @return array<int, array<string, mixed>>

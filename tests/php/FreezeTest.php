@@ -1,6 +1,6 @@
 <?php
 /**
- * Freeze rendering (§10, D14, D38) and the freeze/finalise refusals. Nothing
+ * Freeze rendering and the freeze/finalise refusals. Nothing
  * is written: the posts are built in memory and the refusals return before a
  * run is created.
  *

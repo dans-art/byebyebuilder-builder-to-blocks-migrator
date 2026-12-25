@@ -96,7 +96,7 @@ final class QueryArgs {
 		} elseif ( array() !== $others_terms ) {
 			$ctx->drop( 'query without terms' );
 		}
-		// Builder items that became posts (D94) stay out of the blog.
+		// Builder items that became posts stay out of the blog.
 		$others     = BuilderTypes::parent_terms();
 		$is_blog    = 'post' === $post_type && array() !== $others;
 		$can_filter = $uses_include && ! isset( $terms['category'] );
@@ -107,7 +107,7 @@ final class QueryArgs {
 	}
 
 	/**
-	 * Post type of the query: builder types that become posts (D94) are queried as posts.
+	 * Post type of the query: builder types that become posts are queried as posts.
 	 *
 	 * @param string $post_type Post type in the builder.
 	 */
@@ -120,7 +120,7 @@ final class QueryArgs {
 	}
 
 	/**
-	 * Terms of the query after builder types became posts (D94): their terms'
+	 * Terms of the query after builder types became posts: their terms'
 	 * new categories and tags, or else the category all items of the type share.
 	 *
 	 * @param string                         $post_type Post type in the builder.

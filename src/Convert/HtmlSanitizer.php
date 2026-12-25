@@ -1,6 +1,6 @@
 <?php
 /**
- * HTML sanitising for fallback, freeze and HTML chunks (§14).
+ * HTML sanitising for fallback, freeze and HTML chunks.
  *
  * @package ByeByeBuilder
  */

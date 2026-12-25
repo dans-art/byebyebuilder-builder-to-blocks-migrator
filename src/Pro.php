@@ -1,6 +1,6 @@
 <?php
 /**
- * ByeByeBuilder Pro presence and upsell link (D64).
+ * ByeByeBuilder Pro presence and upsell link.
  *
  * @package ByeByeBuilder
  */
@@ -35,7 +35,7 @@ final class Pro {
 	}
 
 	/**
-	 * Product page of ByeByeBuilder Pro (D70).
+	 * Product page of ByeByeBuilder Pro.
 	 */
 	public const URL = 'https://byebyebuilder.dans-art.ch/get-byebyebuilder-pro/';
 
@@ -44,7 +44,7 @@ final class Pro {
 	 */
 	public static function url(): string {
 		/**
-		 * Filters the link of the Pro teaser and the limitation notices (D59, D64). Empty: no link.
+		 * Filters the link of the Pro teaser and the limitation notices. Empty: no link.
 		 *
 		 * @param string $url URL.
 		 */

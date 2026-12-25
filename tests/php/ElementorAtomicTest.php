@@ -1,6 +1,6 @@
 <?php
 /**
- * Elementor V4 atomic elements → IR (§5).
+ * Elementor V4 atomic elements → IR.
  *
  * @package ByeByeBuilder
  */

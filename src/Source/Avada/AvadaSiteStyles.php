@@ -1,6 +1,6 @@
 <?php
 /**
- * Avada global options → site styles (D85).
+ * Avada global options → site styles.
  *
  * @package ByeByeBuilder
  */

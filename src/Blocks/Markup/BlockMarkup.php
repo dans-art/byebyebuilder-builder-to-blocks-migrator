@@ -1,6 +1,6 @@
 <?php
 /**
- * Base class for the per-block markup builders (§3, PHP serializer).
+ * Base class for the per-block markup builders (PHP serializer).
  *
  * @package ByeByeBuilder
  */

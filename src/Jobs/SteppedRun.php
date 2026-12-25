@@ -1,6 +1,6 @@
 <?php
 /**
- * A run that does its work in time-boxed steps (§13 Background processing).
+ * A run that does its work in time-boxed steps.
  *
  * @package ByeByeBuilder
  */

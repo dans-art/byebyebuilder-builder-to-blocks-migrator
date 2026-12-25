@@ -1,6 +1,6 @@
 <?php
 /**
- * One display condition of a theme part, in builder-neutral form (D50).
+ * One display condition of a theme part, in builder-neutral form.
  *
  * @package ByeByeBuilder
  */

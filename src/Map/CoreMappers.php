@@ -1,6 +1,6 @@
 <?php
 /**
- * Planning rules for every IR type (§6 element mapping table).
+ * Planning rules for every IR type.
  *
  * @package ByeByeBuilder
  */
@@ -18,12 +18,12 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Registers the built-in mappers. Each declares its targets in order of
  * preference with the capability it needs, so the scan can compute the
- * WordPress upgrade gain (D37).
+ * WordPress upgrade gain.
  */
 final class CoreMappers {
 
 	/**
-	 * Inline tags that stay inside rich text (§6 HTML-to-blocks splitter).
+	 * Inline tags that stay inside rich text.
 	 */
 	private const TEXT_TAGS = array(
 		'p',
@@ -70,7 +70,7 @@ final class CoreMappers {
 	);
 
 	/**
-	 * Theme elements with a core block (D50). Everything else falls back.
+	 * Theme elements with a core block. Everything else falls back.
 	 */
 	private const THEME_BLOCKS = array(
 		'theme-site-logo'              => 'core/site-logo',
@@ -371,7 +371,7 @@ final class CoreMappers {
 	}
 
 	/**
-	 * Theme elements: core theme blocks where one exists (D50).
+	 * Theme elements: core theme blocks where one exists.
 	 *
 	 * @param Node         $node Node.
 	 * @param Capabilities $caps Capabilities.
@@ -415,7 +415,7 @@ final class CoreMappers {
 	}
 
 	/**
-	 * Forms become a placeholder (D23).
+	 * Forms become a placeholder.
 	 *
 	 * @param Node         $node Node.
 	 * @param Capabilities $caps Capabilities.

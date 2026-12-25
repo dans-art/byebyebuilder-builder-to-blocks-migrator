@@ -1,5 +1,5 @@
 /*
- * Dark mode (D69): the one place with colors. Core components and DataViews
+ * Dark mode: the one place with colors. Core components and DataViews
  * read the --wp-components-* and --wpds-* tokens; the rest are overrides of
  * core's light colors. Everything hangs on body.byebyebuilder-dark, which is
  * only set on the ByeByeBuilder screen (components/ColorScheme.js).
@@ -301,7 +301,7 @@ body.byebyebuilder-dark .components-modal__content h3 {
 	color: var(--bbb-text);
 }
 
-/* White logo in dark mode (D69). */
+/* White logo in dark mode. */
 body.byebyebuilder-dark .byebyebuilder-wrap img.byebyebuilder-logo-light {
 	display: none;
 }

@@ -1,5 +1,5 @@
 /**
- * Target theme / New theme (D19, D60).
+ * Target theme / New theme.
  */
 import {
 	ExternalLink,

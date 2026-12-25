@@ -1,5 +1,5 @@
 /**
- * The wizard (§9, D59–D62). State lives here; the steps shown depend on the mode.
+ * The wizard. State lives here; the steps shown depend on the mode.
  */
 import { Notice, Spinner } from '@wordpress/components';
 import { useEffect, useMemo, useState } from '@wordpress/element';
@@ -30,7 +30,7 @@ import Welcome from './steps/Welcome.js';
 import WriteMode, { startRun } from './steps/WriteMode.js';
 
 /**
- * Whether the scan found fonts only a download can bring (D93). Scans from
+ * Whether the scan found fonts only a download can bring. Scans from
  * before this check have no list and keep the switch.
  *
  * @param {Object|null} scan Scan report.
@@ -50,7 +50,7 @@ const EMPTY_SELECTION = {
 };
 
 /**
- * Steps of a mode (D60), before extensions add theirs.
+ * Steps of a mode, before extensions add theirs.
  *
  * @param {string} mode Wizard mode.
  * @return {Array<Object>} Steps.
@@ -90,7 +90,7 @@ const coreSteps = ( mode ) => {
 	if ( mode !== 'removal' ) {
 		return convertSteps;
 	}
-	// Complete removal goes on with Remove Dependency (§10: phases A, B, C).
+	// Complete removal goes on with Remove Dependency (phases A, B, C).
 	return [
 		...convertSteps,
 		{ id: 'freeze', label: __( 'Freeze', 'byebyebuilder' ) },
@@ -100,12 +100,12 @@ const coreSteps = ( mode ) => {
 };
 
 /**
- * Steps of a mode (D60). The welcome screen is not part of the indicator.
+ * Steps of a mode. The welcome screen is not part of the indicator.
  *
- * Extensions (e.g. ByeByeBuilder Pro, D72) add steps with the JS filter
+ * Extensions (e.g. ByeByeBuilder Pro) add steps with the JS filter
  * `byebyebuilder.wizardSteps`. A step they add is an object with `id`,
  * `label`, `component` (rendered with the wizard props, see App) and an
- * optional `intro` ({ lead, notes }) for the step explanation (D69).
+ * optional `intro` ({ lead, notes }) for the step explanation.
  *
  * @param {string} mode Wizard mode.
  * @return {Array<Object>} Steps.
@@ -221,18 +221,18 @@ export default function App() {
 	const [ customCss, setCustomCss ] = useState( () =>
 		restore( 'customCss', 'migrate' )
 	);
-	// Header, footer and global elements are converted with the posts (D82).
+	// Header, footer and global elements are converted with the posts.
 	const [ siteParts, setSiteParts ] = useState( () =>
 		restore( 'siteParts', true )
 	);
-	// Missing Google Fonts are only fetched when the user turns it on (D93).
+	// Missing Google Fonts are only fetched when the user turns it on.
 	const [ downloadFonts, setDownloadFonts ] = useState( () =>
 		restore( 'downloadFonts', false )
 	);
 	const [ runId, setRunId ] = useState( null );
 	// Run of the current Complete removal phase (freeze, finalise, cleanup).
 	const [ phaseRunId, setPhaseRunId ] = useState( null );
-	// Settings of extension steps, sent with the convert run (D72).
+	// Settings of extension steps, sent with the convert run.
 	const [ extensions, setExtensions ] = useState( () =>
 		restore( 'extensions', {} )
 	);
@@ -307,11 +307,11 @@ export default function App() {
 				const isActiveCleanup =
 					Boolean( active ) && active.type === 'cleanup';
 				const activePhase = active ? PHASE_STEPS[ active.type ] : '';
-				// “Just do it!” keeps the welcome screen while its runs work (D104).
+				// “Just do it!” keeps the welcome screen while its runs work.
 				const express =
 					( window.byebyebuilderSettings || {} ).express || {};
 				const isExpress = Boolean( express.running );
-				// A run in progress (or one opened by link) skips the welcome screen (D62).
+				// A run in progress (or one opened by link) skips the welcome screen.
 				if ( isExpress ) {
 					setStep( 'welcome' );
 				} else if ( activePhase ) {

@@ -1,6 +1,6 @@
 <?php
 /**
- * What a builder leaves behind, per data category (§4, §5, §10).
+ * What a builder leaves behind, per data category.
  *
  * @package ByeByeBuilder
  */
@@ -57,9 +57,9 @@ final class Inventory {
 	 * @param string                                                                          $builder   Builder ID.
 	 * @param array<string, array{exact?: array<int, string>, prefixes?: array<int, string>}> $rules     Category → rule.
 	 * @param array<string, array<int, string>>                                               $discovery Category → broad prefixes for --discover.
-	 * @param array<string, array<int, string>>                                               $optional  Category → opt-in names (off by default: real content, D49).
-	 * @param array<int, string>                                                              $never_delete Post types that are never deleted (converted first, §10).
-	 * @param array<int, string>                                                              $forms     Tables that hold form submissions (red warning, §10).
+	 * @param array<string, array<int, string>>                                               $optional  Category → opt-in names (off by default: real content).
+	 * @param array<int, string>                                                              $never_delete Post types that are never deleted (converted first).
+	 * @param array<int, string>                                                              $forms     Tables that hold form submissions (red warning).
 	 */
 	public function __construct(
 		public readonly string $builder,
@@ -87,7 +87,7 @@ final class Inventory {
 	}
 
 	/**
-	 * Whether a name is opt-in content (Avada Portfolio / FAQ, D49).
+	 * Whether a name is opt-in content (Avada Portfolio / FAQ).
 	 *
 	 * @param string $category Category.
 	 * @param string $name     Name.

@@ -1,6 +1,6 @@
 /**
- * Select mode (D59): Cleanup, Convert only, Complete removal. Pro adds AI
- * conversion as a step of the two converting modes (D72), not as a mode.
+ * Select mode: Cleanup, Convert only, Complete removal. Pro adds AI
+ * conversion as a step of the two converting modes, not as a mode.
  */
 import {
 	Button,
@@ -100,7 +100,7 @@ const isSelectable = ( item ) => item.type !== 'theme' || item.switch_to;
 
 /**
  * The Cleanup blocker with a checkbox per active plugin / theme and a button
- * that deactivates the ticked ones from here (§11).
+ * that deactivates the ticked ones from here.
  *
  * @param {Object}   props                Props.
  * @param {string}   props.blocker        Blocker message.

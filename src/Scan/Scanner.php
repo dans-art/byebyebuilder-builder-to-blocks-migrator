@@ -1,6 +1,6 @@
 <?php
 /**
- * Pre-conversion scan (§8): read-only run of the pipeline up to Map.
+ * Pre-conversion scan: read-only run of the pipeline up to Map.
  *
  * @package ByeByeBuilder
  */
@@ -51,7 +51,7 @@ final class Scanner {
 	}
 
 	/**
-	 * Default post types: all public types except attachments and builder library types (D18).
+	 * Default post types: all public types except attachments and builder library types.
 	 *
 	 * @return array<int, string>
 	 */
@@ -114,7 +114,7 @@ final class Scanner {
 	}
 
 	/**
-	 * Fonts the run could only bring by downloading them (D93): the download
+	 * Fonts the run could only bring by downloading them: the download
 	 * switch is shown only when there are some. Nothing is fetched here.
 	 *
 	 * @param array<int, int>      $post_ids Scanned posts.
@@ -214,7 +214,7 @@ final class Scanner {
 	 *
 	 * @param int         $run_id       Run ID.
 	 * @param SiteSummary $summary      Summary collector.
-	 * @param string      $target_theme Target theme (template planning, D50).
+	 * @param string      $target_theme Target theme (template planning).
 	 */
 	private function scan_global_items( int $run_id, SiteSummary $summary, string $target_theme ): void {
 		$theme = $this->theme_plan( $run_id, $target_theme );

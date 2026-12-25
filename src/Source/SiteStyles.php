@@ -1,6 +1,6 @@
 <?php
 /**
- * Builder site styles in a neutral form (D85).
+ * Builder site styles in a neutral form.
  *
  * @package ByeByeBuilder
  */

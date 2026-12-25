@@ -1,6 +1,6 @@
 <?php
 /**
- * Elementor V4 atomic styles → StyleSet, layout and visibility (§5, §7).
+ * Elementor V4 atomic styles → StyleSet, layout and visibility.
  *
  * @package ByeByeBuilder
  */

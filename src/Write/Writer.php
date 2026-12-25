@@ -1,6 +1,6 @@
 <?php
 /**
- * Writes conversions: overwrite, second page, apply, restore (D10, D11).
+ * Writes conversions: overwrite, second page, apply, restore.
  *
  * @package ByeByeBuilder
  */
@@ -19,8 +19,8 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * The only class that changes converted posts. Every write goes through
- * wp_update_post() / wp_insert_post() (revisions, cache purges, D44) and is
- * logged (D57). State lives in byebyebuilder_items, never in post meta.
+ * wp_update_post() / wp_insert_post() (revisions, cache purges) and is
+ * logged. State lives in byebyebuilder_items, never in post meta.
  */
 final class Writer {
 
@@ -126,9 +126,9 @@ final class Writer {
 	}
 
 	/**
-	 * Phase A – Freeze (D14): snapshot, write the frozen markup, switch the
+	 * Phase A – Freeze: snapshot, write the frozen markup, switch the
 	 * builder off. Content in a post type of the builder gets a regular one, as
-	 * it is never deleted and its post type goes with the builder (§10, D94).
+	 * it is never deleted and its post type goes with the builder.
 	 *
 	 * @param \WP_Post $post   Post.
 	 * @param string   $markup Block markup.
@@ -171,7 +171,7 @@ final class Writer {
 	}
 
 	/**
-	 * What changes when a post is in a post type of the builder (D94):
+	 * What changes when a post is in a post type of the builder:
 	 * old type, added terms and both addresses. Empty for other posts.
 	 *
 	 * @param \WP_Post $post Post.
@@ -368,7 +368,7 @@ final class Writer {
 	/**
 	 * Writes post_content through wp_update_post() and returns the stored hash.
 	 * If WordPress filters change the bytes of a restore, the exact snapshot is
-	 * written directly so restore stays byte-identical (§16 gate).
+	 * written directly so restore stays byte-identical.
 	 *
 	 * @param int    $post_id Post ID.
 	 * @param string $content Content.
@@ -422,7 +422,7 @@ final class Writer {
 	}
 
 	/**
-	 * Assigns a page template of the target theme (D24). Restoring puts the
+	 * Assigns a page template of the target theme. Restoring puts the
 	 * snapshot's template back (overwrite) or trashes the copy.
 	 *
 	 * @param int    $post_id  Post ID.
@@ -445,7 +445,7 @@ final class Writer {
 	}
 
 	/**
-	 * Builder edit flags off so WordPress renders the blocks (§9).
+	 * Builder edit flags off so WordPress renders the blocks.
 	 *
 	 * @param int $post_id Post ID.
 	 * @param int $item_id Item ID.
@@ -658,7 +658,7 @@ final class Writer {
 	}
 
 	/**
-	 * Refuses markup that failed the round-trip check (§3 step 6).
+	 * Refuses markup that failed the round-trip check.
 	 *
 	 * @param ConversionResult $result Result.
 	 * @throws \RuntimeException When invalid.

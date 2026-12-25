@@ -1,6 +1,6 @@
 <?php
 /**
- * Theme elements → core theme block structures (§9 Theme templates, D50).
+ * Theme elements → core theme block structures.
  *
  * @package ByeByeBuilder
  */
@@ -893,7 +893,7 @@ final class ThemeBuilders {
 	}
 
 	/**
-	 * Related posts (D94): core cannot look for related posts, so the list shows
+	 * Related posts: core cannot look for related posts, so the list shows
 	 * the latest other posts (or portfolio items).
 	 *
 	 * @param Node       $node Node.

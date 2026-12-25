@@ -1,6 +1,6 @@
 <?php
 /**
- * WP-CLI commands (§12).
+ * WP-CLI commands.
  *
  * @package ByeByeBuilder
  */
@@ -248,7 +248,7 @@ final class Command {
 	}
 
 	/**
-	 * Shows, exports or clears the change log (D57).
+	 * Shows, exports or clears the change log.
 	 *
 	 * ## OPTIONS
 	 *
@@ -422,7 +422,7 @@ final class Command {
 	}
 
 	/**
-	 * CLI runs need a user with manage_options (§12).
+	 * CLI runs need a user with manage_options.
 	 */
 	private function require_user(): void {
 		$can_manage = current_user_can( 'manage_options' );

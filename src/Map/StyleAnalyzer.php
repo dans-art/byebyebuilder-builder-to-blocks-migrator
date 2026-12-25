@@ -1,6 +1,6 @@
 <?php
 /**
- * Decides which style values a target block keeps (D7, D22, D48).
+ * Decides which style values a target block keeps.
  *
  * @package ByeByeBuilder
  */
@@ -21,7 +21,7 @@ defined( 'ABSPATH' ) || exit;
 final class StyleAnalyzer {
 
 	/**
-	 * Effects ByeByeBuilder Pro converts (D74); without it they are noted
+	 * Effects ByeByeBuilder Pro converts; without it they are noted
 	 * “Needs ByeByeBuilder Pro”.
 	 */
 	public const PRO_EFFECTS = array( 'animation', 'hover_animation', 'hover' );
@@ -76,7 +76,7 @@ final class StyleAnalyzer {
 		$type    = \WP_Block_Type_Registry::get_instance()->get_registered( $block );
 		$dropped = array();
 		$base    = $node->styles->get( 'base' );
-		// Over an image the overlay layer always converts: a cover or an inner group (D87).
+		// Over an image the overlay layer always converts: a cover or an inner group.
 		$has_overlay = CoreBuilders::has_overlay( $node );
 		foreach ( array_keys( $base ) as $property ) {
 			$is_overlay = $has_overlay && 'background.gradient' === $property;
@@ -106,7 +106,7 @@ final class StyleAnalyzer {
 		}
 		/**
 		 * Effect keys an extension converts itself, so they are not reported as
-		 * dropped (e.g. ByeByeBuilder Pro's animations, D74).
+		 * dropped (e.g. ByeByeBuilder Pro's animations).
 		 *
 		 * @param string[] $effects Effect keys (StyleSet::add_effect()).
 		 */
@@ -140,7 +140,7 @@ final class StyleAnalyzer {
 	}
 
 	/**
-	 * Dropped visibility rules (D22).
+	 * Dropped visibility rules.
 	 *
 	 * @param Node         $node Node.
 	 * @param Capabilities $caps Capabilities.

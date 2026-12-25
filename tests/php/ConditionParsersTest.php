@@ -1,7 +1,7 @@
 <?php
 /**
- * Avada display conditions → template slugs (D50). Elementor Pro conditions
- * are tested in ByeByeBuilder Pro (D64).
+ * Avada display conditions → template slugs. Elementor Pro conditions
+ * are tested in ByeByeBuilder Pro.
  *
  * @package ByeByeBuilder
  */

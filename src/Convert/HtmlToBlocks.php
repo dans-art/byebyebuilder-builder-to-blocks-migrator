@@ -1,6 +1,6 @@
 <?php
 /**
- * Free HTML → core blocks (§6 HTML-to-blocks splitter).
+ * Free HTML → core blocks.
  *
  * @package ByeByeBuilder
  */

@@ -1,5 +1,5 @@
 /**
- * Run (§13): a checklist of the run's stages, counts, and the log on demand.
+ * Run: a checklist of the run's stages, counts, and the log on demand.
  */
 import {
 	Button,
@@ -147,7 +147,7 @@ const CLEANUP_ORDER = [
 ];
 
 /**
- * Stages of the Complete removal runs (§10, §11).
+ * Stages of the Complete removal runs.
  */
 const FREEZE_STAGES = [
 	{ id: 'posts', label: __( 'Freeze content to HTML', 'byebyebuilder' ) },
@@ -350,7 +350,7 @@ function FinaliseSummary( { run } ) {
 
 /**
  * Panels extensions add below the run checklist (`byebyebuilder.runPanels`),
- * e.g. Pro's AI phase that follows a convert run (D81). Each gets `run`.
+ * e.g. Pro's AI phase that follows a convert run. Each gets `run`.
  *
  * @return {Array<Object>} Panels with id and component.
  */

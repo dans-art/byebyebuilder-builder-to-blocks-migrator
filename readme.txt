@@ -8,26 +8,29 @@ Stable tag: 0.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Moves pages built with Elementor or Avada to native WordPress blocks, then removes the builder and everything it left behind.
+Converts pages built with Elementor or Avada to native WordPress blocks, then removes the builder and everything it left behind.
 
 == Description ==
 
-ByeByeBuilder converts pages made with a page builder into the native blocks of the WordPress editor. Afterwards you can edit them in the block editor, use them with any block theme, and switch off the builder for good.
+ByeByeBuilder is a simple plugin for a complex job. It converts pages made with a page builder into native (Gutenberg) blocks, or removes what a builder left behind. After converting, you can edit your posts and pages in the block editor, use them with any block theme and switch off the builder for good.
 
-It works for **Elementor** (classic and the newer atomic elements) and **Avada** (Avada Builder).
+Currently, **Elementor** (classic and the newer atomic elements) and **Avada** (Avada Builder) are supported.
 
 = How it works =
 
 A wizard under **ByeByeBuilder** in the admin menu takes you through it step by step:
 
-1. **Status check** – which builders, themes and WordPress features this site has.
-2. **Choose what should happen** – convert only, remove the builder completely, or only clean up what a removed builder left behind.
-3. **Pick a theme** – colors, fonts, headers and footers are matched to the block theme you choose.
-4. **Scan and preview** – every page is converted in memory first. You see per page what becomes which block, and what can only be kept as HTML, before anything is saved.
-5. **Convert** – in the background, in small batches. You can close the tab.
-6. **Review** – compare each page with the original and restore it with one click if needed.
+1. **Status check** - which builders, themes and WordPress features this site has.
+2. **Select mode** - convert only, remove the builder completely, or only clean up what a removed builder left behind.
+3. **Target theme** - colors, fonts, headers and footers are matched to the block theme you choose.
+4. **Content & preview** - every page is converted in memory first. You see per page what becomes which block, and what can only be kept as HTML, before anything is saved.
+5. **Write mode** - replace the pages directly, or write the blocks into draft copies first.
+6. **Run** - migrates your design in the background and in small batches.
+7. **Review** - compare each page with the original and restore it with one click if needed.
 
 With **Complete removal** the wizard goes on: anything not converted is saved as static HTML, the new theme is activated, the builder plugins are switched off, and finally the builder's leftover data is deleted.
+
+And if you don't feel like going through all the settings and choices, there is the **Just do it!** button on the start screen: one click converts everything and removes the builder. For the brave ones.
 
 = What is converted =
 
@@ -39,13 +42,17 @@ With **Complete removal** the wizard goes on: anything not converted is saved as
 * Saved templates and global elements become synced patterns; headers, footers and theme builder layouts become templates of a block theme.
 * Elements without a matching block are kept as HTML, so the page still looks right, and the scan lists each of them.
 
+= What to expect =
+
+The plugin's focus is on editability without any hacks. It uses only native WordPress blocks, and custom CSS is written into the Custom CSS field of the block or the theme. So, depending on how complex your website is built, don't expect a conversion that looks 100% the same.
+
 = Safe by design =
 
 * A snapshot of every page is kept, so you can restore it byte for byte until you delete the builder data.
 * You can also write the blocks into a second draft page and only replace the original after checking it.
 * Every change is written to a log you can read and export.
-* Deleting builder data always shows the full list first and needs you to type the site's domain name.
-* No data about your site is sent anywhere. No tracking, no ads. Fonts are only downloaded if you turn that on (see External services).
+* Deleting builder data always shows the full list first and you need to confirm before it executes.
+* No data about your site is sent anywhere. No tracking, no ads. Fonts are only downloaded if you turn that on or use Just do it! (see External services).
 
 = After the builder is gone =
 
@@ -53,15 +60,15 @@ When the cleanup is done, ByeByeBuilder is not needed any more. You can deactiva
 
 = WP-CLI =
 
-Every step is also available on the command line: `wp byebyebuilder status`, `scan`, `convert`, `restore`, `freeze`, `finalise`, `inventory` and `cleanup`. Run `wp help byebyebuilder` for details.
+Every step is also available on the command line: `wp byebyebuilder status`, `scan`, `report`, `convert`, `convert-templates`, `convert-theme`, `restore`, `freeze`, `finalise`, `inventory`, `cleanup` and `log`. Run `wp help byebyebuilder` for details.
 
 = ByeByeBuilder Pro =
 
-The free plugin converts free Elementor and Avada completely. ByeByeBuilder Pro, a separate add-on, also converts Elementor Pro: Pro widgets, Theme Builder templates, popups and Pro custom CSS, and it can rebuild builder forms in a form plugin. With WordPress 7.0 or later it adds an optional AI conversion, using the AI provider you set up under Settings → Connectors, to get even closer to the original. The wizard tells you when a site uses something that needs Pro.
+The free plugin converts free Elementor and Avada completely. ByeByeBuilder Pro, a separate add-on, also converts Elementor Pro: Pro widgets, Theme Builder templates, popups and Pro custom CSS, and it can rebuild builder forms in a form plugin. With WordPress 7.0 or later it adds an optional AI conversion to get even closer to the original. The wizard tells you when a site uses something that needs Pro.
 
 == External services ==
 
-The plugin contacts no other server unless you turn on "Download missing Google Fonts" in the wizard (or use `--download-fonts` in WP-CLI). Then, once during the conversion:
+The plugin contacts no other server unless you turn on "Download missing Google Fonts" in the wizard (or use `--download-fonts` in WP-CLI). Just do it! turns it on by itself when your pages use Google Fonts that are not on your site yet. Then, once during the conversion:
 
 * WordPress loads its list of Google Fonts from WordPress.org (s.w.org), the same list the Font Library uses. As with every request WordPress makes to WordPress.org, its version and your site address are part of the request. [Privacy policy](https://wordpress.org/about/privacy/).
 * The font files your site needs are downloaded from Google Fonts (fonts.gstatic.com). Google sees the IP address of your server and which files were requested; no site or visitor data is sent. [Terms of service](https://developers.google.com/fonts/terms), [privacy policy](https://policies.google.com/privacy).
@@ -104,13 +111,29 @@ No. The status check and the scan only read. Nothing is written until you start 
 
 = Which versions are supported? =
 
-WordPress 6.6 or later (newer versions get more of the builder's settings carried over), PHP 8.1 or later, Elementor 3 and 4, and Avada 7.
+WordPress 6.6 or later, PHP 8.1 or later, Elementor 3.6 or later (including Elementor 4), and Avada 7.0 or later. It is recommended to update WordPress to its newest version to benefit from all available blocks.
 
 = Does it work on multisite? =
 
 Yes, per site. Each site runs its own wizard.
 
+== Screenshots ==
+
+1. The start screen: follow the wizard, or let Just do it! remove the builder in one go.
+2. Status check: the builders, themes and WordPress features of this site.
+3. Select mode: convert only, remove the builder completely, or clean up what it left behind.
+4. Content & preview: per page, what becomes which block and what stays HTML, before anything is saved.
+5. The run: converted in the background, with its log.
+6. Review: compare each page with the original and restore it if needed.
+7. Delete builder data: the full list of what will be deleted, before anything is.
+8. Dark mode.
+
 == Changelog ==
 
 = 0.1.0 =
 * First release.
+
+== Upgrade Notice ==
+
+= 0.1.0 =
+First release.

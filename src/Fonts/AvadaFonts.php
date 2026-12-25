@@ -1,6 +1,6 @@
 <?php
 /**
- * Fonts of an Avada site (D42, D93).
+ * Fonts of an Avada site.
  *
  * @package ByeByeBuilder
  */

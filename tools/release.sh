@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Builds the WordPress.org package: dist/byebyebuilder.zip (D53, §14).
+# Builds the WordPress.org package: dist/byebyebuilder.zip.
 # Dev tooling only, never shipped.
 #
 #   tools/release.sh
 #
 # Steps: wizard build, .pot, copy without the .distignore entries, add the
-# bundled Action Scheduler (the only runtime dependency, D54), zip.
+# bundled Action Scheduler (the only runtime dependency), zip.
 set -euo pipefail
 
 PLUGIN_DIR="$(cd "$(dirname "$0")/.." && pwd)"

@@ -1,6 +1,6 @@
 <?php
 /**
- * Per-post scan report (§8): status, counts, fallbacks, dropped settings.
+ * Per-post scan report: status, counts, fallbacks, dropped settings.
  *
  * @package ByeByeBuilder
  */
@@ -83,7 +83,7 @@ final class PostReport {
 			}
 			if ( MapPlan::PLACEHOLDER === $row['result'] ) {
 				$forms[] = '' !== $row['form'] ? $row['form'] : $row['label'];
-				// The form's fields, recipients and messages, to rebuild it in a form plugin (D23).
+				// The form's fields, recipients and messages, to rebuild it in a form plugin.
 				$definition = (array) ( $row['definition'] ?? array() );
 				if ( array() !== $definition ) {
 					$definitions[] = array( 'path' => $row['path'] ) + $definition;
@@ -157,7 +157,7 @@ final class PostReport {
 	}
 
 	/**
-	 * Page-level settings (D24): what is kept, mapped or reported.
+	 * Page-level settings: what is kept, mapped or reported.
 	 *
 	 * @param array<string, mixed> $settings Normalized page settings.
 	 * @param Capabilities         $caps     Capabilities.
@@ -204,7 +204,7 @@ final class PostReport {
 	}
 
 	/**
-	 * Gains a newer WordPress would bring, grouped by version (D37).
+	 * Gains a newer WordPress would bring, grouped by version.
 	 *
 	 * @param array<int, array<string, mixed>> $rows     Plans with site capabilities.
 	 * @param array<int, array<string, mixed>> $upgraded Plans with all capabilities.
@@ -303,7 +303,7 @@ final class PostReport {
 	}
 
 	/**
-	 * Third-party shortcodes kept as written (D38): shortcode nodes and inline ones in text.
+	 * Third-party shortcodes kept as written: shortcode nodes and inline ones in text.
 	 *
 	 * @param array<int, array<string, mixed>> $rows Plans.
 	 * @return array<string, int>

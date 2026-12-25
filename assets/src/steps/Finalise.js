@@ -1,5 +1,5 @@
 /**
- * Complete removal, Phase B – Finalise (§11, D19): activate the new theme and
+ * Complete removal, Phase B – Finalise: activate the new theme and
  * deactivate the builder plugins. Nothing is deleted.
  */
 import {

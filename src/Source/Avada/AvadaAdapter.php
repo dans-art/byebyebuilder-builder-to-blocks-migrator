@@ -1,6 +1,6 @@
 <?php
 /**
- * Avada (Fusion Builder) source adapter (§4).
+ * Avada (Fusion Builder) source adapter.
  *
  * @package ByeByeBuilder
  */
@@ -216,7 +216,7 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 		$has_container = str_contains( $post->post_content, '[fusion_builder_container' );
 		$status        = (string) get_post_meta( $post->ID, 'fusion_builder_status', true );
 		$is_active     = 'active' === $status && str_contains( $post->post_content, '[fusion_' );
-		// Portfolio and FAQ items are Avada's even without its elements (D94).
+		// Portfolio and FAQ items are Avada's even without its elements.
 		$is_own_type = '' !== BuilderTypes::template( $post->post_type );
 		if ( ! $has_container && ! $is_active && ! $is_own_type ) {
 			return null;
@@ -384,7 +384,7 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * The builder shortcodes of post_content, run in post context (§10).
+	 * The builder shortcodes of post_content, run in post context.
 	 *
 	 * @param \WP_Post $post Post.
 	 */
@@ -501,7 +501,7 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 		$item = AvadaInline::has_data( $item ) ? AvadaInline::expand( $item ) : $item;
 		$item = 'fusion_checklist' === $item['tag'] ? AvadaInline::without_data( $item ) : $item;
 		$tag  = (string) $item['tag'];
-		// A slider plugin's own Avada element keeps using that plugin (D75).
+		// A slider plugin's own Avada element keeps using that plugin.
 		$slider = SliderPlugins::avada_shortcode( $tag, (array) $item['atts'] );
 		if ( '' !== $slider ) {
 			return new Node(
@@ -577,7 +577,7 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 		}
 		$is_layout = in_array( $type, array( 'container', 'columns', 'column' ), true );
 		$dynamic   = AvadaDynamic::params( $atts );
-		// A link that opens an off-canvas is its trigger; the off-canvas becomes a pattern without it (D8).
+		// A link that opens an off-canvas is its trigger; the off-canvas becomes a pattern without it.
 		$opens_panel = 'open_off_canvas' === ( $dynamic['link']['data'] ?? '' );
 		if ( $opens_panel ) {
 			unset( $dynamic['link'] );
@@ -1099,7 +1099,7 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 	/**
 	 * Styles a top-level container needs besides its own settings: no side
 	 * padding where Avada has none (the block theme would add its own), and
-	 * the header background on the screens where a floating header (D99) is
+	 * the header background on the screens where a floating header is
 	 * part of the page: there Avada shows the header area behind it.
 	 *
 	 * @param array<string, string> $atts   Attributes.
@@ -1136,7 +1136,7 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 
 	/**
 	 * Screens a container with absolute position floats on, over what follows
-	 * it (D99): Avada's large, medium and small screens are the block
+	 * it: Avada's large, medium and small screens are the block
 	 * editor's desktop, tablet and phone.
 	 *
 	 * @param array<string, string> $atts Attributes.
@@ -1560,7 +1560,7 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 	}
 
 	/**
-	 * Icons of a checklist (D99): each item's own icon or the list's, in a
+	 * Icons of a checklist: each item's own icon or the list's, in a
 	 * box as high as a line (1.7 times the item size), with a circle behind
 	 * it when the list has one; the text starts 0.7 sizes after the box.
 	 * Numbered lists keep their numbers.
@@ -1860,7 +1860,7 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 	}
 
 	/**
-	 * Page-level settings (D24).
+	 * Page-level settings.
 	 *
 	 * @param \WP_Post $post Post.
 	 * @return array<string, mixed>
@@ -1934,7 +1934,7 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * Spec list (§4) checked with `inventory avada --discover` on Avada 7.17
+	 * Spec list checked with `inventory avada --discover` on Avada 7.17
 	 * (adds awb_critical_css, fusion_tb_category and fusionredux).
 	 */
 	public function inventory(): Inventory {

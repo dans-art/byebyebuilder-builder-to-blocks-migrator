@@ -1,6 +1,6 @@
 <?php
 /**
- * Uninstall cleanup of the bundled Action Scheduler (D71). Works on copies of
+ * Uninstall cleanup of the bundled Action Scheduler. Works on copies of
  * the library's tables under a test prefix; the site's own tables and the
  * library's options are restored afterwards.
  *

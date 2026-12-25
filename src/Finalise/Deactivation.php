@@ -1,6 +1,6 @@
 <?php
 /**
- * What must be inactive before Cleanup, and deactivating it from the wizard (D59, §11).
+ * What must be inactive before Cleanup, and deactivating it from the wizard.
  *
  * @package ByeByeBuilder
  */
@@ -21,7 +21,7 @@ defined( 'ABSPATH' ) || exit;
 final class Deactivation {
 
 	/**
-	 * Builder plugins per builder (§11).
+	 * Builder plugins per builder.
 	 */
 	private const BUILDER_PLUGINS = array(
 		'elementor' => array( 'elementor/elementor.php', 'elementor-pro/elementor-pro.php' ),
@@ -29,7 +29,7 @@ final class Deactivation {
 	);
 
 	/**
-	 * Add-ons found by their folder name, per builder (§11: "detected by name").
+	 * Add-ons found by their folder name, per builder ("detected by name").
 	 */
 	private const ADDON_PATTERNS = array(
 		'elementor' => '/elementor/i',
@@ -103,7 +103,7 @@ final class Deactivation {
 				continue;
 			}
 			$file = substr( (string) $id, strlen( 'plugin:' ) );
-			// The plugin works per site (§14 Multisite): a network-activated
+			// The plugin works per site: a network-activated
 			// plugin is left to the network admin, as other sites still use it.
 			$is_network_active = is_multisite() && is_plugin_active_for_network( $file );
 			if ( $is_network_active ) {
@@ -160,7 +160,7 @@ final class Deactivation {
 		}
 
 		// Plugins declaring "Requires Plugins: elementor" (WP 6.5+). WordPress
-		// blocks them once their builder is inactive, so they go too (§11).
+		// blocks them once their builder is inactive, so they go too.
 		\WP_Plugin_Dependencies::initialize();
 		foreach ( array_keys( $files ) as $builder_file ) {
 			$slug = dirname( $builder_file );
@@ -190,7 +190,7 @@ final class Deactivation {
 	}
 
 	/**
-	 * Theme that replaces the builder theme: the default target theme (D19),
+	 * Theme that replaces the builder theme: the default target theme,
 	 * '' when that is the active theme or itself made for a builder.
 	 */
 	private static function switch_target(): string {

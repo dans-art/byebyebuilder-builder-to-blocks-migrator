@@ -1,6 +1,6 @@
 <?php
 /**
- * Elementor kit → site styles (D85).
+ * Elementor kit → site styles.
  *
  * @package ByeByeBuilder
  */

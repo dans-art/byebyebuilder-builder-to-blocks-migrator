@@ -1,6 +1,6 @@
 <?php
 /**
- * Conversion engine: builders, version rules, report rows (§6, §7).
+ * Conversion engine: builders, version rules, report rows.
  *
  * @package ByeByeBuilder
  */
@@ -161,7 +161,14 @@ final class ConverterTest extends TestCase {
 		$this->assertStringContainsString( '"css":"\u0026 .wp-block-social-link{border-radius:4px}"', $result->markup );
 
 		// Round boxes and icons without a box keep core's look.
-		foreach ( array( array( 'radius' => '50%' ), array( 'radius' => '' ), array( 'radius' => '0', 'look' => 'plain' ) ) as $look ) {
+		foreach ( array(
+			array( 'radius' => '50%' ),
+			array( 'radius' => '' ),
+			array(
+				'radius' => '0',
+				'look'   => 'plain',
+			),
+		) as $look ) {
 			$this->assertStringNotContainsString( 'border-radius', self::convert( array( $social( $look ) ) )->markup );
 		}
 		// Square corners; a value that is no length is left out.

@@ -1,6 +1,6 @@
 <?php
 /**
- * Background runs on Action Scheduler (§13 Background processing).
+ * Background runs on Action Scheduler.
  *
  * @package ByeByeBuilder
  */
@@ -20,7 +20,7 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * A run is a chain of actions in group `byebyebuilder`: the first converts the
- * patterns, the second the theme templates (D50), each next one converts posts
+ * patterns, the second the theme templates, each next one converts posts
  * until its time budget is used and then queues the following step. The chain keeps one run strictly sequential.
  */
 final class JobRunner {

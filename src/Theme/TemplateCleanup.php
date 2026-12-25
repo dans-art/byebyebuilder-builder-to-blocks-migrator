@@ -1,6 +1,6 @@
 <?php
 /**
- * Removes templates, template parts and navigation menus created by a run (§9 Snapshots and rollback).
+ * Removes templates, template parts and navigation menus created by a run.
  *
  * @package ByeByeBuilder
  */

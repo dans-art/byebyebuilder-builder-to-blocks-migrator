@@ -1,6 +1,6 @@
 <?php
 /**
- * “Just do it!” (D104): progress and the start checks.
+ * “Just do it!”: progress and the start checks.
  *
  * @package ByeByeBuilder
  */
@@ -29,8 +29,22 @@ final class ExpressRunTest extends TestCase {
 	}
 
 	public function test_the_scan_counts_its_pages(): void {
-		$work = ExpressRun::work( 'scan', array( 'scan_done' => 4, 'scan_total' => 10 ), null );
-		$this->assertSame( array( 'done' => 4, 'total' => 10, 'current' => '' ), $work );
+		$work = ExpressRun::work(
+			'scan',
+			array(
+				'scan_done'  => 4,
+				'scan_total' => 10,
+			),
+			null
+		);
+		$this->assertSame(
+			array(
+				'done'    => 4,
+				'total'   => 10,
+				'current' => '',
+			),
+			$work
+		);
 	}
 
 	public function test_cleanup_names_the_category_being_deleted(): void {
@@ -39,7 +53,14 @@ final class ExpressRunTest extends TestCase {
 			'options' => array( 'rows' => array( array( 'category' => 'meta' ), array( 'category' => 'files' ) ) ),
 			'counts'  => array( 'offset' => 1 ),
 		);
-		$this->assertSame( array( 'done' => 1, 'total' => 2, 'current' => 'files' ), ExpressRun::work( 'cleanup', array(), $child ) );
+		$this->assertSame(
+			array(
+				'done'    => 1,
+				'total'   => 2,
+				'current' => 'files',
+			),
+			ExpressRun::work( 'cleanup', array(), $child )
+		);
 	}
 
 	public function test_finalise_reports_its_stage(): void {
@@ -48,11 +69,25 @@ final class ExpressRunTest extends TestCase {
 			'options' => array(),
 			'counts'  => array( 'stage' => 'check' ),
 		);
-		$this->assertSame( array( 'done' => 1, 'total' => 2, 'current' => 'check' ), ExpressRun::work( 'finalise', array(), $child ) );
+		$this->assertSame(
+			array(
+				'done'    => 1,
+				'total'   => 2,
+				'current' => 'check',
+			),
+			ExpressRun::work( 'finalise', array(), $child )
+		);
 	}
 
 	public function test_between_phases_there_is_nothing_to_count(): void {
-		$this->assertSame( array( 'done' => 0, 'total' => 0, 'current' => '' ), ExpressRun::work( 'convert', array(), null ) );
+		$this->assertSame(
+			array(
+				'done'    => 0,
+				'total'   => 0,
+				'current' => '',
+			),
+			ExpressRun::work( 'convert', array(), null )
+		);
 	}
 
 	public function test_start_needs_the_backup_confirmation(): void {

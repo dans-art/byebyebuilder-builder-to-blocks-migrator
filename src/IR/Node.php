@@ -12,12 +12,12 @@ namespace ByeByeBuilder\IR;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * IR node (§3).
+ * IR node.
  */
 final class Node {
 
 	/**
-	 * Normalized IR types; one per row of the §6 mapping table.
+	 * Normalized IR types; one per row of the element mapping.
 	 */
 	public const TYPES = array(
 		'container',

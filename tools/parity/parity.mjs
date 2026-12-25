@@ -1,5 +1,5 @@
 /**
- * Block-markup parity gate (§3, §15).
+ * Block-markup parity gate.
  *
  * For every WordPress branch, loads that release's own block library and
  * validates each PHP-built fixture snapshot the way the editor does:

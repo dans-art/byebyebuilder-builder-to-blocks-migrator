@@ -1,6 +1,6 @@
 <?php
 /**
- * Snapshot of a post before it is overwritten (D11).
+ * Snapshot of a post before it is overwritten.
  *
  * @package ByeByeBuilder
  */

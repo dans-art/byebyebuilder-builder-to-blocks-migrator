@@ -1,6 +1,6 @@
 <?php
 /**
- * Writes Theme Builder parts and Avada Layouts as block templates (§9, D50).
+ * Writes Theme Builder parts and Avada Layouts as block templates.
  *
  * @package ByeByeBuilder
  */
@@ -233,7 +233,7 @@ final class ThemeConverter {
 
 	/**
 	 * Theme blocks the post a template is made for hides in the builder
-	 * (D24): the post title, and the featured image for content-only page
+	 * : the post title, and the featured image for content-only page
 	 * templates. Only for templates of one post: the static front page for
 	 * front-page, the page for page-{slug}. Templates for many posts keep both.
 	 *

@@ -1,5 +1,5 @@
 /**
- * One wizard step: a Card with the step indicator and Back/Next buttons (D25).
+ * One wizard step: a Card with the step indicator and Back/Next buttons.
  */
 import {
 	Button,

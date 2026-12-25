@@ -14,7 +14,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Elementor prints a default rule per widget type that links its colors and
  * typography to the kit's global colors and fonts. A widget's own value or its
- * own global reference wins, property by property (D91). Buttons also get the
+ * own global reference wins, property by property. Buttons also get the
  * look of their size.
  */
 final class ElementorDefaults {

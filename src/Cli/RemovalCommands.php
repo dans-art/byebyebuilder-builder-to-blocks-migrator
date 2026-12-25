@@ -1,6 +1,6 @@
 <?php
 /**
- * WP-CLI commands for Phases A and B of Remove Dependency: freeze, finalise (§10, §11, §12).
+ * WP-CLI commands for Phases A and B of Remove Dependency: freeze, finalise.
  *
  * @package ByeByeBuilder
  */
@@ -197,7 +197,7 @@ final class RemovalCommands {
 			WP_CLI::log( 'Deactivated: ' . $label );
 		}
 
-		// The builder code is still loaded in this process: check in a new one (§11).
+		// The builder code is still loaded in this process: check in a new one.
 		$command = sprintf( 'byebyebuilder finalise --check-run=%d --url=%s', $run_id, home_url() );
 		$check   = WP_CLI::runcommand(
 			$command,

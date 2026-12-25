@@ -1,7 +1,7 @@
 <?php
 /**
- * Global items section (§8): saved templates, global elements, theme parts,
- * popups, kits, forms and Elementor Pro custom code (D8, D41, D50).
+ * Global items section: saved templates, global elements, theme parts,
+ * popups, kits, forms and Elementor Pro custom code.
  *
  * @package ByeByeBuilder
  */
@@ -30,7 +30,7 @@ final class GlobalItems {
 	);
 
 	/**
-	 * Elementor Pro template types: converted by ByeByeBuilder Pro only (D64).
+	 * Elementor Pro template types: converted by ByeByeBuilder Pro only.
 	 */
 	public const ELEMENTOR_PRO_TYPES = array( 'widget', 'popup', 'header', 'footer', 'single', 'single-post', 'single-page', 'archive', 'search-results', 'error-404', 'loop-item' );
 
@@ -100,7 +100,7 @@ final class GlobalItems {
 		$becomes     = self::ELEMENTOR_TYPES[ $kind ] ?? $default;
 		/**
 		 * Filters what an Elementor library post becomes. ByeByeBuilder Pro
-		 * returns the results of the Elementor Pro template types (D64).
+		 * returns the results of the Elementor Pro template types.
 		 *
 		 * @param string $becomes Planned result.
 		 * @param string $kind    Template type.
@@ -109,7 +109,7 @@ final class GlobalItems {
 	}
 
 	/**
-	 * Elementor Pro Custom Code snippets with their code (D41).
+	 * Elementor Pro Custom Code snippets with their code.
 	 *
 	 * @return array<int, array<string, mixed>>
 	 */

@@ -1,6 +1,6 @@
 <?php
 /**
- * Apply and restore batches, shared by the CLI and the REST API (§9, §12).
+ * Apply and restore batches, shared by the CLI and the REST API.
  *
  * @package ByeByeBuilder
  */
@@ -23,7 +23,7 @@ use ByeByeBuilder\Types\BuilderTypes;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Each batch is its own locking run, checks `edit_post` per item (§14) and
+ * Each batch is its own locking run, checks `edit_post` per item and
  * returns one row per post.
  */
 final class ItemActions {
@@ -105,7 +105,7 @@ final class ItemActions {
 	}
 
 	/**
-	 * Created objects with their kind and title, for the review summary (D61).
+	 * Created objects with their kind and title, for the review summary.
 	 *
 	 * @param array<int, array<string, mixed>> $created Items from run_created().
 	 * @return array<int, array{type: string, title: string}>
@@ -263,7 +263,7 @@ final class ItemActions {
 			TemplateCleanup::remove_empty_terms();
 			/**
 			 * A whole convert run was restored. Extensions remove what they
-			 * created for it (e.g. Pro's Contact Form 7 forms, D76).
+			 * created for it (e.g. Pro's Contact Form 7 forms).
 			 *
 			 * @param int $from_run Restored convert run.
 			 * @param int $run_id   The restore run.
@@ -375,7 +375,7 @@ final class ItemActions {
 	}
 
 	/**
-	 * Per-item capability check (§14).
+	 * Per-item capability check.
 	 *
 	 * @param int $post_id Post ID.
 	 * @throws \RuntimeException Without permission.

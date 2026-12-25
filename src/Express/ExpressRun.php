@@ -1,6 +1,6 @@
 <?php
 /**
- * “Just do it!”: the whole Complete removal in one go (D104).
+ * “Just do it!”: the whole Complete removal in one go.
  *
  * @package ByeByeBuilder
  */
@@ -432,7 +432,7 @@ final class ExpressRun {
 			return 0;
 		}
 		/**
-		 * Settings of extension steps for “Just do it!” (D104), in the shape
+		 * Settings of extension steps for “Just do it!”, in the shape
 		 * the wizard sends them with a convert run (`extensions`). Pro turns
 		 * its form conversion on here. Return a WP_Error to stop the run.
 		 *

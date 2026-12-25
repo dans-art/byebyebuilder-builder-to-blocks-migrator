@@ -1,6 +1,6 @@
 <?php
 /**
- * Avada headers that lie over the first section (D99).
+ * Avada headers that lie over the first section.
  *
  * @package ByeByeBuilder
  */
@@ -36,8 +36,8 @@ final class AvadaHeaderTest extends TestCase {
 	private function section( string $atts ): Node {
 		$this->options = static fn(): array => array( 'header_bg_color' => '#ad1f5f' );
 		add_filter( 'pre_option_fusion_options', $this->options );
-		$content = '[fusion_builder_container ' . $atts . '][fusion_builder_row][fusion_builder_column type="1_1"][fusion_text]Menu[/fusion_text][/fusion_builder_column][/fusion_builder_row][/fusion_builder_container]';
-		$post    = new \WP_Post(
+		$content       = '[fusion_builder_container ' . $atts . '][fusion_builder_row][fusion_builder_column type="1_1"][fusion_text]Menu[/fusion_text][/fusion_builder_column][/fusion_builder_row][/fusion_builder_container]';
+		$post          = new \WP_Post(
 			(object) array(
 				'ID'           => 987654,
 				'post_type'    => 'fusion_tb_section',

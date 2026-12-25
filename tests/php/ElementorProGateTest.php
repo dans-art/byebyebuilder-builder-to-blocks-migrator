@@ -1,6 +1,6 @@
 <?php
 /**
- * Elementor Pro items are left to ByeByeBuilder Pro (D64).
+ * Elementor Pro items are left to ByeByeBuilder Pro.
  *
  * @package ByeByeBuilder
  */
@@ -55,12 +55,12 @@ final class ElementorProGateTest extends TestCase {
 		$this->assertFalse( Pro::is_active() );
 		$this->assertSame( 'heading', ElementorElements::type( 'heading' ) );
 		$this->assertSame( 'gallery', ElementorElements::type( 'image-gallery' ) );
-		$this->assertSame( 'form', ElementorElements::type( 'form' ), 'the form placeholder stays free (D23)' );
+		$this->assertSame( 'form', ElementorElements::type( 'form' ), 'the form placeholder stays free' );
 		foreach ( array( 'loop-grid', 'nav-menu', 'posts', 'global', 'theme-site-logo', 'gallery' ) as $widget ) {
 			$this->assertSame( 'unknown', ElementorElements::type( $widget ), $widget );
 			$this->assertTrue( ElementorElements::is_pro_converted( $widget ), $widget );
 		}
-		$this->assertTrue( ElementorElements::is_pro_converted( 'slides' ), 'Pro converts content sliders (D76)' );
+		$this->assertTrue( ElementorElements::is_pro_converted( 'slides' ), 'Pro converts content sliders' );
 		$this->assertFalse( ElementorElements::is_pro_converted( 'countdown' ), 'not converted by Pro either' );
 	}
 

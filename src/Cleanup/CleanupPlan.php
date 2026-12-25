@@ -1,6 +1,6 @@
 <?php
 /**
- * Cleanup dry run: what Phase C would delete, and whether it may run (§10).
+ * Cleanup dry run: what Phase C would delete, and whether it may run.
  *
  * @package ByeByeBuilder
  */
@@ -42,7 +42,7 @@ final class CleanupPlan {
 	);
 
 	/**
-	 * Off by default (D49, D40).
+	 * Off by default.
 	 */
 	public const OPT_IN = array( 'content', 'revisions' );
 
@@ -75,7 +75,7 @@ final class CleanupPlan {
 	 * The dry run.
 	 *
 	 * @param array<int, string> $categories        Selected category keys.
-	 * @param bool               $custom_code_moved "I have moved my custom code" (D41).
+	 * @param bool               $custom_code_moved "I have moved my custom code".
 	 * @return array{categories: array<int, string>, rows: array<int, array<string, mixed>>, summary: array<int, array<string, mixed>>, checks: array<int, array<string, mixed>>}
 	 */
 	public function build( array $categories, bool $custom_code_moved = false ): array {
@@ -101,7 +101,7 @@ final class CleanupPlan {
 		$rows    = array();
 		foreach ( ( new Detector() )->adapters() as $builder => $adapter ) {
 			foreach ( $scanner->rows( InventoryScanner::inventory( $adapter ) ) as $item ) {
-				// User meta is shared by every site of a network; the cleanup works per site (§14 Multisite).
+				// User meta is shared by every site of a network; the cleanup works per site.
 				$is_user_meta   = Inventory::USER_META === $item['category'];
 				$is_network_row = $is_user_meta && is_multisite();
 				if ( $is_network_row ) {
@@ -123,7 +123,7 @@ final class CleanupPlan {
 	}
 
 	/**
-	 * Old revisions of converted posts: created before the post was converted (D40).
+	 * Old revisions of converted posts: created before the post was converted.
 	 *
 	 * @return array<int, array<string, mixed>>
 	 */
@@ -162,7 +162,7 @@ final class CleanupPlan {
 	}
 
 	/**
-	 * ByeByeBuilder's own snapshots: they hold builder data (§10).
+	 * ByeByeBuilder's own snapshots: they hold builder data.
 	 *
 	 * @return array<int, array<string, mixed>>
 	 */
@@ -213,7 +213,7 @@ final class CleanupPlan {
 	}
 
 	/**
-	 * Pre-flight checks (§10). A failed check blocks the cleanup run, not the dry run.
+	 * Pre-flight checks. A failed check blocks the cleanup run, not the dry run.
 	 *
 	 * @param array<int, array<string, mixed>> $rows              All rows.
 	 * @param array<int, string>               $categories        Selected keys.

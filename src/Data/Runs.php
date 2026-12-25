@@ -14,7 +14,7 @@ use ByeByeBuilder\Log\Logger;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Creates and updates runs. Every state change is logged (D57).
+ * Creates and updates runs. Every state change is logged.
  */
 final class Runs {
 
@@ -180,7 +180,7 @@ final class Runs {
 	}
 
 	/**
-	 * A running run of one of the types whose heartbeat is recent (the run lock, §13).
+	 * A running run of one of the types whose heartbeat is recent (the run lock).
 	 *
 	 * @param array<int, string> $types   Run types.
 	 * @param int                $minutes Heartbeat age that still counts as alive.

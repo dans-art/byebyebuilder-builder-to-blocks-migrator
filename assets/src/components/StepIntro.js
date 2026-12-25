@@ -1,5 +1,5 @@
 /**
- * Plain-language explanation at the top of every step (D69): what the step
+ * Plain-language explanation at the top of every step: what the step
  * does, and what to know before going on. Texts depend on the wizard mode.
  */
 import { useContext } from '@wordpress/element';

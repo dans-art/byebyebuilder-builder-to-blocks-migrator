@@ -1,6 +1,6 @@
 <?php
 /**
- * Media handling (D16): keep attachment IDs, map builder sizes to registered sizes.
+ * Media handling: keep attachment IDs, map builder sizes to registered sizes.
  *
  * @package ByeByeBuilder
  */

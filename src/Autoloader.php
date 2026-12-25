@@ -1,6 +1,6 @@
 <?php
 /**
- * PSR-4 autoloader for the ByeByeBuilder\ namespace (D54).
+ * PSR-4 autoloader for the ByeByeBuilder\ namespace.
  *
  * @package ByeByeBuilder
  */
