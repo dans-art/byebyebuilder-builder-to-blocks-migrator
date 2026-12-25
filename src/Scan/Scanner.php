@@ -365,6 +365,12 @@ final class Scanner {
 	private function query_ids( array $types, array $statuses, array $post_ids, array $dates = array() ): array {
 		$ids  = array();
 		$page = 1;
+		// Every language: WPML limits queries to the current language unless
+		// switched to all (Polylang: 'lang' => '' below).
+		$language = apply_filters( 'wpml_current_language', null ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's own hook.
+		if ( null !== $language ) {
+			do_action( 'wpml_switch_language', 'all' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's own hook.
+		}
 		do {
 			$query   = new \WP_Query(
 				array(
@@ -378,7 +384,6 @@ final class Scanner {
 					'orderby'                => 'ID',
 					'order'                  => 'ASC',
 					'no_found_rows'          => true,
-					'suppress_filters'       => true,
 					'update_post_term_cache' => false,
 					'lang'                   => '',
 				)
@@ -388,6 +393,9 @@ final class Scanner {
 			$is_full = count( $batch ) === self::BATCH;
 			++$page;
 		} while ( $is_full );
+		if ( null !== $language ) {
+			do_action( 'wpml_switch_language', $language ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's own hook.
+		}
 		return $ids;
 	}
 

@@ -251,7 +251,7 @@ final class ThemeBuilders {
 			'orderBy'  => 'date',
 			'author'   => '',
 			'search'   => '',
-			'exclude'  => array(),
+			'exclude'  => array(), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- Query block attribute, not a query.
 			'sticky'   => '',
 			'inherit'  => true,
 		);

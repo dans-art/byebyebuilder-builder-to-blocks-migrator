@@ -261,33 +261,36 @@ final class FreezeRun implements SteppedRun {
 		}
 		$skipped      = array_values( array_unique( $skipped ) );
 		$placeholders = implode( ',', array_fill( 0, count( $skipped ), '%s' ) );
-		$by_id        = '';
 		$ids          = array_values( array_filter( array_map( 'intval', $post_ids ) ) );
+		// No ID filter: a condition that is always true keeps one query shape.
+		$by_id = '1=1';
 		if ( array() !== $ids ) {
-			$by_id = ' AND p.ID IN (' . implode( ',', $ids ) . ')';
+			$by_id = 'p.ID IN (' . implode( ',', array_fill( 0, count( $ids ), '%d' ) ) . ')';
 		}
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Placeholders built above; $by_id holds integers only.
-		$sql   = $wpdb->prepare(
-			"SELECT p.ID FROM {$wpdb->posts} p
+		// phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Placeholders built above.
+		$found = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT p.ID FROM {$wpdb->posts} p
 			WHERE p.post_type NOT IN ({$placeholders})
-			AND p.post_status NOT IN ('auto-draft','trash','inherit'){$by_id}
+			AND p.post_status NOT IN ('auto-draft','trash','inherit') AND {$by_id}
 			AND (
 				p.post_content LIKE %s OR p.post_content LIKE %s OR p.post_content LIKE %s
 				OR EXISTS (SELECT 1 FROM {$wpdb->postmeta} m WHERE m.post_id = p.ID AND m.meta_key = '_elementor_edit_mode' AND m.meta_value = 'builder')
 			)
 			ORDER BY p.ID",
-			array_merge(
-				$skipped,
-				array(
-					'%' . $wpdb->esc_like( '[fusion_' ) . '%',
-					'%' . $wpdb->esc_like( '[awb_' ) . '%',
-					'%' . $wpdb->esc_like( '[elementor-template' ) . '%',
+				array_merge(
+					$skipped,
+					$ids,
+					array(
+						'%' . $wpdb->esc_like( '[fusion_' ) . '%',
+						'%' . $wpdb->esc_like( '[awb_' ) . '%',
+						'%' . $wpdb->esc_like( '[elementor-template' ) . '%',
+					)
 				)
 			)
 		);
-		$found = (array) $wpdb->get_col( $sql );
 		// phpcs:enable
-		return array_map( 'intval', $found );
+		return array_map( 'intval', (array) $found );
 	}
 
 	/**

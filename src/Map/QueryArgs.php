@@ -60,7 +60,7 @@ final class QueryArgs {
 			'orderBy'  => self::ORDER_BY[ $order_by ] ?? 'date',
 			'author'   => '',
 			'search'   => '',
-			'exclude'  => array(),
+			'exclude'  => array(), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- Query block attribute, not a query.
 			'sticky'   => '',
 			'inherit'  => false,
 		);
@@ -91,6 +91,7 @@ final class QueryArgs {
 		}
 		$others_terms = array_filter( (array) ( $props['not_term_ids'] ?? array() ) );
 		if ( array() !== $others_terms && $uses_include ) {
+			// phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- Query block attribute, not a query.
 			$query['taxQuery']['exclude'] = array_map( static fn( mixed $ids ): array => array_values( array_map( 'intval', (array) $ids ) ), $others_terms );
 		} elseif ( array() !== $others_terms ) {
 			$ctx->drop( 'query without terms' );

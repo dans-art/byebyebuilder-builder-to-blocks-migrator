@@ -131,8 +131,8 @@ final class Runs {
 	public static function get( int $run_id ): ?array {
 		global $wpdb;
 		$table = Schema::table( 'runs' );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Custom table.
-		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $run_id ), ARRAY_A );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Custom table.
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $table, $run_id ), ARRAY_A );
 		return is_array( $row ) ? self::hydrate( $row ) : null;
 	}
 
@@ -145,8 +145,8 @@ final class Runs {
 	public static function latest( string $type ): ?array {
 		global $wpdb;
 		$table = Schema::table( 'runs' );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Custom table.
-		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE type = %s AND status = 'done' ORDER BY id DESC LIMIT 1", $type ), ARRAY_A );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Custom table.
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM %i WHERE type = %s AND status = 'done' ORDER BY id DESC LIMIT 1", $table, $type ), ARRAY_A );
 		return is_array( $row ) ? self::hydrate( $row ) : null;
 	}
 
@@ -160,8 +160,8 @@ final class Runs {
 	public static function recent( string $type, int $limit = 20 ): array {
 		global $wpdb;
 		$table = Schema::table( 'runs' );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Custom table.
-		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE type = %s ORDER BY id DESC LIMIT %d", $type, max( 1, $limit ) ), ARRAY_A );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Custom table.
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE type = %s ORDER BY id DESC LIMIT %d', $table, $type, max( 1, $limit ) ), ARRAY_A );
 		return array_map( array( self::class, 'hydrate' ), is_array( $rows ) ? $rows : array() );
 	}
 
@@ -191,8 +191,8 @@ final class Runs {
 		$table        = Schema::table( 'runs' );
 		$placeholders = implode( ', ', array_fill( 0, count( $types ), '%s' ) );
 		$since        = gmdate( 'Y-m-d H:i:s', time() - $minutes * MINUTE_IN_SECONDS );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Custom table, generated placeholders.
-		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE status = 'running' AND heartbeat_at >= %s AND type IN ({$placeholders}) ORDER BY id DESC LIMIT 1", array_merge( array( $since ), $types ) ), ARRAY_A );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Custom table, generated placeholders.
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM %i WHERE status = 'running' AND heartbeat_at >= %s AND type IN ({$placeholders}) ORDER BY id DESC LIMIT 1", array_merge( array( $table, $since ), $types ) ), ARRAY_A );
 		return is_array( $row ) ? self::hydrate( $row ) : null;
 	}
 

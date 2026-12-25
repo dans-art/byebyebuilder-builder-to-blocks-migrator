@@ -93,21 +93,23 @@ final class ActionSchedulerData {
 		$groups  = $wpdb->prefix . 'actionscheduler_groups';
 		$logs    = $wpdb->prefix . 'actionscheduler_logs';
 
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The library's fixed table names; the plugin is uninstalling.
-		$group_id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT group_id FROM `{$groups}` WHERE slug = %s", JobRunner::GROUP ) );
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- The library's fixed table names, generated placeholders; the plugin is uninstalling.
+		$group_id = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT group_id FROM %i WHERE slug = %s', $groups, JobRunner::GROUP ) );
 		$ids      = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT action_id FROM `{$actions}` WHERE hook = %s OR ( group_id > 0 AND group_id = %d )",
+				'SELECT action_id FROM %i WHERE hook = %s OR ( group_id > 0 AND group_id = %d )',
+				$actions,
 				JobRunner::HOOK,
 				$group_id
 			)
 		);
+		$has_logs = self::table_exists( 'actionscheduler_logs' );
 		foreach ( array_chunk( array_map( 'intval', $ids ), 500 ) as $chunk ) {
-			$list = implode( ',', $chunk );
-			if ( self::table_exists( 'actionscheduler_logs' ) ) {
-				$wpdb->query( "DELETE FROM `{$logs}` WHERE action_id IN ({$list})" );
+			$placeholders = implode( ',', array_fill( 0, count( $chunk ), '%d' ) );
+			if ( $has_logs ) {
+				$wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE action_id IN ({$placeholders})", array_merge( array( $logs ), $chunk ) ) );
 			}
-			$wpdb->query( "DELETE FROM `{$actions}` WHERE action_id IN ({$list})" );
+			$wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE action_id IN ({$placeholders})", array_merge( array( $actions ), $chunk ) ) );
 		}
 		if ( $group_id > 0 ) {
 			$wpdb->delete( $groups, array( 'group_id' => $group_id ), array( '%d' ) );
@@ -124,12 +126,12 @@ final class ActionSchedulerData {
 		$groups       = $wpdb->prefix . 'actionscheduler_groups';
 		$placeholders = implode( ',', array_fill( 0, count( self::OWN_GROUPS ), '%s' ) );
 
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- The library's fixed table names; generated placeholders.
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- The library's fixed table names; generated placeholders.
 		$count = $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT COUNT(*) FROM `{$actions}` a LEFT JOIN `{$groups}` g ON g.group_id = a.group_id
+				"SELECT COUNT(*) FROM %i a LEFT JOIN %i g ON g.group_id = a.group_id
 				WHERE a.hook NOT LIKE %s AND ( g.slug IS NULL OR g.slug NOT IN ({$placeholders}) )",
-				array_merge( array( $wpdb->esc_like( 'action_scheduler' ) . '%' ), self::OWN_GROUPS )
+				array_merge( array( $actions, $groups, $wpdb->esc_like( 'action_scheduler' ) . '%' ), self::OWN_GROUPS )
 			)
 		);
 		// phpcs:enable

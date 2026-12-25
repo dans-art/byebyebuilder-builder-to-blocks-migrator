@@ -99,11 +99,12 @@ final class InventoryScanner {
 		global $wpdb;
 		$table = Inventory::USER_META === $category ? $wpdb->usermeta : $wpdb->postmeta;
 		$where = $this->where( 'meta_key', $inventory->search_terms( $category ), false );
-		if ( '' === $where ) {
+		if ( array() === $where['args'] ) {
 			return array();
 		}
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- $table is a core table; $where is built with prepare().
-		$results = $wpdb->get_results( "SELECT meta_key AS name, COUNT(*) AS n FROM {$table} WHERE {$where} GROUP BY meta_key", ARRAY_A );
+		$where_sql = $where['sql'];
+		// phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Core table; generated placeholders.
+		$results = $wpdb->get_results( $wpdb->prepare( "SELECT meta_key AS name, COUNT(*) AS n FROM %i WHERE {$where_sql} GROUP BY meta_key", array_merge( array( $table ), $where['args'] ) ), ARRAY_A );
 		$out     = array();
 		foreach ( (array) $results as $row ) {
 			$out[ (string) $row['name'] ] = array(
@@ -123,11 +124,12 @@ final class InventoryScanner {
 	private function options( Inventory $inventory ): array {
 		global $wpdb;
 		$where = $this->where( 'option_name', $inventory->search_terms( Inventory::OPTIONS ), true );
-		if ( '' === $where ) {
+		if ( array() === $where['args'] ) {
 			return array();
 		}
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- $where is built with prepare().
-		$results = $wpdb->get_results( "SELECT option_name AS name, LENGTH(option_value) AS size FROM {$wpdb->options} WHERE {$where}", ARRAY_A );
+		$where_sql = $where['sql'];
+		// phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Generated placeholders.
+		$results = $wpdb->get_results( $wpdb->prepare( "SELECT option_name AS name, LENGTH(option_value) AS size FROM %i WHERE {$where_sql}", array_merge( array( $wpdb->options ), $where['args'] ) ), ARRAY_A );
 		$out     = array();
 		foreach ( (array) $results as $row ) {
 			$out[ (string) $row['name'] ] = array(
@@ -315,27 +317,37 @@ final class InventoryScanner {
 	}
 
 	/**
-	 * SQL condition for exact names and prefixes ('' when there is nothing to look for).
+	 * SQL condition for exact names and prefixes, with placeholders, and the
+	 * values for them (none when there is nothing to look for).
 	 *
 	 * @param string                                                         $column     Column.
 	 * @param array{exact: array<int, string>, prefixes: array<int, string>} $terms      Search terms.
 	 * @param bool                                                           $transients Also match the transient variants (options).
+	 * @return array{sql: string, args: array<int, string>}
 	 */
-	private function where( string $column, array $terms, bool $transients ): string {
+	private function where( string $column, array $terms, bool $transients ): array {
 		global $wpdb;
 		$parts = array();
+		$args  = array();
 		foreach ( $terms['exact'] as $name ) {
 			$names = $transients ? Inventory::option_variants( $name ) : array( $name );
 			foreach ( $names as $variant ) {
-				$parts[] = $wpdb->prepare( "{$column} = %s", $variant ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Column is a fixed name.
+				$parts[] = '%i = %s';
+				$args[]  = $column;
+				$args[]  = $variant;
 			}
 		}
 		foreach ( $terms['prefixes'] as $prefix ) {
 			$variants = $transients ? Inventory::option_variants( $prefix ) : array( $prefix );
 			foreach ( $variants as $variant ) {
-				$parts[] = $wpdb->prepare( "{$column} LIKE %s", $wpdb->esc_like( $variant ) . '%' ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Column is a fixed name.
+				$parts[] = '%i LIKE %s';
+				$args[]  = $column;
+				$args[]  = $wpdb->esc_like( $variant ) . '%';
 			}
 		}
-		return array() === $parts ? '' : '(' . implode( ' OR ', $parts ) . ')';
+		return array(
+			'sql'  => '(' . implode( ' OR ', $parts ) . ')',
+			'args' => $args,
+		);
 	}
 }

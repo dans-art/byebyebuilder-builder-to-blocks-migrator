@@ -142,8 +142,8 @@ final class CleanupPlan {
 			if ( isset( $rows[ $post_id ] ) ) {
 				continue;
 			}
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Read-only count; $runs is the plugin's own table.
-			$count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} p JOIN {$runs} r ON r.id = %d WHERE p.post_type = 'revision' AND p.post_parent = %d AND p.post_date_gmt < r.created_at", (int) $item['run_id'], $post_id ) );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Read-only count; $runs is the plugin's own table.
+			$count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i p JOIN %i r ON r.id = %d WHERE p.post_type = 'revision' AND p.post_parent = %d AND p.post_date_gmt < r.created_at", $wpdb->posts, $runs, (int) $item['run_id'], $post_id ) );
 			if ( $count > 0 ) {
 				$rows[ $post_id ] = array(
 					'category' => 'revisions',
@@ -169,8 +169,8 @@ final class CleanupPlan {
 	private function snapshot_rows(): array {
 		global $wpdb;
 		$items = Schema::table( 'items' );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Plugin table, no input.
-		$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$items} WHERE snapshot_content IS NOT NULL OR snapshot_meta IS NOT NULL" );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Plugin table, no input.
+		$count = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE snapshot_content IS NOT NULL OR snapshot_meta IS NOT NULL', $items ) );
 		if ( 0 === $count ) {
 			return array();
 		}

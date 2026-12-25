@@ -111,9 +111,8 @@ final class Logger {
 	 */
 	public static function query( array $filters = array() ): array {
 		global $wpdb;
-		$table  = Schema::table( 'log' );
 		$where  = array( '1=1' );
-		$values = array();
+		$values = array( Schema::table( 'log' ) );
 		$map    = array(
 			'run_id'      => '%d',
 			'level'       => '%s',
@@ -124,16 +123,20 @@ final class Logger {
 		foreach ( $map as $column => $placeholder ) {
 			$has_filter = isset( $filters[ $column ] ) && '' !== $filters[ $column ];
 			if ( $has_filter ) {
-				$where[]  = "{$column} = {$placeholder}";
+				$where[]  = '%i = ' . $placeholder;
+				$values[] = $column;
 				$values[] = $filters[ $column ];
 			}
 		}
-		$limit    = max( 1, (int) ( $filters['limit'] ?? 1000 ) );
-		$values[] = $limit;
-		$order    = empty( $filters['newest'] ) ? 'ASC' : 'DESC';
-		$sql      = "SELECT * FROM {$table} WHERE " . implode( ' AND ', $where ) . " ORDER BY id {$order} LIMIT %d";
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared -- Placeholders built above.
-		return (array) $wpdb->get_results( $wpdb->prepare( $sql, $values ), ARRAY_A );
+		$limit     = max( 1, (int) ( $filters['limit'] ?? 1000 ) );
+		$values[]  = $limit;
+		$where_sql = implode( ' AND ', $where );
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Custom table, generated placeholders.
+		$rows = empty( $filters['newest'] )
+			? $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE {$where_sql} ORDER BY id ASC LIMIT %d", $values ), ARRAY_A )
+			: $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE {$where_sql} ORDER BY id DESC LIMIT %d", $values ), ARRAY_A );
+		// phpcs:enable
+		return (array) $rows;
 	}
 
 	/**
@@ -142,10 +145,10 @@ final class Logger {
 	public static function clear(): int {
 		global $wpdb;
 		$table = Schema::table( 'log' );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Custom table.
-		$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Custom table.
-		$wpdb->query( "TRUNCATE TABLE {$table}" );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Custom table.
+		$count = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $table ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.DirectDatabaseQuery.SchemaChange -- Custom table.
+		$wpdb->query( $wpdb->prepare( 'TRUNCATE TABLE %i', $table ) );
 		return $count;
 	}
 }

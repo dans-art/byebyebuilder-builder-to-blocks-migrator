@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-25T20:55:56+01:00\n"
+"POT-Creation-Date: 2026-12-25T21:22:46+01:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: byebyebuilder\n"
@@ -29,135 +29,121 @@ msgstr ""
 msgid "Dan's Art"
 msgstr ""
 
-#: dist/byebyebuilder/src/Admin/Page.php:71
-#: dist/byebyebuilder/src/Admin/Page.php:72
-#: dist/byebyebuilder/src/Admin/Page.php:90
 #: src/Admin/Page.php:72
 #: src/Admin/Page.php:73
 #: src/Admin/Page.php:139
-#: assets/src/steps/Welcome.js:261
-#: assets/src/steps/Welcome.js:268
+#: assets/src/steps/Welcome.js:251
+#: assets/src/steps/Welcome.js:258
 msgid "ByeByeBuilder"
 msgstr ""
 
-#: dist/byebyebuilder/src/Admin/Page.php:96
 #: src/Admin/Page.php:106
 #: assets/src/steps/Finalise.js:96
 msgid "Loading…"
 msgstr ""
 
-#: dist/byebyebuilder/src/Admin/Page.php:99
 #: src/Admin/Page.php:109
 msgid "The ByeByeBuilder wizard needs JavaScript."
 msgstr ""
 
-#: dist/byebyebuilder/src/Admin/Page.php:122
 #: src/Admin/Page.php:166
-#: assets/src/steps/Welcome.js:275
+#: assets/src/steps/Welcome.js:265
 msgid "Let’s make a change"
 msgstr ""
 
-#: dist/byebyebuilder/src/Admin/Page.php:123
+#: src/Admin/Page.php:169
+#: assets/src/steps/Welcome.js:312
+msgid "This converts everything and removes the builder completely."
+msgstr ""
+
+#: src/Admin/Page.php:169
+#: assets/src/steps/Welcome.js:118
+#: assets/src/steps/Welcome.js:318
+msgid "Just do it!"
+msgstr ""
+
 #: src/Admin/Page.php:171
-#: assets/src/App.js:583
-#: assets/src/App.js:601
+#: assets/src/App.js:593
+#: assets/src/App.js:611
 #: assets/src/components/StepCard.js:66
 #: assets/src/steps/Finalise.js:82
 #: assets/src/steps/Freeze.js:81
-#: assets/src/steps/Welcome.js:336
+#: assets/src/steps/Welcome.js:326
 msgid "Continue"
 msgstr ""
 
-#: dist/byebyebuilder/src/Admin/Page.php:142
 #: src/Admin/Page.php:191
 msgid "The wizard is not built. Run npm run build in the plugin folder."
 msgstr ""
 
-#: dist/byebyebuilder/src/Admin/Page.php:188
 #: src/Admin/Page.php:240
 msgid "Convert to blocks"
 msgstr ""
 
 #. translators: 1: run ID, 2: link to the review step.
-#: dist/byebyebuilder/src/Admin/Page.php:218
 #: src/Admin/Page.php:270
 #, php-format
 msgid "ByeByeBuilder run %1$d finished. <a href=\"%2$s\">Review the converted posts</a>. Clear your page cache and CDN cache so visitors see the converted pages."
 msgstr ""
 
 #. translators: %s: plugin and theme names.
-#: dist/byebyebuilder/src/Cleanup/CleanupPlan.php:239
 #: src/Cleanup/CleanupPlan.php:239
 msgid "The builder and its theme are inactive."
 msgstr ""
 
 #. translators: %s: plugin and theme names.
-#: dist/byebyebuilder/src/Cleanup/CleanupPlan.php:239
 #: src/Cleanup/CleanupPlan.php:239
 #, php-format
 msgid "Deactivate %s first. An active builder recreates some of its data on the next page load."
 msgstr ""
 
 #. translators: %d: run ID.
-#: dist/byebyebuilder/src/Cleanup/CleanupPlan.php:247
-#: dist/byebyebuilder/src/Freeze/FreezeRun.php:345
 #: src/Cleanup/CleanupPlan.php:247
-#: src/Freeze/FreezeRun.php:345
+#: src/Freeze/FreezeRun.php:348
 msgid "No other run is in progress."
 msgstr ""
 
 #. translators: %d: run ID.
-#: dist/byebyebuilder/src/Cleanup/CleanupPlan.php:247
-#: dist/byebyebuilder/src/Finalise/FinaliseRun.php:149
-#: dist/byebyebuilder/src/Freeze/FreezeRun.php:345
 #: src/Cleanup/CleanupPlan.php:247
 #: src/Finalise/FinaliseRun.php:149
-#: src/Freeze/FreezeRun.php:345
+#: src/Freeze/FreezeRun.php:348
 #, php-format
 msgid "Run %d is still in progress. Wait for it to finish."
 msgstr ""
 
 #. translators: %d: number of landing pages.
-#: dist/byebyebuilder/src/Cleanup/CleanupPlan.php:255
 #: src/Cleanup/CleanupPlan.php:255
 msgid "No unconverted Elementor landing pages."
 msgstr ""
 
 #. translators: %d: number of landing pages.
-#: dist/byebyebuilder/src/Cleanup/CleanupPlan.php:255
 #: src/Cleanup/CleanupPlan.php:255
 #, php-format
 msgid "%d Elementor landing pages are not converted yet. Convert or freeze them first; they are never deleted."
 msgstr ""
 
 #. translators: %d: number of patterns.
-#: dist/byebyebuilder/src/Cleanup/CleanupPlan.php:263
 #: src/Cleanup/CleanupPlan.php:263
 msgid "Every pattern made from a builder template exists."
 msgstr ""
 
 #. translators: %d: number of patterns.
-#: dist/byebyebuilder/src/Cleanup/CleanupPlan.php:263
 #: src/Cleanup/CleanupPlan.php:263
 #, php-format
 msgid "%d patterns made from builder templates are missing. Restore or rebuild them first."
 msgstr ""
 
 #. translators: %d: number of snippets.
-#: dist/byebyebuilder/src/Cleanup/CleanupPlan.php:274
 #: src/Cleanup/CleanupPlan.php:274
 msgid "No Elementor Custom Code to move, or it was moved."
 msgstr ""
 
 #. translators: %d: number of snippets.
-#: dist/byebyebuilder/src/Cleanup/CleanupPlan.php:274
 #: src/Cleanup/CleanupPlan.php:274
 #, php-format
 msgid "%d Elementor Custom Code snippets will be deleted. Copy them from the scan export, then confirm that you moved your custom code."
 msgstr ""
 
-#: dist/byebyebuilder/src/Cleanup/CleanupRun.php:85
-#: dist/byebyebuilder/src/Freeze/FreezeRun.php:85
 #: src/Cleanup/CleanupRun.php:85
 #: src/Express/ExpressRun.php:113
 #: src/Freeze/FreezeRun.php:85
@@ -165,324 +151,13 @@ msgid "Confirm that you have a current backup."
 msgstr ""
 
 #. translators: %s: site host name.
-#: dist/byebyebuilder/src/Cleanup/CleanupRun.php:89
 #: src/Cleanup/CleanupRun.php:89
 #, php-format
 msgid "Type %s to confirm."
 msgstr ""
 
-#: dist/byebyebuilder/src/Cleanup/CleanupRun.php:96
 #: src/Cleanup/CleanupRun.php:96
 msgid "There is nothing to delete."
-msgstr ""
-
-#. translators: %s: plugin name.
-#: dist/byebyebuilder/src/Finalise/Deactivation.php:111
-#: src/Finalise/Deactivation.php:111
-#, php-format
-msgid "%s is network-activated. Deactivate it in Network Admin → Plugins."
-msgstr ""
-
-#: dist/byebyebuilder/src/Finalise/Deactivation.php:121
-#: dist/byebyebuilder/src/Finalise/FinaliseRun.php:141
-#: src/Finalise/Deactivation.php:121
-#: src/Finalise/FinaliseRun.php:141
-msgid "You are not allowed to deactivate plugins."
-msgstr ""
-
-#: dist/byebyebuilder/src/Finalise/Deactivation.php:210
-#: dist/byebyebuilder/src/Finalise/FinaliseRun.php:136
-#: src/Finalise/Deactivation.php:210
-#: src/Finalise/FinaliseRun.php:136
-msgid "You are not allowed to switch themes."
-msgstr ""
-
-#: dist/byebyebuilder/src/Finalise/Deactivation.php:214
-#: src/Finalise/Deactivation.php:214
-msgid "No other theme is installed to switch to. Install a block theme first."
-msgstr ""
-
-#: dist/byebyebuilder/src/Finalise/FinaliseRun.php:81
-#: src/Finalise/FinaliseRun.php:81
-msgid "The builder theme becomes inactive, and so does its child theme. Customizer and theme-option settings do not carry over."
-msgstr ""
-
-#: dist/byebyebuilder/src/Finalise/FinaliseRun.php:82
-#: src/Finalise/FinaliseRun.php:82
-msgid "Classic widget areas may not appear in a block theme."
-msgstr ""
-
-#: dist/byebyebuilder/src/Finalise/FinaliseRun.php:83
-#: src/Finalise/FinaliseRun.php:83
-msgid "Classic menus may need to be assigned again. Block themes fall back to them through the Navigation block."
-msgstr ""
-
-#: dist/byebyebuilder/src/Finalise/FinaliseRun.php:84
-#: src/Finalise/FinaliseRun.php:84
-msgid "Until the cleanup runs, you can switch back under Appearance → Themes."
-msgstr ""
-
-#. translators: %s: theme stylesheet.
-#: dist/byebyebuilder/src/Finalise/FinaliseRun.php:110
-#: src/Finalise/FinaliseRun.php:110
-#, php-format
-msgid "Theme \"%s\" is not installed."
-msgstr ""
-
-#. translators: %s: theme name.
-#: dist/byebyebuilder/src/Finalise/FinaliseRun.php:116
-#: src/Finalise/FinaliseRun.php:116
-#, php-format
-msgid "%s is made for a page builder. Choose another theme."
-msgstr ""
-
-#: dist/byebyebuilder/src/Finalise/FinaliseRun.php:144
-#: src/Finalise/FinaliseRun.php:144
-msgid "Choose a theme to switch to or plugins to deactivate."
-msgstr ""
-
-#: dist/byebyebuilder/src/Freeze/FreezeRun.php:93
-#: src/Freeze/FreezeRun.php:93
-msgid "There is nothing to freeze."
-msgstr ""
-
-#. translators: %s: builder names.
-#: dist/byebyebuilder/src/Freeze/FreezeRun.php:359
-#: src/Freeze/FreezeRun.php:359
-msgid "The builders that render these posts are active."
-msgstr ""
-
-#. translators: %s: builder names.
-#: dist/byebyebuilder/src/Freeze/FreezeRun.php:359
-#: src/Freeze/FreezeRun.php:359
-#, php-format
-msgid "Activate %s first: freezing needs the builder to render the pages."
-msgstr ""
-
-#: dist/byebyebuilder/src/Map/CoreBuilders.php:3079
-#: src/Map/CoreBuilders.php:3093
-#: assets/src/steps/Run.js:64
-#: assets/src/steps/Scan.js:763
-msgid "Details"
-msgstr ""
-
-#. translators: 1: form name, 2: builder name.
-#: dist/byebyebuilder/src/Map/CoreBuilders.php:3689
-#: src/Map/CoreBuilders.php:3703
-#, php-format
-msgid "Form ‘%1$s’ (%2$s) was removed during migration. Replace this block with your form plugin."
-msgstr ""
-
-#: dist/byebyebuilder/src/Map/CoreBuilders.php:3690
-#: src/Map/CoreBuilders.php:3704
-msgid "untitled"
-msgstr ""
-
-#: dist/byebyebuilder/src/Map/PostCards.php:283
-#: src/Map/PostCards.php:283
-msgid "Read more"
-msgstr ""
-
-#: dist/byebyebuilder/src/Map/ThemeBuilders.php:541
-#: dist/byebyebuilder/src/Source/Avada/AvadaPlainTemplate.php:147
-#: src/Map/ThemeBuilders.php:564
-#: src/Source/Avada/AvadaPlainTemplate.php:147
-msgid "By"
-msgstr ""
-
-#: dist/byebyebuilder/src/Map/ThemeBuilders.php:542
-#: src/Map/ThemeBuilders.php:565
-msgid "Published On:"
-msgstr ""
-
-#: dist/byebyebuilder/src/Map/ThemeBuilders.php:543
-#: src/Map/ThemeBuilders.php:566
-msgid "Last Updated:"
-msgstr ""
-
-#: dist/byebyebuilder/src/Map/ThemeBuilders.php:778
-#: dist/byebyebuilder/src/Map/ThemeBuilders.php:779
-#: dist/byebyebuilder/src/Map/ThemeBuilders.php:849
-#: dist/byebyebuilder/src/Map/ThemeBuilders.php:850
-#: dist/byebyebuilder/src/Theme/MenuItems.php:98
-#: src/Map/ThemeBuilders.php:801
-#: src/Map/ThemeBuilders.php:802
-#: src/Map/ThemeBuilders.php:872
-#: src/Map/ThemeBuilders.php:873
-#: src/Theme/MenuItems.php:98
-msgid "Search"
-msgstr ""
-
-#: dist/byebyebuilder/src/Patterns/PatternConverter.php:219
-#: src/Patterns/PatternConverter.php:219
-msgid "Popups"
-msgstr ""
-
-#: dist/byebyebuilder/src/Rest/Controller.php:338
-#: src/Rest/Controller.php:352
-msgid "Unknown builder."
-msgstr ""
-
-#: dist/byebyebuilder/src/Rest/Controller.php:363
-#: dist/byebyebuilder/src/Rest/Controller.php:395
-#: dist/byebyebuilder/src/Rest/Controller.php:420
-#: dist/byebyebuilder/src/Rest/Controller.php:588
-#: src/Rest/Controller.php:377
-#: src/Rest/Controller.php:409
-#: src/Rest/Controller.php:434
-#: src/Rest/Controller.php:660
-msgid "Action Scheduler is not available, so runs cannot be queued."
-msgstr ""
-
-#: dist/byebyebuilder/src/Rest/Controller.php:468
-#: src/Rest/Controller.php:540
-msgid "A scan is already running. Wait for it to finish."
-msgstr ""
-
-#: dist/byebyebuilder/src/Rest/Controller.php:474
-#: src/Rest/Controller.php:546
-msgid "The target theme is not installed."
-msgstr ""
-
-#: dist/byebyebuilder/src/Rest/Controller.php:618
-#: src/Rest/Controller.php:690
-msgid "None of the selected posts can be converted."
-msgstr ""
-
-#: dist/byebyebuilder/src/Rest/Controller.php:707
-#: src/Rest/Controller.php:778
-msgid "This run is not running."
-msgstr ""
-
-#: dist/byebyebuilder/src/Rest/Controller.php:726
-#: src/Rest/Controller.php:797
-msgid "You cannot edit this post."
-msgstr ""
-
-#: dist/byebyebuilder/src/Rest/Controller.php:750
-#: dist/byebyebuilder/src/Rest/Controller.php:775
-#: src/Rest/Controller.php:821
-#: src/Rest/Controller.php:846
-msgid "Give post IDs or a run."
-msgstr ""
-
-#: dist/byebyebuilder/src/Rest/Controller.php:755
-#: src/Rest/Controller.php:826
-msgid "Nothing to restore."
-msgstr ""
-
-#: dist/byebyebuilder/src/Rest/Controller.php:779
-#: src/Rest/Controller.php:850
-msgid "No block copies to apply."
-msgstr ""
-
-#. translators: 1: old address, 2: new address.
-#: dist/byebyebuilder/src/Rest/Controller.php:1041
-#: src/Rest/Controller.php:1112
-#, php-format
-msgid "The address changed from %1$s to %2$s. Add a redirect if it is linked from outside."
-msgstr ""
-
-#: dist/byebyebuilder/src/Rest/Controller.php:1215
-#: src/Rest/Controller.php:1286
-msgid "Not found."
-msgstr ""
-
-#: dist/byebyebuilder/src/Source/Avada/AvadaMaps.php:80
-#: src/Source/Avada/AvadaMaps.php:80
-msgid "Map"
-msgstr ""
-
-#: dist/byebyebuilder/src/Source/Avada/AvadaPlainTemplate.php:87
-#: src/Source/Avada/AvadaPlainTemplate.php:87
-msgid "About the Author"
-msgstr ""
-
-#: dist/byebyebuilder/src/Source/Avada/AvadaTheme.php:64
-#: src/Source/Avada/AvadaTheme.php:64
-msgid "Skills Needed:"
-msgstr ""
-
-#: dist/byebyebuilder/src/Source/Avada/AvadaTheme.php:64
-#: src/Source/Avada/AvadaTheme.php:64
-msgid "Categories:"
-msgstr ""
-
-#: dist/byebyebuilder/src/Source/Avada/AvadaTheme.php:64
-#: src/Source/Avada/AvadaTheme.php:64
-msgid "By:"
-msgstr ""
-
-#: dist/byebyebuilder/src/Source/Avada/AvadaTheme.php:69
-#: src/Source/Avada/AvadaTheme.php:70
-msgid "Search..."
-msgstr ""
-
-#: dist/byebyebuilder/src/Source/Avada/AvadaTheme.php:149
-#: src/Source/Avada/AvadaTheme.php:150
-msgid "Previous"
-msgstr ""
-
-#: dist/byebyebuilder/src/Source/Avada/AvadaTheme.php:150
-#: src/Source/Avada/AvadaTheme.php:151
-msgid "Next"
-msgstr ""
-
-#: dist/byebyebuilder/src/Source/Avada/AvadaTheme.php:168
-#: src/Source/Avada/AvadaTheme.php:169
-msgid "Related Projects"
-msgstr ""
-
-#: dist/byebyebuilder/src/Source/Avada/AvadaTheme.php:168
-#: src/Source/Avada/AvadaTheme.php:169
-msgid "Related Posts"
-msgstr ""
-
-#: dist/byebyebuilder/src/Source/Avada/AvadaTitleBar.php:84
-#: src/Source/Avada/AvadaTitleBar.php:84
-msgid "Page title"
-msgstr ""
-
-#: dist/byebyebuilder/src/Theme/PlainTemplate.php:84
-#: src/Theme/PlainTemplate.php:84
-msgid "Tagged "
-msgstr ""
-
-#: dist/byebyebuilder/src/Theme/PlanSummary.php:78
-#: src/Theme/PlanSummary.php:78
-msgid "whole site"
-msgstr ""
-
-#. translators: %s: condition.
-#: dist/byebyebuilder/src/Theme/PlanSummary.php:80
-#: src/Theme/PlanSummary.php:80
-#, php-format
-msgid "except %s"
-msgstr ""
-
-#. translators: %s: page title.
-#: dist/byebyebuilder/src/Theme/ThemeConverter.php:585
-#: src/Theme/ThemeConverter.php:585
-#, php-format
-msgid "Page: %s"
-msgstr ""
-
-#. translators: %s: original title.
-#: dist/byebyebuilder/src/Write/Writer.php:481
-#: src/Write/Writer.php:481
-#, php-format
-msgid "%s (Blocks)"
-msgstr ""
-
-#: src/Admin/Page.php:169
-#: assets/src/steps/Welcome.js:322
-msgid "This converts everything and removes the builder completely."
-msgstr ""
-
-#: src/Admin/Page.php:169
-#: assets/src/steps/Welcome.js:118
-#: assets/src/steps/Welcome.js:328
-msgid "Just do it!"
 msgstr ""
 
 #: src/Express/ExpressRun.php:116
@@ -497,8 +172,182 @@ msgstr ""
 msgid "A step of the removal did not finish."
 msgstr ""
 
+#. translators: %s: plugin name.
+#: src/Finalise/Deactivation.php:111
+#, php-format
+msgid "%s is network-activated. Deactivate it in Network Admin → Plugins."
+msgstr ""
+
+#: src/Finalise/Deactivation.php:121
+#: src/Finalise/FinaliseRun.php:141
+msgid "You are not allowed to deactivate plugins."
+msgstr ""
+
+#: src/Finalise/Deactivation.php:210
+#: src/Finalise/FinaliseRun.php:136
+msgid "You are not allowed to switch themes."
+msgstr ""
+
+#: src/Finalise/Deactivation.php:214
+msgid "No other theme is installed to switch to. Install a block theme first."
+msgstr ""
+
+#: src/Finalise/FinaliseRun.php:81
+msgid "The builder theme becomes inactive, and so does its child theme. Customizer and theme-option settings do not carry over."
+msgstr ""
+
+#: src/Finalise/FinaliseRun.php:82
+msgid "Classic widget areas may not appear in a block theme."
+msgstr ""
+
+#: src/Finalise/FinaliseRun.php:83
+msgid "Classic menus may need to be assigned again. Block themes fall back to them through the Navigation block."
+msgstr ""
+
+#: src/Finalise/FinaliseRun.php:84
+msgid "Until the cleanup runs, you can switch back under Appearance → Themes."
+msgstr ""
+
+#. translators: %s: theme stylesheet.
+#: src/Finalise/FinaliseRun.php:110
+#, php-format
+msgid "Theme \"%s\" is not installed."
+msgstr ""
+
+#. translators: %s: theme name.
+#: src/Finalise/FinaliseRun.php:116
+#, php-format
+msgid "%s is made for a page builder. Choose another theme."
+msgstr ""
+
+#: src/Finalise/FinaliseRun.php:144
+msgid "Choose a theme to switch to or plugins to deactivate."
+msgstr ""
+
+#: src/Freeze/FreezeRun.php:93
+msgid "There is nothing to freeze."
+msgstr ""
+
+#. translators: %s: builder names.
+#: src/Freeze/FreezeRun.php:362
+msgid "The builders that render these posts are active."
+msgstr ""
+
+#. translators: %s: builder names.
+#: src/Freeze/FreezeRun.php:362
+#, php-format
+msgid "Activate %s first: freezing needs the builder to render the pages."
+msgstr ""
+
+#: src/Map/CoreBuilders.php:3093
+#: assets/src/steps/Run.js:64
+#: assets/src/steps/Scan.js:763
+msgid "Details"
+msgstr ""
+
+#. translators: 1: form name, 2: builder name.
+#: src/Map/CoreBuilders.php:3703
+#, php-format
+msgid "Form ‘%1$s’ (%2$s) was removed during migration. Replace this block with your form plugin."
+msgstr ""
+
+#: src/Map/CoreBuilders.php:3704
+msgid "untitled"
+msgstr ""
+
+#: src/Map/PostCards.php:283
+msgid "Read more"
+msgstr ""
+
+#: src/Map/ThemeBuilders.php:564
+#: src/Source/Avada/AvadaPlainTemplate.php:147
+msgid "By"
+msgstr ""
+
+#: src/Map/ThemeBuilders.php:565
+msgid "Published On:"
+msgstr ""
+
+#: src/Map/ThemeBuilders.php:566
+msgid "Last Updated:"
+msgstr ""
+
+#: src/Map/ThemeBuilders.php:801
+#: src/Map/ThemeBuilders.php:802
+#: src/Map/ThemeBuilders.php:872
+#: src/Map/ThemeBuilders.php:873
+#: src/Theme/MenuItems.php:98
+msgid "Search"
+msgstr ""
+
+#: src/Patterns/PatternConverter.php:219
+msgid "Popups"
+msgstr ""
+
+#: src/Rest/Controller.php:352
+msgid "Unknown builder."
+msgstr ""
+
+#: src/Rest/Controller.php:377
+#: src/Rest/Controller.php:409
+#: src/Rest/Controller.php:434
+#: src/Rest/Controller.php:660
+msgid "Action Scheduler is not available, so runs cannot be queued."
+msgstr ""
+
+#: src/Rest/Controller.php:540
+msgid "A scan is already running. Wait for it to finish."
+msgstr ""
+
+#: src/Rest/Controller.php:546
+msgid "The target theme is not installed."
+msgstr ""
+
+#: src/Rest/Controller.php:690
+msgid "None of the selected posts can be converted."
+msgstr ""
+
+#: src/Rest/Controller.php:778
+msgid "This run is not running."
+msgstr ""
+
+#: src/Rest/Controller.php:797
+msgid "You cannot edit this post."
+msgstr ""
+
+#: src/Rest/Controller.php:821
+#: src/Rest/Controller.php:846
+msgid "Give post IDs or a run."
+msgstr ""
+
+#: src/Rest/Controller.php:826
+msgid "Nothing to restore."
+msgstr ""
+
+#: src/Rest/Controller.php:850
+msgid "No block copies to apply."
+msgstr ""
+
+#. translators: 1: old address, 2: new address.
+#: src/Rest/Controller.php:1112
+#, php-format
+msgid "The address changed from %1$s to %2$s. Add a redirect if it is linked from outside."
+msgstr ""
+
+#: src/Rest/Controller.php:1286
+msgid "Not found."
+msgstr ""
+
+#: src/Source/Avada/AvadaMaps.php:80
+msgid "Map"
+msgstr ""
+
 #: src/Source/Avada/AvadaPageSlider.php:66
 msgid "Page slider"
+msgstr ""
+
+#: src/Source/Avada/AvadaPlainTemplate.php:87
+msgid "About the Author"
 msgstr ""
 
 #: src/Source/Avada/AvadaProjectInfo.php:45
@@ -511,6 +360,68 @@ msgstr ""
 
 #: src/Source/Avada/AvadaProjectInfo.php:70
 msgid "Project details"
+msgstr ""
+
+#: src/Source/Avada/AvadaTheme.php:64
+msgid "Skills Needed:"
+msgstr ""
+
+#: src/Source/Avada/AvadaTheme.php:64
+msgid "Categories:"
+msgstr ""
+
+#: src/Source/Avada/AvadaTheme.php:64
+msgid "By:"
+msgstr ""
+
+#: src/Source/Avada/AvadaTheme.php:70
+msgid "Search..."
+msgstr ""
+
+#: src/Source/Avada/AvadaTheme.php:150
+msgid "Previous"
+msgstr ""
+
+#: src/Source/Avada/AvadaTheme.php:151
+msgid "Next"
+msgstr ""
+
+#: src/Source/Avada/AvadaTheme.php:169
+msgid "Related Projects"
+msgstr ""
+
+#: src/Source/Avada/AvadaTheme.php:169
+msgid "Related Posts"
+msgstr ""
+
+#: src/Source/Avada/AvadaTitleBar.php:84
+msgid "Page title"
+msgstr ""
+
+#: src/Theme/PlainTemplate.php:84
+msgid "Tagged "
+msgstr ""
+
+#: src/Theme/PlanSummary.php:78
+msgid "whole site"
+msgstr ""
+
+#. translators: %s: condition.
+#: src/Theme/PlanSummary.php:80
+#, php-format
+msgid "except %s"
+msgstr ""
+
+#. translators: %s: page title.
+#: src/Theme/ThemeConverter.php:585
+#, php-format
+msgid "Page: %s"
+msgstr ""
+
+#. translators: %s: original title.
+#: src/Write/Writer.php:481
+#, php-format
+msgid "%s (Blocks)"
 msgstr ""
 
 #: assets/src/App.js:61
@@ -2016,13 +1927,13 @@ msgid "Start"
 msgstr ""
 
 #. translators: %s: theme name.
-#: assets/src/steps/Welcome.js:290
+#: assets/src/steps/Welcome.js:280
 #, js-format
 msgid "Done! Your site now uses %s and the builder is gone. Clear your page cache and CDN cache so visitors see the new pages."
 msgstr ""
 
 #. translators: %s: reason.
-#: assets/src/steps/Welcome.js:302
+#: assets/src/steps/Welcome.js:292
 #, js-format
 msgid "Stopped: %s Continue in the wizard to finish the removal step by step."
 msgstr ""

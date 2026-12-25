@@ -444,8 +444,8 @@ final class CleanupRun implements SteppedRun {
 	private function delete_revisions( int $post_id, int $run_id ): array {
 		global $wpdb;
 		$runs = Schema::table( 'runs' );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $runs is the plugin's own table.
-		$ids     = array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT p.ID FROM {$wpdb->posts} p JOIN {$runs} r ON r.id = %d WHERE p.post_type = 'revision' AND p.post_parent = %d AND p.post_date_gmt < r.created_at LIMIT %d", $run_id, $post_id, self::POST_BATCH ) ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- $runs is the plugin's own table.
+		$ids     = array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT p.ID FROM %i p JOIN %i r ON r.id = %d WHERE p.post_type = 'revision' AND p.post_parent = %d AND p.post_date_gmt < r.created_at LIMIT %d", $wpdb->posts, $runs, $run_id, $post_id, self::POST_BATCH ) ) );
 		$deleted = 0;
 		foreach ( $ids as $id ) {
 			if ( wp_delete_post_revision( $id ) ) {
@@ -469,8 +469,8 @@ final class CleanupRun implements SteppedRun {
 	private function purge_snapshots(): array {
 		global $wpdb;
 		$items = Schema::table( 'items' );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Plugin table, no input.
-		$deleted = (int) $wpdb->query( "UPDATE {$items} SET snapshot_content = NULL, snapshot_meta = NULL WHERE snapshot_content IS NOT NULL OR snapshot_meta IS NOT NULL" );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Plugin table, no input.
+		$deleted = (int) $wpdb->query( $wpdb->prepare( 'UPDATE %i SET snapshot_content = NULL, snapshot_meta = NULL WHERE snapshot_content IS NOT NULL OR snapshot_meta IS NOT NULL', $items ) );
 		$this->log( 'cleanup.snapshot', 'snapshots', $deleted );
 		return array(
 			'deleted' => $deleted,
