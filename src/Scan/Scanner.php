@@ -1,6 +1,6 @@
 <?php
 /**
- * Pre-conversion scan (§8): read-only run of the pipeline up to Map.
+ * Pre-conversion scan: read-only run of the pipeline up to Map.
  *
  * @package ByeByeBuilder
  */
@@ -9,11 +9,13 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Scan;
 
+use ByeByeBuilder\Fonts\FontInstaller;
 use ByeByeBuilder\Capabilities\Capabilities;
 use ByeByeBuilder\Data\Items;
 use ByeByeBuilder\Data\Runs;
 use ByeByeBuilder\Detect\Detector;
 use ByeByeBuilder\Log\Logger;
+use ByeByeBuilder\Theme\PlanSummary;
 use ByeByeBuilder\Map\MapperRegistry;
 use ByeByeBuilder\Map\Planner;
 use ByeByeBuilder\Source\Elementor\ElementorAdapter;
@@ -49,7 +51,7 @@ final class Scanner {
 	}
 
 	/**
-	 * Default post types: all public types except attachments and builder library types (D18).
+	 * Default post types: all public types except attachments and builder library types.
 	 *
 	 * @return array<int, string>
 	 */
@@ -98,9 +100,10 @@ final class Scanner {
 					wp_cache_flush_runtime();
 				}
 			}
-			$this->scan_global_items( $run_id, $summary );
-			$report                = $summary->report( $caps );
-			$report['custom_code'] = GlobalItems::custom_code();
+			$this->scan_global_items( $run_id, $summary, (string) $options['target_theme'] );
+			$report                   = $summary->report( $caps );
+			$report['custom_code']    = GlobalItems::custom_code();
+			$report['font_downloads'] = $this->font_downloads( array_map( 'intval', $ids ), $options, $caps );
 			Runs::finish( $run_id, 'done', $summary->counts( $total, microtime( true ) - $started ), $report );
 		} catch ( \Throwable $error ) {
 			Logger::error( 'scan.run', $error, array( 'run_id' => $run_id ) );
@@ -108,6 +111,31 @@ final class Scanner {
 			throw $error;
 		}
 		return $run_id;
+	}
+
+	/**
+	 * Fonts the run could only bring by downloading them: the download
+	 * switch is shown only when there are some. Nothing is fetched here.
+	 *
+	 * @param array<int, int>      $post_ids Scanned posts.
+	 * @param array<string, mixed> $options  Scan options.
+	 * @param Capabilities         $caps     Capabilities used.
+	 * @return array<int, string>
+	 */
+	private function font_downloads( array $post_ids, array $options, Capabilities $caps ): array {
+		$adapters = $this->detector->adapters();
+		$adapter  = $adapters[ (string) ( $options['builder'] ?? '' ) ] ?? null;
+		foreach ( $adapters as $candidate ) {
+			$adapter = $adapter ?? ( $candidate->is_available() ? $candidate : null );
+		}
+		$theme       = wp_get_theme( (string) $options['target_theme'] );
+		$has_library = $caps->has_feature( 'font_library' );
+		$can_install = null !== $adapter && $has_library && $theme->is_block_theme();
+		if ( ! $can_install ) {
+			return array();
+		}
+		$installer = new FontInstaller( $theme, $adapter->fonts( $post_ids ), $adapter->local_fonts(), null, 0 );
+		return $installer->downloads();
 	}
 
 	/**
@@ -184,10 +212,12 @@ final class Scanner {
 	 * Lists builder library posts (templates, global elements, theme parts, …).
 	 * Uses SQL because the post types are unregistered when the builder is inactive.
 	 *
-	 * @param int         $run_id  Run ID.
-	 * @param SiteSummary $summary Summary collector.
+	 * @param int         $run_id       Run ID.
+	 * @param SiteSummary $summary      Summary collector.
+	 * @param string      $target_theme Target theme (template planning).
 	 */
-	private function scan_global_items( int $run_id, SiteSummary $summary ): void {
+	private function scan_global_items( int $run_id, SiteSummary $summary, string $target_theme ): void {
+		$theme = $this->theme_plan( $run_id, $target_theme );
 		$types = array();
 		foreach ( $this->detector->adapters() as $adapter ) {
 			$types = array_merge( $types, $adapter->template_post_types() );
@@ -198,9 +228,30 @@ final class Scanner {
 				continue;
 			}
 			$references = $summary->referenced_globals()[ $post->ID ] ?? 0;
-			$item       = GlobalItems::describe( $post, $references ) + $this->parse_global_item( $run_id, $post );
+			$item       = GlobalItems::describe( $post, $references, $theme[ $post->ID ] ?? null ) + $this->parse_global_item( $run_id, $post );
 			$summary->add_global( $item );
 			Items::add( $run_id, 'source_template', $post->ID, 'scanned', $item, array( 'snapshot_modified_gmt' => $post->post_modified_gmt ) );
+		}
+	}
+
+	/**
+	 * Planned templates per Theme Builder part / Layout section; empty on failure
+	 * (the scan never fails because of the plan).
+	 *
+	 * @param int    $run_id       Run ID.
+	 * @param string $target_theme Target theme.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function theme_plan( int $run_id, string $target_theme ): array {
+		$has_theme = '' !== $target_theme && wp_get_theme( $target_theme )->exists();
+		if ( ! $has_theme ) {
+			return array();
+		}
+		try {
+			return PlanSummary::for_site( $this->detector->adapters(), $target_theme );
+		} catch ( \Throwable $error ) {
+			Logger::error( 'scan.theme_plan', $error, array( 'run_id' => $run_id ) );
+			return array();
 		}
 	}
 
@@ -314,6 +365,12 @@ final class Scanner {
 	private function query_ids( array $types, array $statuses, array $post_ids, array $dates = array() ): array {
 		$ids  = array();
 		$page = 1;
+		// Every language: WPML limits queries to the current language unless
+		// switched to all (Polylang: 'lang' => '' below).
+		$language = apply_filters( 'wpml_current_language', null ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's own hook.
+		if ( null !== $language ) {
+			do_action( 'wpml_switch_language', 'all' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's own hook.
+		}
 		do {
 			$query   = new \WP_Query(
 				array(
@@ -327,7 +384,6 @@ final class Scanner {
 					'orderby'                => 'ID',
 					'order'                  => 'ASC',
 					'no_found_rows'          => true,
-					'suppress_filters'       => true,
 					'update_post_term_cache' => false,
 					'lang'                   => '',
 				)
@@ -337,6 +393,9 @@ final class Scanner {
 			$is_full = count( $batch ) === self::BATCH;
 			++$page;
 		} while ( $is_full );
+		if ( null !== $language ) {
+			do_action( 'wpml_switch_language', $language ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's own hook.
+		}
 		return $ids;
 	}
 

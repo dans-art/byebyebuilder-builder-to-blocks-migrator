@@ -1,6 +1,6 @@
 <?php
 /**
- * Capability layer (§6): which core blocks and block features exist.
+ * Capability layer: which core blocks and block features exist.
  *
  * @package ByeByeBuilder
  */
@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
  * Three modes:
  * - site: the running WordPress (registry + version + probes);
  * - target: the site, capped at a lower WordPress version (--target-wp);
- * - all known: every capability this plugin knows, used for the upgrade hint (D37).
+ * - all known: every capability this plugin knows, used for the upgrade hint.
  */
 final class Capabilities {
 
@@ -36,16 +36,20 @@ final class Capabilities {
 	 * Block features with the version that added them.
 	 */
 	public const FEATURES = array(
-		'group_grid'          => '6.3',
-		'background_image'    => '6.5',
-		'font_library'        => '6.5',
-		'block_hidden'        => '6.9', // metadata.blockVisibility: false.
-		'post_date_binding'   => '6.9', // core/post-date datetime bound to core/post-data.
-		'viewport_visibility' => '7.0', // metadata.blockVisibility.viewport.{mobile,tablet,desktop}.
-		'block_custom_css'    => '7.0', // style.css.
-		'core_icon_library'   => '7.0',
-		'query_tax_include'   => '7.0', // query.taxQuery.include.{taxonomy}.
-		'responsive_styles'   => '7.1', // Saved as style @tablet / @mobile.
+		'group_grid'            => '6.3',
+		'background_image'      => '6.5',
+		'background_attachment' => '6.7', // style.background.backgroundAttachment (fixed).
+		'font_library'          => '6.5',
+		'block_hidden'          => '6.9', // metadata.blockVisibility: false.
+		'post_date_binding'     => '6.9', // core/post-date datetime bound to core/post-data.
+		'viewport_visibility'   => '7.0', // metadata.blockVisibility.viewport.{mobile,tablet,desktop}.
+		'block_custom_css'      => '7.0', // style.css.
+		'core_icon_library'     => '7.0',
+		'query_tax_include'     => '7.0', // query.taxQuery.include.{taxonomy}.
+		'responsive_styles'     => '7.1', // Saved as style @tablet / @mobile.
+		'button_width'          => '7.1', // style.dimensions.width of core/button.
+		'background_gradient'   => '7.1', // style.background.gradient, layered over the background image.
+		'responsive_css'        => '7.2', // style.@tablet.css / style.@mobile.css.
 	);
 
 	/**
@@ -130,7 +134,7 @@ final class Capabilities {
 	}
 
 	/**
-	 * Every capability known to the plugin (upgrade hint, D37).
+	 * Every capability known to the plugin (upgrade hint).
 	 */
 	public static function all_known(): self {
 		return new self( (string) get_bloginfo( 'version' ), null, true );

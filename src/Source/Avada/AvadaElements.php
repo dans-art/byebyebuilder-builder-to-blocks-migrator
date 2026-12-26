@@ -1,6 +1,6 @@
 <?php
 /**
- * Avada shortcode tag → IR type map (§6 mapping table).
+ * Avada shortcode tag → IR type map.
  *
  * @package ByeByeBuilder
  */
@@ -27,6 +27,8 @@ final class AvadaElements {
 		'fusion_builder_column_inner' => 'column',
 		'fusion_title'                => 'heading',
 		'fusion_text'                 => 'text',
+		'fusion_syntax_highlighter'   => 'text',
+		'fusion_star_rating'          => 'text',
 		'fusion_imageframe'           => 'image',
 		'fusion_button'               => 'button',
 		'fusion_fontawesome'          => 'icon',
@@ -48,11 +50,21 @@ final class AvadaElements {
 		'fusion_blog'                 => 'post_grid',
 		'fusion_portfolio'            => 'post_grid',
 		'fusion_code'                 => 'raw_html',
+		'fusion_openstreetmap'        => 'raw_html',
 		'fusion_global'               => 'global',
 		'fusion_form'                 => 'form',
+		'fusion_menu_anchor'          => 'spacer',
+		'fusion_modal'                => 'popup',
+		'fusion_person'               => 'container',
+		'fusion_pricing_table'        => 'container',
+		'fusion_progress'             => 'container',
+		'fusion_countdown'            => 'container',
 		'fusion_menu'                 => 'theme_element',
 		'fusion_search'               => 'theme_element',
 		'fusion_post_cards'           => 'theme_element',
+		'fusion_widget'               => 'theme_element',
+		'fusion_tagcloud'             => 'theme_element',
+		'fusion_sharing'              => 'theme_element',
 	);
 
 	/**
@@ -61,20 +73,18 @@ final class AvadaElements {
 	public const THEME_PREFIXES = array( 'fusion_tb_', 'fusion_post_', 'fusion_meta' );
 
 	/**
-	 * Script-driven elements (D46): stay HTML, flagged "needs JS".
+	 * Script-driven elements: stay HTML, flagged "needs JS".
 	 */
 	public const NEEDS_JS = array(
+		'fusion_fusionslider',
 		'fusion_slider',
 		'fusion_images',
 		'fusion_flip_boxes',
 		'fusion_counters_circle',
 		'fusion_counters_box',
-		'fusion_progress',
-		'fusion_countdown',
 		'fusion_map',
 		'fusion_google_map',
 		'fusion_lightbox',
-		'fusion_modal',
 		'fusion_postslider',
 		'fusion_recent_posts',
 		'fusion_events',
@@ -88,6 +98,11 @@ final class AvadaElements {
 		'fusion_stripe_button',
 		'awb_off_canvas_menu',
 	);
+
+	/**
+	 * Elements ByeByeBuilder Pro converts (scan: “Needs ByeByeBuilder Pro”).
+	 */
+	public const PRO_CONVERTED = array( 'fusion_fusionslider', 'fusion_slider', 'fusion_images' );
 
 	/**
 	 * Builder tags that are not fusion_/awb_ prefixed.

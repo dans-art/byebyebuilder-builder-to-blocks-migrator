@@ -1,0 +1,121 @@
+<?php
+/**
+ * Menu items that become other blocks than links.
+ *
+ * @package ByeByeBuilder
+ */
+
+declare(strict_types=1);
+
+namespace ByeByeBuilder\Theme;
+
+use ByeByeBuilder\Source\Avada\AvadaMenuItems;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Core's converter turns every menu item into a link. Items the builder shows
+ * as cart, account, search or button get the block made for it, when the site
+ * has that block.
+ */
+final class MenuItems {
+
+	/**
+	 * Class that marks an item while core converts the menu.
+	 */
+	private const MARK = 'bbb-menu-item-';
+
+	/**
+	 * Converts a classic menu to navigation blocks.
+	 *
+	 * @param \WP_Term $menu Classic menu.
+	 */
+	public static function convert( \WP_Term $menu ): string {
+		add_filter( 'wp_setup_nav_menu_item', array( self::class, 'mark' ) );
+		$content = \WP_Classic_To_Block_Menu_Converter::convert( $menu );
+		remove_filter( 'wp_setup_nav_menu_item', array( self::class, 'mark' ) );
+		$content   = is_string( $content ) ? $content : '';
+		$has_marks = str_contains( $content, self::MARK );
+		return $has_marks ? serialize_blocks( self::replace( parse_blocks( $content ) ) ) : $content;
+	}
+
+	/**
+	 * Marks an item that is more than a link.
+	 *
+	 * @param object $item Menu item.
+	 */
+	public static function mark( object $item ): object {
+		$id   = (int) ( $item->ID ?? 0 );
+		$role = $id > 0 ? AvadaMenuItems::role( $id ) : '';
+		if ( '' !== $role ) {
+			$item->classes = array_merge( (array) ( $item->classes ?? array() ), array( self::MARK . $role ) );
+		}
+		return $item;
+	}
+
+	/**
+	 * Replaces marked links by their blocks.
+	 *
+	 * @param array<int, array<string, mixed>> $blocks Parsed blocks.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function replace( array $blocks ): array {
+		foreach ( $blocks as $index => $block ) {
+			$class     = (string) ( $block['attrs']['className'] ?? '' );
+			$is_marked = 1 === preg_match( '/\s*' . self::MARK . '(\w+)/', $class, $found );
+			if ( ! $is_marked ) {
+				$blocks[ $index ]['innerBlocks'] = self::replace( (array) $block['innerBlocks'] );
+				continue;
+			}
+			$block['attrs']['className'] = str_replace( $found[0], '', $class );
+			$other                       = self::other_block( $found[1], (array) $block['attrs'] );
+			$blocks[ $index ]            = null !== $other ? $other : $block;
+		}
+		return $blocks;
+	}
+
+	/**
+	 * The block for an item, or null when the site has none.
+	 *
+	 * @param string               $role  cart, account, search or button.
+	 * @param array<string, mixed> $attrs Attributes of the link.
+	 * @return array<string, mixed>|null
+	 */
+	private static function other_block( string $role, array $attrs ): ?array {
+		$names = array(
+			'cart'    => 'woocommerce/mini-cart',
+			'account' => 'woocommerce/customer-account',
+			'search'  => 'core/search',
+			'button'  => 'core/buttons',
+		);
+		$name  = $names[ $role ] ?? '';
+		if ( ! self::can_hold( $name ) ) {
+			return null;
+		}
+		$markup = match ( $role ) {
+			'cart'    => '<!-- wp:woocommerce/mini-cart /-->',
+			'account' => '<!-- wp:woocommerce/customer-account {"displayStyle":"icon_only"} /-->',
+			'search'  => '<!-- wp:search {"label":' . wp_json_encode( __( 'Search', 'byebyebuilder-builder-to-blocks-migrator' ) ) . ',"showLabel":false,"buttonPosition":"button-only","buttonUseIcon":true} /-->',
+			default   => sprintf(
+				'<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="%1$s">%2$s</a></div><!-- /wp:button --></div><!-- /wp:buttons -->',
+				esc_url( (string) ( $attrs['url'] ?? '' ) ),
+				wp_kses_post( (string) ( $attrs['label'] ?? '' ) )
+			),
+		};
+		return parse_blocks( $markup )[0];
+	}
+
+	/**
+	 * Whether the site has the block and may put it in a navigation.
+	 *
+	 * @param string $name Block name.
+	 */
+	private static function can_hold( string $name ): bool {
+		$registry   = \WP_Block_Type_Registry::get_instance();
+		$navigation = $registry->get_registered( 'core/navigation' );
+		$is_known   = '' !== $name && $registry->is_registered( $name );
+		$is_core    = str_starts_with( $name, 'core/' );
+		$allowed    = (array) ( $navigation->allowed_blocks ?? array() );
+		return $is_known && ( ! $is_core || in_array( $name, $allowed, true ) );
+	}
+}

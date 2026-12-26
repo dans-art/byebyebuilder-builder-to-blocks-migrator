@@ -1,0 +1,311 @@
+/*
+ * Dark mode: the one place with colors. Core components and DataViews
+ * read the --wp-components-* and --wpds-* tokens; the rest are overrides of
+ * core's light colors. Everything hangs on body.byebyebuilder-dark, which is
+ * only set on the ByeByeBuilder screen (components/ColorScheme.js).
+ */
+body.byebyebuilder-dark {
+	--bbb-bg: #1e1e1e;
+	--bbb-surface: #2a2a2a;
+	--bbb-surface-raised: #333;
+	--bbb-border: #464646;
+	--bbb-text: #e8e8e8;
+	--bbb-text-weak: #ababab;
+	--bbb-link: #93a7ff;
+	--bbb-field-border: #8a8a8a;
+
+	/* Core components */
+	--wp-components-color-background: var(--bbb-surface);
+	--wp-components-color-foreground: var(--bbb-text);
+	--wp-components-color-foreground-inverted: var(--bbb-bg);
+	--wp-components-color-gray-100: #333;
+	--wp-components-color-gray-200: #3d3d3d;
+	--wp-components-color-gray-300: #4a4a4a;
+	--wp-components-color-gray-400: #6a6a6a;
+	--wp-components-color-gray-600: #9a9a9a;
+	--wp-components-color-gray-700: #bdbdbd;
+	--wp-components-color-gray-800: #dcdcdc;
+
+	/* Design system tokens (DataViews, newer core components) */
+	--wp-dataviews-color-background: var(--bbb-surface);
+	--wpds-color-background-surface-neutral: #262626;
+	--wpds-color-background-surface-neutral-strong: var(--bbb-surface);
+	--wpds-color-background-interactive-neutral: var(--bbb-surface);
+	--wpds-color-background-interactive-neutral-active: var(--bbb-surface-raised);
+	--wpds-color-background-interactive-neutral-disabled: var(--bbb-surface);
+	--wpds-color-background-interactive-neutral-strong-active: #4a4a4a;
+	--wpds-color-background-interactive-neutral-weak: transparent;
+	--wpds-color-background-interactive-neutral-weak-active: #3a3a3a;
+	--wpds-color-background-interactive-neutral-weak-disabled: transparent;
+	--wpds-color-background-interactive-brand-weak: transparent;
+	--wpds-color-background-interactive-brand-weak-active: #2c3566;
+	--wpds-color-foreground-content-neutral: var(--bbb-text);
+	--wpds-color-foreground-content-neutral-weak: var(--bbb-text-weak);
+	--wpds-color-foreground-content-error-weak: #ff8f8f;
+	--wpds-color-foreground-interactive-brand: var(--bbb-link);
+	--wpds-color-foreground-interactive-brand-active: #b5c3ff;
+	--wpds-color-foreground-interactive-neutral: var(--bbb-text);
+	--wpds-color-foreground-interactive-neutral-active: #fff;
+	--wpds-color-foreground-interactive-neutral-disabled: #777;
+	--wpds-color-foreground-interactive-neutral-weak: var(--bbb-text-weak);
+	--wpds-color-foreground-interactive-neutral-weak-active: var(--bbb-text);
+	--wpds-color-stroke-interactive-neutral: var(--bbb-field-border);
+	--wpds-color-stroke-interactive-neutral-active: #b0b0b0;
+	--wpds-color-stroke-interactive-neutral-disabled: var(--bbb-border);
+	--wpds-color-stroke-interactive-error: #ff8f8f;
+	--wpds-color-stroke-surface-neutral: var(--bbb-border);
+	--wpds-color-stroke-surface-neutral-weak: #363636;
+	--wpds-color-stroke-surface-brand: #3f4f99;
+
+	color-scheme: dark;
+	background: var(--bbb-bg);
+	color: var(--bbb-text);
+}
+
+/* Page */
+body.byebyebuilder-dark #wpwrap,
+body.byebyebuilder-dark #wpcontent,
+body.byebyebuilder-dark #wpbody-content {
+	background: var(--bbb-bg);
+}
+
+body.byebyebuilder-dark #wpbody-content,
+body.byebyebuilder-dark #wpfooter,
+body.byebyebuilder-dark .byebyebuilder-wrap h1,
+body.byebyebuilder-dark .byebyebuilder-wrap h2,
+body.byebyebuilder-dark .byebyebuilder-wrap h3,
+body.byebyebuilder-dark .byebyebuilder-wrap h4,
+body.byebyebuilder-dark .byebyebuilder-wrap p,
+body.byebyebuilder-dark .byebyebuilder-wrap li,
+body.byebyebuilder-dark .byebyebuilder-wrap label,
+body.byebyebuilder-dark .byebyebuilder-wrap legend,
+body.byebyebuilder-dark .byebyebuilder-wrap th,
+body.byebyebuilder-dark .byebyebuilder-wrap td,
+body.byebyebuilder-dark .byebyebuilder-wrap code {
+	color: var(--bbb-text);
+}
+
+body.byebyebuilder-dark .byebyebuilder-wrap code {
+	background: var(--bbb-surface-raised);
+}
+
+body.byebyebuilder-dark .byebyebuilder-wrap .description,
+body.byebyebuilder-dark .byebyebuilder-wrap .components-base-control__help,
+body.byebyebuilder-dark .byebyebuilder-wrap .components-form-token-field__help {
+	color: var(--bbb-text-weak);
+}
+
+body.byebyebuilder-dark .byebyebuilder-wrap a,
+body.byebyebuilder-dark .components-popover a {
+	color: var(--bbb-link);
+}
+
+/* Other plugins' admin notices on this screen */
+body.byebyebuilder-dark #wpbody-content .notice {
+	background: var(--bbb-surface);
+	color: var(--bbb-text);
+}
+
+/* Welcome screen: the same waves in deep blues, so they stay blue on the dark page. */
+body.byebyebuilder-dark .byebyebuilder-welcome {
+	background: url(../../images/welcome-background-dark.svg) right bottom / cover no-repeat;
+}
+
+/* Cards */
+body.byebyebuilder-dark .components-card {
+	background: var(--bbb-surface);
+	color: var(--bbb-text);
+	box-shadow: 0 0 0 1px var(--bbb-border);
+}
+
+body.byebyebuilder-dark .components-card__header,
+body.byebyebuilder-dark .components-card__body,
+body.byebyebuilder-dark .components-card__footer {
+	border-color: var(--bbb-border);
+	color: var(--bbb-text);
+}
+
+/* Notices */
+body.byebyebuilder-dark .components-notice {
+	background: var(--bbb-surface-raised);
+	color: var(--bbb-text);
+}
+
+body.byebyebuilder-dark .components-notice.is-success {
+	background: #1d3324;
+}
+
+body.byebyebuilder-dark .components-notice.is-warning {
+	background: #3a3016;
+}
+
+body.byebyebuilder-dark .components-notice.is-error {
+	background: #3f1e1e;
+}
+
+body.byebyebuilder-dark .components-notice.is-info {
+	background: #1c2a3e;
+}
+
+body.byebyebuilder-dark .components-notice__content,
+body.byebyebuilder-dark .components-notice p,
+body.byebyebuilder-dark .components-notice li {
+	color: var(--bbb-text);
+}
+
+/* Fields */
+body.byebyebuilder-dark .byebyebuilder-wrap input[type="text"],
+body.byebyebuilder-dark .byebyebuilder-wrap input[type="search"],
+body.byebyebuilder-dark .byebyebuilder-wrap input[type="date"],
+body.byebyebuilder-dark .byebyebuilder-wrap input[type="number"],
+body.byebyebuilder-dark .byebyebuilder-wrap select,
+body.byebyebuilder-dark .byebyebuilder-wrap textarea,
+body.byebyebuilder-dark .components-popover input[type="text"],
+body.byebyebuilder-dark .components-popover input[type="search"],
+body.byebyebuilder-dark .components-popover select {
+	background: var(--bbb-bg);
+	color: var(--bbb-text);
+	border-color: var(--bbb-field-border);
+}
+
+body.byebyebuilder-dark .components-input-control__container {
+	background: var(--bbb-bg);
+}
+
+body.byebyebuilder-dark .components-input-control__backdrop {
+	border-color: var(--bbb-field-border);
+}
+
+body.byebyebuilder-dark .components-input-control__container input,
+body.byebyebuilder-dark .components-input-control__container select {
+	background: transparent;
+	color: var(--bbb-text);
+}
+
+body.byebyebuilder-dark .components-checkbox-control__input[type="checkbox"]:not(:checked):not(:indeterminate),
+body.byebyebuilder-dark .components-radio-control__input[type="radio"]:not(:checked) {
+	background: var(--bbb-bg);
+	border-color: var(--bbb-field-border);
+}
+
+body.byebyebuilder-dark .components-form-toggle:not(.is-checked) .components-form-toggle__track {
+	background: transparent;
+	border-color: var(--bbb-field-border);
+}
+
+body.byebyebuilder-dark .components-form-toggle:not(.is-checked) .components-form-toggle__thumb {
+	background: var(--bbb-text-weak);
+	border-color: var(--bbb-text-weak);
+}
+
+/* Buttons: primary keeps the admin color; text-colored ones get lighter. */
+body.byebyebuilder-dark .components-button.is-secondary,
+body.byebyebuilder-dark .components-button.is-tertiary,
+body.byebyebuilder-dark .components-button.is-link {
+	color: var(--bbb-link);
+}
+
+body.byebyebuilder-dark .components-button.is-secondary {
+	background: transparent;
+	box-shadow: inset 0 0 0 1px var(--bbb-link);
+}
+
+body.byebyebuilder-dark .components-button.is-secondary:disabled,
+body.byebyebuilder-dark .components-button.is-secondary[aria-disabled="true"] {
+	color: #777;
+	box-shadow: inset 0 0 0 1px #555;
+}
+
+body.byebyebuilder-dark .components-button.is-destructive:not(.is-primary) {
+	color: #ff8f8f;
+	box-shadow: inset 0 0 0 1px #ff8f8f;
+}
+
+body.byebyebuilder-dark .components-button:not(.is-primary):not(.is-secondary):not(.is-tertiary):not(.is-link):not(.is-destructive) {
+	color: var(--bbb-text);
+}
+
+body.byebyebuilder-dark .components-button.is-primary:disabled,
+body.byebyebuilder-dark .components-button.is-primary[aria-disabled="true"] {
+	background: #3a3a3a;
+	color: #8a8a8a;
+	border-color: #3a3a3a;
+}
+
+/* Menus and popovers (DataViews filters, actions) */
+body.byebyebuilder-dark .components-popover__content,
+body.byebyebuilder-dark .components-dropdown__content .components-popover__content {
+	background: var(--bbb-surface);
+	color: var(--bbb-text);
+	outline-color: var(--bbb-border);
+	box-shadow: 0 0 0 1px var(--bbb-border), 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+body.byebyebuilder-dark .components-menu-item__button,
+body.byebyebuilder-dark .components-menu-item__button .components-menu-item__item {
+	color: var(--bbb-text);
+}
+
+body.byebyebuilder-dark .components-menu-item__button:hover,
+body.byebyebuilder-dark .components-menu-item__button:focus {
+	background: var(--bbb-surface-raised);
+}
+
+body.byebyebuilder-dark .components-menu-group + .components-menu-group {
+	border-top-color: var(--bbb-border);
+}
+
+/* Progress and range rails */
+body.byebyebuilder-dark .components-progress-bar__track,
+body.byebyebuilder-dark .components-range-control__rail {
+	background: #4a4a4a;
+}
+
+body.byebyebuilder-dark progress {
+	accent-color: var(--wp-admin-theme-color, #3858e9);
+}
+
+/* Mode slider labels */
+body.byebyebuilder-dark .byebyebuilder-mode-range .components-range-control__mark-label {
+	color: var(--bbb-text);
+}
+
+/* Step indicator */
+body.byebyebuilder-dark .byebyebuilder-steps__label,
+body.byebyebuilder-dark .byebyebuilder-steps__marker {
+	color: var(--bbb-text);
+}
+
+/* Result words */
+body.byebyebuilder-dark .byebyebuilder-result.is-mapped {
+	color: #6fd98a;
+}
+
+body.byebyebuilder-dark .byebyebuilder-result.is-degraded {
+	color: #ffad5c;
+}
+
+/* Modals (post details) */
+body.byebyebuilder-dark .components-modal__screen-overlay {
+	background: rgba(0, 0, 0, 0.6);
+}
+
+body.byebyebuilder-dark .components-modal__frame,
+body.byebyebuilder-dark .components-modal__header {
+	background: var(--bbb-surface);
+	color: var(--bbb-text);
+}
+
+body.byebyebuilder-dark .components-modal__header-heading,
+body.byebyebuilder-dark .components-modal__content h3 {
+	color: var(--bbb-text);
+}
+
+/* White logo in dark mode. */
+body.byebyebuilder-dark .byebyebuilder-wrap img.byebyebuilder-logo-light {
+	display: none;
+}
+
+body.byebyebuilder-dark .byebyebuilder-wrap img.byebyebuilder-logo-dark {
+	display: block;
+}

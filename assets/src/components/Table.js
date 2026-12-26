@@ -1,51 +1,19 @@
 /**
- * DataViews in table layout over local data (filter, sort, search, paging).
+ * A table of local data. DataViews and the packages it brings along are
+ * loaded the first time a table is shown, so the wizard starts with a small
+ * script.
  */
-import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews/wp';
-import { useMemo, useState } from '@wordpress/element';
+import { Suspense, lazy } from '@wordpress/element';
+import { Spinner } from '@wordpress/components';
 
-const NO_ACTIONS = [];
+const TableView = lazy(
+	() => import( /* webpackChunkName: "table" */ './TableView.js' )
+);
 
-export default function Table( {
-	data,
-	fields,
-	initialView = {},
-	actions = NO_ACTIONS,
-	getItemId = ( item ) => String( item.id ),
-	selection,
-	onChangeSelection,
-	isLoading = false,
-	search = true,
-} ) {
-	const [ view, setView ] = useState( {
-		type: 'table',
-		page: 1,
-		perPage: 20,
-		search: '',
-		filters: [],
-		...initialView,
-		fields: (
-			initialView.fields || fields.map( ( field ) => field.id )
-		).filter( ( id ) => id !== initialView.titleField ),
-	} );
-	const { data: shown, paginationInfo } = useMemo(
-		() => filterSortAndPaginate( data, view, fields ),
-		[ data, view, fields ]
-	);
+export default function Table( props ) {
 	return (
-		<DataViews
-			data={ shown }
-			fields={ fields }
-			view={ view }
-			onChangeView={ setView }
-			actions={ actions }
-			paginationInfo={ paginationInfo }
-			defaultLayouts={ { table: {} } }
-			getItemId={ getItemId }
-			selection={ selection }
-			onChangeSelection={ onChangeSelection }
-			isLoading={ isLoading }
-			search={ search }
-		/>
+		<Suspense fallback={ <Spinner /> }>
+			<TableView { ...props } />
+		</Suspense>
 	);
 }

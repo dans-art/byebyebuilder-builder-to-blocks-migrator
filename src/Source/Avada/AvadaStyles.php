@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Source\Avada;
 
+use ByeByeBuilder\IR\Color;
 use ByeByeBuilder\IR\StyleSet;
 use ByeByeBuilder\IR\Visibility;
 
@@ -55,10 +56,13 @@ final class AvadaStyles {
 		'background_position'            => 'background.position',
 		'background_size'                => 'background.size',
 		'content_align'                  => 'typography.textAlign',
+		'content_alignment'              => 'typography.textAlign',
 		'fusion_font_family_title_font'  => 'typography.fontFamily',
 		'fusion_font_family_text_font'   => 'typography.fontFamily',
 		'fusion_font_variant_title_font' => 'typography.fontWeight',
 		'fusion_font_variant_text_font'  => 'typography.fontWeight',
+		'fusion_font_family_typography'  => 'typography.fontFamily',
+		'fusion_font_variant_typography' => 'typography.fontWeight',
 	);
 
 	/**
@@ -84,6 +88,12 @@ final class AvadaStyles {
 	 */
 	public static function styles( array $atts, AvadaGlobals $colors ): StyleSet {
 		$styles = new StyleSet();
+		foreach ( array( '', '_medium', '_small' ) as $suffix ) {
+			$has_own_size = 'custom' === ( $atts[ 'background_size' . $suffix ] ?? '' );
+			if ( $has_own_size ) {
+				$atts[ 'background_size' . $suffix ] = (string) ( $atts[ 'background_custom_size' . $suffix ] ?? '' );
+			}
+		}
 		foreach ( self::PROPERTIES as $attribute => $property ) {
 			foreach ( array(
 				'base'   => '',
@@ -98,25 +108,133 @@ final class AvadaStyles {
 				$styles->set( $state, $property, self::unit( $property, $colors->resolve( $value ) ) );
 			}
 		}
+		self::border_sides( $styles );
 		$has_shadow = 'yes' === ( $atts['box_shadow'] ?? '' );
 		if ( $has_shadow ) {
 			$styles->set( 'base', 'shadow', 'custom' );
 		}
-		$gradient_start   = (string) ( $atts['gradient_start_color'] ?? '' );
-		$gradient_end     = (string) ( $atts['gradient_end_color'] ?? '' );
-		$is_gradient_type = 'gradient' === ( $atts['background_type'] ?? '' );
-		$has_both_stops   = '' !== $gradient_start && '' !== $gradient_end;
-		$stops_differ     = $gradient_start !== $gradient_end;
-		$is_gradient      = $is_gradient_type || ( $has_both_stops && $stops_differ );
-		if ( $is_gradient ) {
-			$styles->set( 'base', 'color.gradient', 'linear-gradient' );
+		$gradient = self::gradient( $atts, $colors );
+		if ( '' !== $gradient ) {
+			// Over an image the gradient is an overlay layer of the background.
+			$has_image = '' !== trim( (string) ( $atts['background_image'] ?? '' ) );
+			$styles->set( 'base', $has_image ? 'background.gradient' : 'color.gradient', $gradient );
 		}
+		self::color_overlay( $atts, $styles, false );
 		self::effects( $atts, $styles );
 		$hover_color = $atts['hover_color'] ?? $atts['link_hover_color'] ?? '';
 		if ( '' !== $hover_color ) {
 			$styles->set( 'hover', 'color.text', $colors->resolve( $hover_color ) );
 		}
 		return $styles;
+	}
+
+	/**
+	 * Avada draws a border only where it has a width. Without any width the
+	 * color and style are left out (core would draw a medium border); with
+	 * widths on some sides only, color and style go to those sides.
+	 *
+	 * @param StyleSet $styles Target.
+	 */
+	private static function border_sides( StyleSet $styles ): void {
+		$base        = $styles->get( 'base' );
+		$has_all     = isset( $base['border.width'] );
+		$sides       = array_values(
+			array_filter(
+				array( 'top', 'right', 'bottom', 'left' ),
+				static fn( string $side ): bool => isset( $base[ 'border.' . $side . '.width' ] )
+			)
+		);
+		$has_sides   = array() !== $sides;
+		$has_drawing = isset( $base['border.color'] ) || isset( $base['border.style'] );
+		if ( $has_all || ! $has_drawing ) {
+			return;
+		}
+		foreach ( array( 'color', 'style' ) as $field ) {
+			$value = $base[ 'border.' . $field ] ?? null;
+			if ( null === $value ) {
+				continue;
+			}
+			$styles->remove( 'base', 'border.' . $field );
+			foreach ( $has_sides ? $sides : array() as $side ) {
+				$styles->set( 'base', 'border.' . $side . '.' . $field, $value );
+			}
+		}
+	}
+
+	/**
+	 * A semi-transparent background color under an image: Avada blends the
+	 * two (blend mode overlay unless one is set, none hides the color) →
+	 * an overlay layer over the image with that blend mode.
+	 *
+	 * @param array<string, string> $atts   Attributes.
+	 * @param StyleSet              $styles Target.
+	 * @param bool                  $is_featured The image is the featured image of the shown post.
+	 */
+	public static function color_overlay( array $atts, StyleSet $styles, bool $is_featured ): void {
+		$base     = $styles->get( 'base' );
+		$color    = (string) ( $base['color.background'] ?? '' );
+		$channels = Color::channels( $color );
+		$gradient = (string) ( $base['color.gradient'] ?? '' );
+		if ( $is_featured && '' !== $gradient ) {
+			$styles->remove( 'base', 'color.gradient' );
+			$styles->set( 'base', 'background.gradient', $gradient );
+			return;
+		}
+		$has_image  = $is_featured || isset( $base['background.image'] );
+		$has_layer  = isset( $base['background.gradient'] );
+		$is_clear   = null !== $channels && $channels[3] < 1.0;
+		$blend      = (string) ( $atts['background_blend_mode'] ?? '' );
+		$is_covered = 'none' === $blend;
+		$is_overlay = $has_image && ! $has_layer && $is_clear && ! $is_covered;
+		if ( ! $is_overlay ) {
+			return;
+		}
+		$styles->remove( 'base', 'color.background' );
+		$styles->set( 'base', 'background.gradient', 'linear-gradient(' . $color . ', ' . $color . ')' );
+		// Avada blends the picture onto the color; here the color lies on the picture.
+		$turned = array(
+			'overlay'    => 'hard-light',
+			'hard-light' => 'overlay',
+			'color'      => 'luminosity',
+			'luminosity' => 'color',
+		);
+		$blend  = '' !== $blend ? $blend : 'overlay';
+		$styles->set( 'base', 'background.blendMode', $turned[ $blend ] ?? $blend );
+	}
+
+	/**
+	 * CSS gradient of an element, as Avada builds it
+	 * (Fusion_Builder_Gradient_Helper::get_gradient_string()): a gradient
+	 * exists once either stop is set; a missing stop is transparent. ''
+	 * when there is none or a stop cannot be resolved.
+	 *
+	 * @param array<string, string> $atts   Attributes.
+	 * @param AvadaGlobals          $colors Global value resolver.
+	 */
+	private static function gradient( array $atts, AvadaGlobals $colors ): string {
+		$start = trim( (string) ( $atts['gradient_start_color'] ?? '' ) );
+		$end   = trim( (string) ( $atts['gradient_end_color'] ?? '' ) );
+		if ( '' === $start && '' === $end ) {
+			return '';
+		}
+		$transparent = 'rgba(255,255,255,0)';
+		$start       = '' !== $start ? $colors->resolve( $start ) : $transparent;
+		$end         = '' !== $end ? $colors->resolve( $end ) : $transparent;
+		$unresolved  = str_contains( $start . $end, 'var(' );
+		$both_clear  = $transparent === $start && $transparent === $end;
+		if ( $unresolved || $both_clear ) {
+			return '';
+		}
+		$start_position = (string) ( $atts['gradient_start_position'] ?? '0' );
+		$end_position   = (string) ( $atts['gradient_end_position'] ?? '100' );
+		$stops          = sprintf( '%s %s%%,%s %s%%', $start, '' !== $start_position ? $start_position : '0', $end, '' !== $end_position ? $end_position : '100' );
+		$is_radial      = 'radial' === ( $atts['gradient_type'] ?? 'linear' );
+		if ( $is_radial ) {
+			$direction = (string) ( $atts['radial_direction'] ?? 'center center' );
+			return sprintf( 'radial-gradient(circle at %s,%s)', '' !== $direction ? $direction : 'center center', $stops );
+		}
+		$angle = (string) ( $atts['linear_angle'] ?? '180' );
+		return sprintf( 'linear-gradient(%sdeg,%s)', '' !== $angle ? $angle : '180', $stops );
 	}
 
 	/**
@@ -131,7 +249,12 @@ final class AvadaStyles {
 			$styles->add_effect( 'animation', 'entrance animation' );
 		}
 		$parallax = (string) ( $atts['background_parallax'] ?? 'none' );
-		if ( '' !== $parallax && 'none' !== $parallax ) {
+		$is_fixed = 'fixed' === $parallax;
+		if ( $is_fixed ) {
+			$styles->set( 'base', 'background.attachment', 'fixed' );
+		}
+		$is_moving = '' !== $parallax && 'none' !== $parallax && ! $is_fixed;
+		if ( $is_moving ) {
 			$styles->add_effect( 'parallax', 'parallax' );
 		}
 		if ( 'on' === ( $atts['sticky'] ?? '' ) ) {
@@ -155,8 +278,10 @@ final class AvadaStyles {
 		if ( $has_filter ) {
 			$styles->add_effect( 'filters', 'image filters' );
 		}
-		$blend = (string) ( $atts['background_blend_mode'] ?? 'none' );
-		if ( '' !== $blend && 'none' !== $blend ) {
+		$blend      = (string) ( $atts['background_blend_mode'] ?? 'none' );
+		$is_blended = '' !== $blend && 'none' !== $blend;
+		$is_overlay = isset( $styles->get( 'base' )['background.blendMode'] );
+		if ( $is_blended && ! $is_overlay ) {
 			$styles->add_effect( 'blend', 'background blend mode' );
 		}
 	}
@@ -171,12 +296,51 @@ final class AvadaStyles {
 		if ( null === $value || '' === $value || 'no' === $value ) {
 			return new Visibility();
 		}
+		if ( 'yes' === $value ) {
+			// Elements of older Avada versions: hidden on phones.
+			return new Visibility( true, true, false );
+		}
 		$visible = array_map( 'trim', explode( ',', $value ) );
 		return new Visibility(
 			in_array( 'large-visibility', $visible, true ),
 			in_array( 'medium-visibility', $visible, true ),
 			in_array( 'small-visibility', $visible, true )
 		);
+	}
+
+	/**
+	 * Avada's publishing status of a container (Draft, Published Until a date,
+	 * Publish After a date), evaluated now: whether it shows, and a note.
+	 * Core has no scheduling, so a container keeps the state it has today.
+	 *
+	 * @param array<string, string> $atts Attributes.
+	 * @param int                   $now  Unix time.
+	 * @return array{0: bool, 1: string}
+	 */
+	public static function publish_state( array $atts, int $now ): array {
+		$status         = (string) ( $atts['status'] ?? '' );
+		$date           = trim( (string) ( $atts['publish_date'] ?? '' ) );
+		$moment         = '' === $date ? false : date_create_immutable( $date, wp_timezone() );
+		$time           = false === $moment ? 0 : $moment->getTimestamp();
+		$label          = false === $moment ? '' : $moment->format( 'Y-m-d H:i' );
+		$is_dated_until = 'published_until' === $status && $time > 0;
+		$is_dated_after = 'publish_after' === $status && $time > 0;
+		if ( 'draft' === $status ) {
+			return array( false, 'draft container kept hidden' );
+		}
+		if ( $is_dated_until ) {
+			$has_ended = $now > $time;
+			return $has_ended
+				? array( false, sprintf( 'published until %s in Avada; kept hidden', $label ) )
+				: array( true, sprintf( 'published until %s in Avada; stays visible (no scheduling in core)', $label ) );
+		}
+		if ( $is_dated_after ) {
+			$is_waiting = $now < $time;
+			return $is_waiting
+				? array( false, sprintf( 'published after %s in Avada; kept hidden until shown by hand', $label ) )
+				: array( true, '' );
+		}
+		return array( true, '' );
 	}
 
 	/**
@@ -192,7 +356,7 @@ final class AvadaStyles {
 	}
 
 	/**
-	 * Adds px to unitless lengths (§7 Units).
+	 * Adds px to unitless lengths.
 	 *
 	 * @param string $property Property.
 	 * @param string $value    Value.

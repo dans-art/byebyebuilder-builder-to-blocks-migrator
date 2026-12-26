@@ -1,6 +1,6 @@
 <?php
 /**
- * Finds which plugin registers a shortcode (D38).
+ * Finds which plugin registers a shortcode.
  *
  * @package ByeByeBuilder
  */

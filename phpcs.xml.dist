@@ -15,7 +15,7 @@
 	<config name="testVersion" value="8.1-"/>
 
 	<rule ref="WordPress">
-		<!-- PSR-4 file names (D21: own autoloader). -->
+		<!-- PSR-4 file names (own autoloader). -->
 		<exclude name="WordPress.Files.FileName"/>
 	</rule>
 	<rule ref="PHPCompatibilityWP"/>
@@ -31,7 +31,7 @@
 	<rule ref="WordPress.WP.I18n">
 		<properties>
 			<property name="text_domain" type="array">
-				<element value="byebyebuilder"/>
+				<element value="byebyebuilder-builder-to-blocks-migrator"/>
 			</property>
 		</properties>
 	</rule>

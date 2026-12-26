@@ -1,6 +1,6 @@
 <?php
 /**
- * Background runs on Action Scheduler (§13 Background processing).
+ * Background runs on Action Scheduler.
  *
  * @package ByeByeBuilder
  */
@@ -9,16 +9,19 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Jobs;
 
+use ByeByeBuilder\Cleanup\CleanupRun;
 use ByeByeBuilder\Convert\ConvertRun;
 use ByeByeBuilder\Data\Runs;
+use ByeByeBuilder\Finalise\FinaliseRun;
+use ByeByeBuilder\Freeze\FreezeRun;
 use ByeByeBuilder\Log\Logger;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
  * A run is a chain of actions in group `byebyebuilder`: the first converts the
- * patterns, each next one converts posts until its time budget is used and then
- * queues the following step. The chain keeps one run strictly sequential.
+ * patterns, the second the theme templates, each next one converts posts
+ * until its time budget is used and then queues the following step. The chain keeps one run strictly sequential.
  */
 final class JobRunner {
 
@@ -43,9 +46,16 @@ final class JobRunner {
 	private const LOCK = 'byebyebuilder_step_lock';
 
 	/**
-	 * Seconds after which a step lock counts as abandoned.
+	 * Seconds after which a step lock counts as abandoned. Longer than one
+	 * step can take, including an extension's single slow request (Pro's AI
+	 * requests wait up to 170 s).
 	 */
-	private const LOCK_TTL = 90;
+	private const LOCK_TTL = 240;
+
+	/**
+	 * Seconds before a step that found the lock taken runs again.
+	 */
+	private const RETRY_DELAY = 30;
 
 	/**
 	 * Hooks the step handler.
@@ -76,7 +86,7 @@ final class JobRunner {
 		Runs::progress(
 			$run->run_id,
 			array(
-				'stage'  => 'patterns',
+				'stage'  => 'fonts',
 				'offset' => 0,
 				'total'  => count( $posts ),
 			)
@@ -86,23 +96,27 @@ final class JobRunner {
 	}
 
 	/**
+	 * Queues the first step of a run that was started by its own class
+	 * (CleanupRun, FreezeRun or FinaliseRun ::start()).
+	 *
+	 * @param int $run_id Run ID.
+	 */
+	public static function queue( int $run_id ): void {
+		self::enqueue( $run_id );
+	}
+
+	/**
 	 * Runs one step of a run.
 	 *
 	 * @param int $run_id Run ID.
 	 */
 	public static function step( int $run_id ): void {
-		$run       = Runs::get( $run_id );
-		$is_active = null !== $run && 'running' === $run['status'];
-		if ( ! $is_active ) {
-			return;
-		}
-		if ( ! self::lock() ) {
-			return;
-		}
-		try {
-			self::run_step( $run_id, $run );
-		} finally {
-			delete_option( self::LOCK );
+		$is_busy = ! self::locked_step( $run_id );
+		if ( $is_busy ) {
+			// Another step holds the lock (a wizard tick, another run, or a
+			// step that died before releasing it): try again later instead of
+			// ending the chain of actions.
+			self::retry_later( $run_id );
 		}
 	}
 
@@ -114,7 +128,55 @@ final class JobRunner {
 	 * @param int $run_id Run ID.
 	 */
 	public static function tick( int $run_id ): void {
-		self::step( $run_id );
+		self::locked_step( $run_id );
+	}
+
+	/**
+	 * Runs one step of an active run under the step lock.
+	 *
+	 * @param int $run_id Run ID.
+	 * @return bool False when the lock was held by another step.
+	 */
+	private static function locked_step( int $run_id ): bool {
+		$run       = Runs::get( $run_id );
+		$is_active = null !== $run && 'running' === $run['status'];
+		if ( ! $is_active ) {
+			return true;
+		}
+		if ( ! self::lock() ) {
+			return false;
+		}
+		try {
+			self::run_step( $run_id, $run );
+		} finally {
+			delete_option( self::LOCK );
+		}
+		return true;
+	}
+
+	/**
+	 * Queues the step again after a short delay, unless one is pending.
+	 *
+	 * @param int $run_id Run ID.
+	 */
+	private static function retry_later( int $run_id ): void {
+		if ( ! self::is_available() ) {
+			return;
+		}
+		$pending = as_get_scheduled_actions(
+			array(
+				'hook'     => self::HOOK,
+				'args'     => array( $run_id ),
+				'group'    => self::GROUP,
+				'status'   => 'pending',
+				'per_page' => 1,
+			),
+			'ids'
+		);
+		if ( array() !== $pending ) {
+			return;
+		}
+		as_schedule_single_action( time() + self::RETRY_DELAY, self::HOOK, array( $run_id ), self::GROUP );
 	}
 
 	/**
@@ -165,11 +227,50 @@ final class JobRunner {
 		wp_set_current_user( (int) $run['user_id'] );
 		$counts  = (array) $run['counts'];
 		$options = (array) $run['options'];
+		$stepped = match ( $run['type'] ) {
+			CleanupRun::TYPE  => new CleanupRun( $run_id, $options ),
+			FreezeRun::TYPE   => new FreezeRun( $run_id, $options ),
+			FinaliseRun::TYPE => new FinaliseRun( $run_id, $options ),
+			default           => null,
+		};
+		if ( null === $stepped ) {
+			/**
+			 * Handler for a run type an extension added (e.g. Pro's `ai` run).
+			 * Without one, the run is a convert run.
+			 *
+			 * @param SteppedRun|null      $handler Handler, null if the type is not the extension's.
+			 * @param string               $type    Run type.
+			 * @param int                  $run_id  Run ID.
+			 * @param array<string, mixed> $options Run options.
+			 */
+			$extension = apply_filters( 'byebyebuilder_stepped_run', null, (string) $run['type'], $run_id, $options );
+			$stepped   = $extension instanceof SteppedRun ? $extension : null;
+		}
+		if ( null !== $stepped ) {
+			self::stepped( $stepped, $run_id, $counts );
+			return;
+		}
 		$handler = new ConvertRun( $run_id, $options );
 		try {
-			if ( 'patterns' === ( $counts['stage'] ?? 'patterns' ) ) {
+			$stage = (string) ( $counts['stage'] ?? 'patterns' );
+			if ( 'fonts' === $stage ) {
+				$handler->prepare( (array) ( $options['posts'] ?? array() ) );
+				$counts['fonts'] = $handler->fonts( (array) ( $options['posts'] ?? array() ), (array) ( $counts['fonts'] ?? array() ) );
+				$counts['stage'] = $counts['fonts']['finished'] ? 'patterns' : 'fonts';
+				Runs::progress( $run_id, $counts );
+				self::enqueue( $run_id );
+				return;
+			}
+			if ( 'patterns' === $stage ) {
 				$counts['patterns'] = $handler->patterns();
-				$counts['stage']    = 'posts';
+				$counts['stage']    = 'theme';
+				Runs::progress( $run_id, $counts );
+				self::enqueue( $run_id );
+				return;
+			}
+			if ( 'theme' === $stage ) {
+				$counts['theme'] = $handler->theme();
+				$counts['stage'] = 'posts';
 				Runs::progress( $run_id, $counts );
 				self::enqueue( $run_id );
 				return;
@@ -188,6 +289,33 @@ final class JobRunner {
 			return;
 		}
 		Runs::progress( $run_id, $counts );
+		self::enqueue( $run_id );
+	}
+
+	/**
+	 * One step of a run that steps itself (cleanup, freeze, finalise); a step
+	 * that throws outside a single row or post fails the run.
+	 *
+	 * @param SteppedRun           $handler Run handler.
+	 * @param int                  $run_id  Run ID.
+	 * @param array<string, mixed> $counts  Progress counts.
+	 */
+	private static function stepped( SteppedRun $handler, int $run_id, array $counts ): void {
+		try {
+			$result = $handler->step( $counts, self::BUDGET );
+		} catch ( \Throwable $error ) {
+			Logger::error( 'run.step', $error, array( 'run_id' => $run_id ) );
+			Runs::finish( $run_id, 'failed', $counts + array( 'error' => $error->getMessage() ) );
+			return;
+		}
+		if ( $result['finished'] ) {
+			$handler->finish( $result['counts'] );
+			as_unschedule_all_actions( self::HOOK, array( $run_id ), self::GROUP );
+			return;
+		}
+		if ( ! empty( $result['wait'] ) ) {
+			return;
+		}
 		self::enqueue( $run_id );
 	}
 

@@ -1,6 +1,6 @@
 <?php
 /**
- * Avada (Fusion Builder) source adapter (§4).
+ * Avada (Fusion Builder) source adapter.
  *
  * @package ByeByeBuilder
  */
@@ -9,20 +9,29 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Source\Avada;
 
+use ByeByeBuilder\Convert\Media;
+use ByeByeBuilder\Cleanup\Inventory;
 use ByeByeBuilder\Detect\DetectResult;
+use ByeByeBuilder\Fonts\AvadaFonts;
+use ByeByeBuilder\Fonts\FontUsage;
+use ByeByeBuilder\Fonts\TemplatePosts;
 use ByeByeBuilder\IR\Document;
 use ByeByeBuilder\IR\Node;
 use ByeByeBuilder\IR\SourceInfo;
 use ByeByeBuilder\IR\StyleSet;
 use ByeByeBuilder\IR\Visibility;
+use ByeByeBuilder\Source\PlainTemplates;
+use ByeByeBuilder\Source\SliderPlugins;
 use ByeByeBuilder\Source\SourceAdapter;
+use ByeByeBuilder\Source\TermCards;
+use ByeByeBuilder\Types\BuilderTypes;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
  * Reads Avada shortcode content into IR. Works with Avada active, inactive or deleted.
  */
-final class AvadaAdapter implements SourceAdapter {
+final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 
 	/**
 	 * Social networks core/social-link supports, keyed by Avada attribute.
@@ -35,7 +44,7 @@ final class AvadaAdapter implements SourceAdapter {
 	/**
 	 * Social networks core/social-link knows (Avada attribute names).
 	 */
-	private const SOCIAL_NETWORKS = array(
+	public const SOCIAL_NETWORKS = array(
 		'facebook',
 		'twitter',
 		'instagram',
@@ -65,7 +74,21 @@ final class AvadaAdapter implements SourceAdapter {
 		'behance',
 		'deviantart',
 		'rss',
+		'threads',
+		'bluesky',
+		'discord',
+		'patreon',
 	);
+
+	/**
+	 * Avada's page template without content padding.
+	 */
+	public const FULL_WIDTH_TEMPLATE = '100-width.php';
+
+	/**
+	 * Space at the sides of Avada's other page templates.
+	 */
+	private const PAGE_SIDE = '30px';
 
 	/**
 	 * Global value resolver (lazy).
@@ -73,6 +96,69 @@ final class AvadaAdapter implements SourceAdapter {
 	 * @var AvadaGlobals|null
 	 */
 	private ?AvadaGlobals $globals = null;
+
+	/**
+	 * Custom icon set resolver (lazy).
+	 *
+	 * @var AvadaIcons|null
+	 */
+	private ?AvadaIcons $icons = null;
+
+	/**
+	 * Global Options (lazy).
+	 *
+	 * @var AvadaOptions|null
+	 */
+	private ?AvadaOptions $options = null;
+
+	/**
+	 * Why parts of the document were left out (reason → true).
+	 *
+	 * @var array<string, true>
+	 */
+	private array $left_out = array();
+
+	/**
+	 * Term a post card shows, null for posts.
+	 *
+	 * @var \WP_Term|null
+	 */
+	private ?\WP_Term $term = null;
+
+	/**
+	 * Whether the document is a post card: shown for many posts.
+	 *
+	 * @var bool
+	 */
+	private bool $is_card = false;
+
+	/**
+	 * Whether the card around links to the post as a whole.
+	 *
+	 * @var bool
+	 */
+	private bool $card_links = false;
+
+	/**
+	 * Whether the post being parsed is shown at 100% width (its template, or a layout section).
+	 *
+	 * @var bool
+	 */
+	private bool $is_full_width = false;
+
+	/**
+	 * Whether containers of the parsed post touch the sides of the page.
+	 *
+	 * @var bool
+	 */
+	private bool $is_flush = false;
+
+	/**
+	 * Post type the layout section being parsed is for ('' = any, or no section).
+	 *
+	 * @var string
+	 */
+	private string $subject = '';
 
 	/**
 	 * Avada version of the post being parsed.
@@ -130,7 +216,9 @@ final class AvadaAdapter implements SourceAdapter {
 		$has_container = str_contains( $post->post_content, '[fusion_builder_container' );
 		$status        = (string) get_post_meta( $post->ID, 'fusion_builder_status', true );
 		$is_active     = 'active' === $status && str_contains( $post->post_content, '[fusion_' );
-		if ( ! $has_container && ! $is_active ) {
+		// Portfolio and FAQ items are Avada's even without its elements.
+		$is_own_type = '' !== BuilderTypes::template( $post->post_type );
+		if ( ! $has_container && ! $is_active && ! $is_own_type ) {
 			return null;
 		}
 		return new DetectResult( $this->id(), (string) $this->installed_version() );
@@ -144,14 +232,121 @@ final class AvadaAdapter implements SourceAdapter {
 	public function parse( \WP_Post $post ): Document {
 		$this->globals = $this->globals ?? new AvadaGlobals();
 		$this->version = (string) $this->installed_version();
-		$parser        = new ShortcodeParser( \Closure::fromCallable( array( AvadaElements::class, 'is_builder_tag' ) ) );
-		$tree          = $parser->parse( $post->post_content );
-		$nodes         = $this->nodes( $tree, '' );
-		$document      = new Document( $post->ID, $this->id(), $this->version, $nodes, $this->page_settings( $post ) );
+		$is_section    = 'fusion_tb_section' === $post->post_type;
+		$page_template = (string) get_post_meta( $post->ID, '_wp_page_template', true );
+
+		$this->is_full_width = $is_section || self::FULL_WIDTH_TEMPLATE === $page_template || $this->is_wide_post( $post );
+		$this->subject       = $is_section ? AvadaThemeParts::post_type_of( $post->ID ) : '';
+		$this->is_card       = 'fusion_element' === $post->post_type && has_term( 'post_cards', 'element_category', $post );
+
+		// Containers of pages with a 100% width template or a layout section for the content
+		// have no space at the sides but their own.
+		$this->is_flush = $this->is_full_width || AvadaThemeParts::has_content_section( $post->post_type );
+
+		$parser   = new ShortcodeParser( \Closure::fromCallable( array( AvadaElements::class, 'is_builder_tag' ) ) );
+		$bar      = new AvadaTitleBar( $post, $this->options() );
+		$content  = $this->resolve_inline_styles( BuilderTypes::update_links( $post->post_content ) );
+		$tree     = $this->page_frame( $parser->parse( $content ), $post );
+		$tree     = $bar->is_shown() ? array_merge( $parser->parse( $bar->shortcodes() ), $tree ) : $tree;
+		$slider   = $is_section ? '' : AvadaPageSlider::shortcodes( $post );
+		$tree     = '' !== $slider ? array_merge( $parser->parse( $slider ), $tree ) : $tree;
+		$details  = AvadaProjectInfo::shortcodes( $post, $this->options()->is_on( 'portfolio_link_icon_target' ) );
+		$tree     = '' !== $details ? array_merge( $tree, $parser->parse( $details ) ) : $tree;
+		$nodes    = $this->nodes( $tree, '' );
+		$document = new Document( $post->ID, $this->id(), $this->version, $nodes, $this->page_settings( $post ) );
 		foreach ( $parser->warnings() as $warning ) {
 			$document->add_warning( $warning );
 		}
+		foreach ( array_keys( $this->left_out ) as $reason ) {
+			$document->add_warning( 'left out: elements ' . $reason );
+		}
+		$this->left_out = array();
 		return $document;
+	}
+
+	/**
+	 * A post card with the data of a term.
+	 *
+	 * @param \WP_Post $card Card template.
+	 * @param \WP_Term $term Term.
+	 */
+	public function parse_for_term( \WP_Post $card, \WP_Term $term ): Document {
+		$this->term = $term;
+		try {
+			return $this->parse( $card );
+		} finally {
+			$this->term = null;
+		}
+	}
+
+	/**
+	 * Whether a blog post or portfolio item is set to 100% width.
+	 *
+	 * @param \WP_Post $post Post.
+	 */
+	private function is_wide_post( \WP_Post $post ): bool {
+		$key = array(
+			'post'            => 'blog_width_100',
+			'avada_portfolio' => 'portfolio_width_100',
+		)[ $post->post_type ] ?? '';
+		if ( '' === $key ) {
+			return false;
+		}
+		$own    = (string) ( ( (array) get_post_meta( $post->ID, '_fusion', true ) )[ $key ] ?? '' );
+		$is_own = ! in_array( $own, array( '', 'default' ), true );
+		return $is_own ? 'yes' === $own : $this->options()->is_on( $key );
+	}
+
+	/**
+	 * Space Avada's theme puts around the containers of a page: above and below
+	 * the content, and at the sides of pages without the 100% width template.
+	 * Sections and posts in a content section get it from their template.
+	 *
+	 * @param array<int, array<string, mixed>> $tree Parsed content.
+	 * @param \WP_Post                         $post Post.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function page_frame( array $tree, \WP_Post $post ): array {
+		$is_page     = 'page' === $post->post_type;
+		$has_section = $is_page && ( AvadaThemeParts::section_for( $post, 'content' ) > 0 || AvadaThemeParts::section_for( $post, 'page_title_bar' ) > 0 );
+		$containers  = array_keys( array_filter( $tree, static fn( array $item ): bool => 'fusion_builder_container' === $item['tag'] ) );
+		if ( ! $is_page || $has_section || array() === $containers ) {
+			return $tree;
+		}
+		foreach ( $this->content_padding( $post ) as $side => $space ) {
+			$index    = 'top' === $side ? $containers[0] : end( $containers );
+			$own      = trim( (string) ( $tree[ $index ]['atts'][ 'margin_' . $side ] ?? '' ) );
+			$is_added = self::is_pixels( '' !== $own ? $own : '0' ) && self::is_pixels( $space );
+
+			$tree[ $index ]['atts'][ 'margin_' . $side ] = $is_added ? ( (float) $own + (float) $space ) . 'px' : $space;
+		}
+		if ( $this->is_full_width ) {
+			return $tree;
+		}
+		foreach ( $containers as $index ) {
+			$tree[ $index ]['atts']['hundred_percent'] = 'no';
+			foreach ( array( 'padding_left', 'padding_right' ) as $side ) {
+				$own = trim( (string) ( $tree[ $index ]['atts'][ $side ] ?? '' ) );
+
+				$tree[ $index ]['atts'][ $side ] = 0.0 === (float) $own ? self::PAGE_SIDE : $own;
+			}
+		}
+		return $tree;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @param string $slug Template slug.
+	 */
+	public function plain_template( string $slug ): ?\WP_Post {
+		$content = 'Avada' === get_template() ? ( new AvadaPlainTemplate( $this->options() ) )->shortcodes( $slug ) : '';
+		$section = new \stdClass();
+
+		$section->ID           = 0;
+		$section->post_type    = 'fusion_tb_section';
+		$section->post_content = $content;
+		return '' !== $content ? new \WP_Post( $section ) : null;
 	}
 
 	/**
@@ -183,7 +378,22 @@ final class AvadaAdapter implements SourceAdapter {
 		if ( '' === trim( $shortcode ) ) {
 			return '';
 		}
-		return self::with_global_post( $subject, static fn(): string => (string) do_shortcode( $shortcode ) );
+		return AvadaRuntime::without_lazy_loading( static fn(): string => self::with_global_post( $subject, static fn(): string => (string) do_shortcode( $shortcode ) ) );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * The builder shortcodes of post_content, run in post context.
+	 *
+	 * @param \WP_Post $post Post.
+	 */
+	public function freeze( \WP_Post $post ): string {
+		if ( ! $this->is_available() ) {
+			return '';
+		}
+		$content = (string) $post->post_content;
+		return AvadaRuntime::without_lazy_loading( static fn(): string => self::with_global_post( $post, static fn(): string => (string) do_shortcode( $content ) ) );
 	}
 
 	/**
@@ -238,6 +448,14 @@ final class AvadaAdapter implements SourceAdapter {
 	private function nodes( array $tree, string $path ): array {
 		$nodes = array();
 		foreach ( array_values( $tree ) as $index => $item ) {
+			// Avada shows some parts only once the header sticks to the top; the page starts without them.
+			$is_sticky_only = 'sticky' === ( $item['atts']['sticky_display'] ?? '' );
+			$reason         = AvadaLogics::of( (string) ( $item['atts']['render_logics'] ?? '' ) )->left_out();
+			$reason         = $is_sticky_only ? 'shown only while the header sticks to the top' : $reason;
+			if ( '' !== $reason ) {
+				$this->left_out[ $reason ] = true;
+				continue;
+			}
 			$here    = '' === $path ? (string) $index : $path . '/' . $index;
 			$is_text = '#text' === $item['tag'];
 			$node    = $is_text ? $this->text_node( $item, $here ) : $this->element_node( $item, $here );
@@ -278,22 +496,128 @@ final class AvadaAdapter implements SourceAdapter {
 	 * @param string               $path Path.
 	 */
 	private function element_node( array $item, string $path ): Node {
-		$tag    = (string) $item['tag'];
-		$atts   = (array) $item['atts'];
-		$type   = AvadaElements::type( $tag );
-		$source = new SourceInfo( 'avada', $tag, 'avada-' . $path, $this->version );
-		$styles = AvadaStyles::styles( $atts, $this->globals ?? new AvadaGlobals() );
-		$vis    = AvadaStyles::visibility( $atts );
-		$props  = $this->props( $type, $tag, $atts, $item );
+		$item = null !== $this->term ? AvadaTerms::resolve( $item, $this->term ) : $item;
+		$item = AvadaDynamic::resolve_site_data( $item, $this->options() );
+		$item = AvadaInline::has_data( $item ) ? AvadaInline::expand( $item ) : $item;
+		$item = 'fusion_checklist' === $item['tag'] ? AvadaInline::without_data( $item ) : $item;
+		$tag  = (string) $item['tag'];
+		// A slider plugin's own Avada element keeps using that plugin.
+		$slider = SliderPlugins::avada_shortcode( $tag, (array) $item['atts'] );
+		if ( '' !== $slider ) {
+			return new Node(
+				'shortcode',
+				new SourceInfo( 'avada', $tag, 'avada-' . $path, $this->version ),
+				array(
+					'text' => $slider,
+					'tag'  => SliderPlugins::tag( $slider ),
+				),
+				raw: $item,
+				path: $path
+			);
+		}
+		$is_card = in_array( $tag, AvadaCards::TAGS, true );
+		$item    = $is_card ? ( new AvadaCards( $this->options() ) )->expand( $item ) : $item;
+		$atts    = AvadaDefaults::fill( $tag, (array) $item['atts'], $this->options(), $this->is_flush );
+		// The cards set the space below their columns by the space between them.
+		$is_card_column = $this->is_card && 'fusion_builder_column' === $tag;
+		if ( $is_card_column ) {
+			$own  = (array) $item['atts'];
+			$atts = array(
+				'margin_top'    => (string) ( $own['margin_top'] ?? '' ),
+				'margin_bottom' => (string) ( $own['margin_bottom'] ?? '' ),
+			) + $atts;
+		}
+		$item['atts']                    = $atts;
+		$type                            = isset( $item['box'] ) ? 'container' : AvadaElements::type( $tag );
+		$source                          = new SourceInfo( 'avada', $tag, 'avada-' . $path, $this->version );
+		$styles                          = AvadaStyles::styles( $atts, $this->globals ?? new AvadaGlobals() );
+		$vis                             = AvadaStyles::visibility( $atts );
+		[ $is_published, $publish_note ] = AvadaStyles::publish_state( $atts, time() );
+		if ( ! $is_published ) {
+			$vis = new Visibility( false, false, false );
+		}
+		$logics  = AvadaLogics::of( (string) ( $atts['render_logics'] ?? '' ) );
+		$devices = $logics->devices();
+		if ( null !== $devices ) {
+			$vis = new Visibility( $vis->desktop && $devices[0], $vis->tablet && $devices[1], $vis->mobile && $devices[2] );
+		}
+		$props = $this->props( $type, $tag, $atts, $item );
 		$this->user_attributes( $tag, $atts, $props, $styles );
+		if ( 'fusion_button' === $tag ) {
+			foreach ( $this->look()->button( $atts ) as $property => $value ) {
+				$styles->set( 'base', $property, $value );
+			}
+		}
+		if ( 'fusion_accordion' === $tag ) {
+			// Borders and spaces belong to the single items.
+			foreach ( array_keys( $styles->get( 'base' ) ) as $property ) {
+				$is_item_style = str_starts_with( $property, 'border.' ) || str_starts_with( $property, 'spacing.padding.' );
+				if ( $is_item_style ) {
+					$styles->remove( 'base', $property );
+				}
+			}
+		}
+		if ( 'heading' === $type ) {
+			$this->scale_heading( $styles );
+			$this->title_gradient( $atts, $styles );
+		}
+		if ( 'fusion_syntax_highlighter' === $tag ) {
+			$styles->set( 'base', 'color.text', 'hopscotch' === ( $atts['theme'] ?? '' ) ? '#d5d3d5' : '#000000' );
+		}
+		$is_section = 'fusion_builder_container' === $tag && ! str_contains( $path, '/' );
+		if ( $is_section ) {
+			$props += self::floating( $atts );
+			$this->section_styles( $atts, $styles, (array) ( $props['floats'] ?? array() ) );
+		}
 
 		$is_separator = 'divider' === $type && 'fusion_separator' === $tag;
 		$is_spacer    = $is_separator && $this->is_spacer( $atts );
 		if ( $is_spacer ) {
 			$type = 'spacer';
 		}
-		$has_dynamic = '' !== trim( (string) ( $atts['dynamic_params'] ?? '' ) );
-		$is_layout   = in_array( $type, array( 'container', 'columns', 'column' ), true );
+		$is_layout = in_array( $type, array( 'container', 'columns', 'column' ), true );
+		$dynamic   = AvadaDynamic::params( $atts );
+		// A link that opens an off-canvas is its trigger; the off-canvas becomes a pattern without it.
+		$opens_panel = 'open_off_canvas' === ( $dynamic['link']['data'] ?? '' );
+		if ( $opens_panel ) {
+			unset( $dynamic['link'] );
+		}
+		// Theme elements show the post by themselves; the rest are fallbacks.
+		$dynamic        = 'theme_element' === $type ? array() : $dynamic;
+		$core           = array() !== $dynamic && ! $is_layout ? $this->dynamic_props( $type, $atts, $dynamic ) : null;
+		$has_other_data = array() !== array_diff( array_keys( $dynamic ), array( 'link', 'title', 'aria_label', 'link_description' ) );
+		$links_post     = 'button' === $type && ! $has_other_data && 'post_permalink' === ( $dynamic['link']['data'] ?? '' );
+		$is_rating      = 'fusion_star_rating' === $tag && 'woo_rating' === ( $dynamic['rating']['data'] ?? '' );
+		$core           = $is_rating ? AvadaTheme::props( 'fusion_tb_woo_rating', $atts ) : $core;
+		$is_unknown     = null === $core && array() !== $dynamic && ! $is_layout && ! $links_post;
+		if ( $this->is_card && $is_unknown && isset( $dynamic['element_content'] ) ) {
+			// Frozen data would show the same for every post of the list.
+			$core = array(
+				'kind' => 'omit',
+				'note' => 'data without a block left out of the post card: ' . (string) ( $dynamic['element_content']['data'] ?? '' ),
+			);
+		}
+		if ( null !== $core ) {
+			if ( 'title' === ( $core['kind'] ?? '' ) && $this->card_links ) {
+				$core['link'] = true;
+			}
+			$props = $core + array_intersect_key( $props, array_flip( array( 'className', 'anchor', 'link_color' ) ) );
+			if ( ! empty( $core['link'] ) ) {
+				$props['link_color'] = $this->title_link_color( array( 'title_link' => 'on' ) + $atts, '' );
+			}
+			$type    = 'theme_element';
+			$dynamic = array();
+		} elseif ( $links_post ) {
+			$props['post_link'] = true;
+			$dynamic            = array();
+		}
+		$is_featured = $is_layout && 'post_featured_image' === ( $dynamic['background_image']['data'] ?? '' );
+		if ( $is_featured ) {
+			$props['featured_background'] = true;
+			AvadaStyles::color_overlay( $atts, $styles, true );
+			unset( $dynamic['background_image'] );
+		}
+		$has_dynamic = array() !== $dynamic;
 		if ( $has_dynamic && ! $is_layout ) {
 			$props['element_type'] = $type;
 			$type                  = 'dynamic';
@@ -301,12 +625,232 @@ final class AvadaAdapter implements SourceAdapter {
 		if ( in_array( $tag, AvadaElements::NEEDS_JS, true ) ) {
 			$props['needs_js'] = true;
 		}
-		$children = $is_layout ? $this->nodes( (array) $item['children'], $path ) : array();
-		$node     = new Node( $type, $source, $props, $styles, $vis, $children, $item, $path );
+		$is_unmapped   = 'unknown' === $type;
+		$needs_bbb_pro = $is_unmapped && in_array( $tag, AvadaElements::PRO_CONVERTED, true );
+		if ( $needs_bbb_pro ) {
+			$props['needs_bbb_pro'] = true;
+		}
+		$has_nodes        = $is_layout || 'popup' === $type;
+		$outer_links      = $this->card_links;
+		$is_whole_link    = 'column' === $type && 'post_permalink' === ( $dynamic['link']['data'] ?? '' );
+		$this->card_links = $outer_links || $is_whole_link;
+		$children         = $has_nodes ? $this->nodes( self::with_spacing( $tag, $atts, (array) $item['children'] ), $path ) : array();
+		$is_nested        = in_array( $type, array( 'tabs', 'accordion', 'feature_box' ), true ) && $this->has_nested_elements( (array) $item['children'] );
+		if ( $is_nested ) {
+			$props['nested'] = true;
+			$children        = $this->item_nodes( (array) $item['children'], $source, $path );
+		}
+		$this->card_links = $outer_links;
+		$is_line          = 'column' === $type && 'row' === ( $atts['content_layout'] ?? '' ) && count( $children ) > 1;
+		if ( $is_line ) {
+			$children = array( new Node( 'container', $source, self::content_row( $atts ), children: $children, path: $path . '/row' ) );
+		}
+		$node = new Node( $type, $source, $props, $styles, $vis, $children, $item, $path );
 		if ( $has_dynamic ) {
 			$node->add_note( $is_layout ? 'dynamic setting dropped' : 'dynamic content frozen' );
 		}
+		if ( '' !== $publish_note ) {
+			$node->add_note( $publish_note );
+		}
+		$prop_note = (string) ( $props['note'] ?? '' );
+		if ( '' !== $prop_note ) {
+			$node->add_note( $prop_note );
+		}
+		if ( $logics->is_dropped() ) {
+			$node->add_note( 'rendering logics (display conditions) dropped' );
+		}
+		if ( $opens_panel ) {
+			$node->add_note( 'off-canvas link dropped' );
+		}
 		return $node;
+	}
+
+	/**
+	 * Layout of a column whose elements stand side by side.
+	 *
+	 * @param array<string, string> $atts Column attributes.
+	 * @return array<string, mixed>
+	 */
+	private static function content_row( array $atts ): array {
+		$gap = trim( (string) ( $atts['column_gap'] ?? '' ) );
+		return array(
+			'layout'    => 'flex',
+			'direction' => 'row',
+			'justify'   => (string) ( $atts['align_content'] ?? 'flex-start' ),
+			'align'     => (string) ( $atts['valign_content'] ?? 'flex-start' ),
+			'wrap'      => (string) ( $atts['content_wrap'] ?? 'wrap' ),
+			'gap'       => self::with_unit( '' !== $gap ? $gap : '0' ),
+		);
+	}
+
+	/**
+	 * Level of a title: 0 for titles that are no headings (div, p, span).
+	 *
+	 * @param array<string, string> $atts Title attributes.
+	 */
+	public static function title_level( array $atts ): int {
+		$size = trim( (string) ( $atts['size'] ?? '1' ) );
+		return in_array( $size, array( 'div', 'p', 'span' ), true ) ? 0 : max( 1, min( 6, (int) $size ) );
+	}
+
+	/**
+	 * Color of the links in a title: their own, else the color of the title.
+	 *
+	 * @param array<string, string> $atts  Title attributes.
+	 * @param string                $inner Content.
+	 */
+	private function title_link_color( array $atts, string $inner ): string {
+		$has_link = 'on' === ( $atts['title_link'] ?? '' ) || str_contains( $inner, '<a ' );
+		$own      = trim( (string) ( $atts['link_color'] ?? '' ) );
+		$color    = '' !== $own ? $own : trim( (string) ( $atts['text_color'] ?? '' ) );
+		// Texts that are no headings: not in the site's color for links.
+		$color = '' === $color && 0 === self::title_level( $atts ) ? $this->options()->value( 'body_typography', 'color' ) : $color;
+		return $has_link && '' !== $color ? $this->options()->resolve( $color ) : '';
+	}
+
+	/**
+	 * A gradient of a title colors its letters, and only when it is turned on.
+	 * Core has no such setting: the letters get its first color.
+	 *
+	 * @param array<string, string> $atts   Title attributes.
+	 * @param StyleSet              $styles Styles.
+	 */
+	private function title_gradient( array $atts, StyleSet $styles ): void {
+		$styles->remove( 'base', 'color.gradient' );
+		$start = trim( (string) ( $atts['gradient_start_color'] ?? '' ) );
+		$is_on = 'yes' === ( $atts['gradient_font'] ?? '' );
+		if ( $is_on && '' !== $start ) {
+			$styles->set( 'base', 'color.text', $this->options()->resolve( $start ) );
+			$styles->add_effect( 'gradient', 'gradient on the letters' );
+		}
+	}
+
+	/**
+	 * A title with a size of its own shrinks on small screens like all titles in
+	 * Avada, unless it has own sizes there.
+	 *
+	 * @param StyleSet $styles Styles of the title.
+	 */
+	private function scale_heading( StyleSet $styles ): void {
+		$size     = (string) ( $styles->get( 'base' )['typography.fontSize'] ?? '' );
+		$has_more = isset( $styles->get( 'tablet' )['typography.fontSize'] ) || isset( $styles->get( 'mobile' )['typography.fontSize'] );
+		if ( '' === $size || $has_more ) {
+			return;
+		}
+		$options  = $this->options();
+		$smallest = (float) $options->value( 'typography_factor' ) * (float) $options->resolve( $options->value( 'body_typography', 'font-size' ) );
+		$styles->set( 'base', 'typography.fontSize', AvadaSiteStyles::responsive_size( $size, (float) $options->value( 'typography_sensitivity' ), $smallest, (float) $options->value( 'content_break_point' ) ) );
+	}
+
+	/**
+	 * Palette colors and text options in the style attributes of texts: WordPress
+	 * would strip the variables, and nothing defines them once Avada is gone.
+	 *
+	 * @param string $content Post content.
+	 */
+	private function resolve_inline_styles( string $content ): string {
+		$resolve = function ( array $found ): string {
+			$is_option = isset( $found[2] );
+			$value     = $this->options()->resolve( $is_option ? $this->options()->value( $found[1], $found[2] ) : $found[0] );
+			return str_replace( '"', "'", $value );
+		};
+		return (string) preg_replace_callback(
+			'/<[a-z][a-z0-9]*\s[^>]*style="[^"]*var\([^>]*>/i',
+			static fn( array $tag ): string => (string) preg_replace_callback( '/var\(\s*--(?:awb-color\d+|([a-z0-9_]+_typography)-([a-z-]+))\s*(?:,[^()]*)?\)/', $resolve, $tag[0] ),
+			$content
+		);
+	}
+
+	/**
+	 * Props of the core block that shows an element's dynamic data.
+	 *
+	 * @param string                              $type    Element type.
+	 * @param array<string, string>               $atts    Attributes.
+	 * @param array<string, array<string, mixed>> $dynamic Dynamic settings.
+	 * @return array<string, mixed>|null
+	 */
+	private function dynamic_props( string $type, array $atts, array $dynamic ): ?array {
+		$caption = 'image' === $type ? $this->look()->post_caption( $atts, $dynamic ) : null;
+		return $caption ?? AvadaDynamic::props( $type, $atts, $dynamic );
+	}
+
+	/**
+	 * Icon: class, and for custom icon sets the inline SVG with size, color and alignment.
+	 *
+	 * @param array<string, string> $atts Attributes.
+	 * @return array<string, mixed>
+	 */
+	private function icon_props( array $atts ): array {
+		$icon          = (string) ( $atts['icon'] ?? '' );
+		$this->icons ??= new AvadaIcons();
+		$svg           = $this->icons->svg( $icon );
+		if ( '' === $svg ) {
+			return array( 'icon' => $icon );
+		}
+		$globals  = $this->globals ?? new AvadaGlobals();
+		$defaults = $globals->icon_defaults();
+		$size     = (int) ( $atts['size'] ?? 0 );
+		$size     = $size > 0 ? $size : $defaults['size'];
+		$color    = $globals->resolve( (string) ( $atts['iconcolor'] ?? '' ) );
+		$circle   = $this->look()->icon_circle( $atts );
+		return array(
+			'icon'   => $icon,
+			'svg'    => $svg,
+			// Avada makes icons in a circle a little smaller.
+			'size'   => ( array() !== $circle ? round( $size * 0.88, 1 ) : $size ) . 'px',
+			'color'  => '' !== $color ? $color : $defaults['color'],
+			'circle' => $circle,
+			'align'  => (string) ( $atts['alignment'] ?? '' ),
+			'margin' => array_filter(
+				array(
+					'top'    => self::with_unit( (string) ( $atts['margin_top'] ?? '' ) ),
+					'right'  => self::with_unit( (string) ( $atts['margin_right'] ?? '' ) ),
+					'bottom' => self::with_unit( (string) ( $atts['margin_bottom'] ?? '' ) ),
+					'left'   => self::with_unit( (string) ( $atts['margin_left'] ?? '' ) ),
+				)
+			),
+		);
+	}
+
+	/**
+	 * Column width on tablet ('medium') or phone ('small'): the column's own
+	 * type_medium / type_small, else the global default (full width unless set
+	 * to inherit the desktop width).
+	 *
+	 * @param array<string, string> $atts    Column attributes.
+	 * @param string                $size    medium or small.
+	 * @param string                $desktop Desktop width (percent).
+	 */
+	private function viewport_width( array $atts, string $size, string $desktop ): string {
+		$fraction = trim( (string) ( $atts[ 'type_' . $size ] ?? '' ) );
+		if ( (float) ( $atts[ 'flex_grow_' . $size ] ?? 0 ) > 0 ) {
+			return '';
+		}
+		if ( '' === $fraction ) {
+			$fraction = ( $this->globals ?? new AvadaGlobals() )->column_width( $size );
+		}
+		if ( 'inherit_from_large' === $fraction ) {
+			return $desktop;
+		}
+		return $this->column_size( $atts, $fraction );
+	}
+
+	/**
+	 * Width of a column: a part of the row, or its size in px without the space
+	 * between the columns, which Avada counts in. '' where it takes what is left.
+	 *
+	 * @param array<string, string> $atts Column attributes.
+	 * @param string                $size Avada column type.
+	 */
+	private function column_size( array $atts, string $size ): string {
+		$is_pixels = (bool) preg_match( '/^\d+(\.\d+)?px$/', trim( $size ) );
+		if ( ! $is_pixels ) {
+			return self::fraction_to_percent( $size );
+		}
+		$spacing = trim( (string) ( $atts['flex_column_spacing'] ?? '' ) );
+		$spacing = '' !== $spacing ? $spacing : $this->options()->value( 'col_spacing' );
+		$counted = str_ends_with( $spacing, '%' ) ? 0.0 : (float) $spacing;
+		return max( 1.0, (float) $size - $counted ) . 'px';
 	}
 
 	/**
@@ -315,8 +859,22 @@ final class AvadaAdapter implements SourceAdapter {
 	 * @param array<string, string> $atts Attributes.
 	 */
 	private function is_spacer( array $atts ): bool {
-		$style = (string) ( $atts['style_type'] ?? '' );
+		$style = self::separator_style( $atts );
 		return '' === $style || 'none' === $style;
+	}
+
+	/**
+	 * Separator style; unset or default follows Global Options → Separator.
+	 *
+	 * @param array<string, string> $atts Attributes.
+	 */
+	private static function separator_style( array $atts ): string {
+		$style      = (string) ( $atts['style_type'] ?? '' );
+		$is_default = in_array( $style, array( '', 'default' ), true );
+		if ( ! $is_default ) {
+			return $style;
+		}
+		return (string) ( ( (array) get_option( 'fusion_options', array() ) )['separator_style_type'] ?? '' );
 	}
 
 	/**
@@ -357,55 +915,98 @@ final class AvadaAdapter implements SourceAdapter {
 		$children = (array) ( $item['children'] ?? array() );
 		switch ( $type ) {
 			case 'container':
-				return $this->container_props( $atts );
-			case 'column':
+				return (array) ( $item['box'] ?? array() ) + $this->container_props( $atts );
+			case 'columns':
 				return array(
-					'width'  => self::fraction_to_percent( (string) ( $atts['type'] ?? $atts['layout'] ?? '1_1' ) ),
-					'valign' => self::flex_to_valign( (string) ( $atts['align_self'] ?? '' ) ),
+					'gap'        => $this->column_gap( $atts, $children ),
+					'justify'    => self::row_justify( (string) ( $atts['row_justify'] ?? '' ) ),
+					'content_px' => (float) $this->options()->value( 'site_width' ),
+				);
+			case 'column':
+				$grows = (float) ( $atts['flex_grow'] ?? 0 ) > 0;
+				$width = $grows ? '' : $this->column_size( $atts, (string) ( $atts['type'] ?? $atts['layout'] ?? '1_1' ) );
+				return array(
+					'width'         => $width,
+					'valign'        => $this->column_valign( $atts ),
+					'inner_valign'  => $this->content_valign( $atts ),
+					'tablet_width'  => $this->viewport_width( $atts, 'medium', $width ),
+					'mobile_width'  => $this->viewport_width( $atts, 'small', $width ),
+					'picture_ratio' => array() === $children ? self::picture_ratio( (string) ( $atts['background_image'] ?? '' ) ) : '',
 				);
 			case 'heading':
 				$has_link = 'on' === ( $atts['title_link'] ?? '' );
 				return array(
-					'text'   => trim( $inner ),
-					'level'  => max( 1, min( 6, (int) ( $atts['size'] ?? 1 ) ) ),
-					'link'   => $has_link ? (string) ( $atts['link_url'] ?? '' ) : '',
-					'target' => (string) ( $atts['link_target'] ?? '' ),
+					'text'       => trim( $inner ),
+					'level'      => self::title_level( $atts ),
+					'link_color' => $this->title_link_color( $atts, $inner ),
+					'link'       => $has_link ? (string) ( $atts['link_url'] ?? '' ) : '',
+					'target'     => (string) ( $atts['link_target'] ?? '' ),
 				);
 			case 'text':
-				return array( 'html' => $inner );
+				if ( 'fusion_star_rating' === $tag ) {
+					$most = max( 1, min( 10, (int) ( $atts['maximum_rating'] ?? 5 ) ) );
+					$full = max( 0, min( $most, (int) round( (float) ( $atts['rating'] ?? 0 ) ) ) );
+					return array( 'html' => '<p>' . str_repeat( '★', $full ) . str_repeat( '☆', $most - $full ) . '</p>' );
+				}
+				if ( 'fusion_syntax_highlighter' === $tag ) {
+					return array( 'html' => '<pre><code>' . esc_html( html_entity_decode( self::maybe_base64( $inner ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) . '</code></pre>' );
+				}
+				// Avada keeps its 20px paragraph margin after the last paragraph unless the
+				// element sets its own bottom margin (fusion-text-no-margin).
+				$has_margin = '' !== trim( (string) ( $atts['margin_bottom'] ?? '' ) );
+				return array(
+					'html'            => $inner,
+					'trailing_margin' => $has_margin ? '' : '20px',
+				);
 			case 'image':
 				return $this->image_props( $atts, $inner );
 			case 'button':
+				$is_wide = 'yes' === ( $atts['stretch'] ?? '' );
 				return array(
 					'text'   => trim( wp_strip_all_tags( $inner ) ),
 					'url'    => (string) ( $atts['link'] ?? '' ),
 					'target' => (string) ( $atts['target'] ?? '' ),
-					'align'  => (string) ( $atts['alignment'] ?? '' ),
+					'align'  => $is_wide ? 'justify' : (string) ( $atts['alignment'] ?? '' ),
 				);
 			case 'icon':
-				return array( 'icon' => (string) ( $atts['icon'] ?? '' ) );
+				return $this->icon_props( $atts );
 			case 'list':
-				return array( 'items' => $this->child_htmls( $children ) );
+				$items = array( 'items' => $this->child_htmls( $children ) );
+				return 'fusion_checklist' === $tag ? $items + $this->checklist( $atts, $children ) : $items;
 			case 'spacer':
 			case 'divider':
-				return $this->separator_props( $atts );
+				return 'fusion_menu_anchor' === $tag ? array( 'height' => '0px' ) : $this->separator_props( $atts );
+			case 'popup':
+				return array( 'title' => (string) ( $atts['title'] ?? '' ) );
 			case 'video':
 				return $this->video_props( $tag, $atts, $inner );
 			case 'gallery':
+				$columns = (int) ( $atts['columns'] ?? 0 );
+				// Without own numbers Avada shows two columns on tablets and one on phones (three and two of six).
+				$is_six = 6 === $columns;
 				return array(
-					'columns' => (int) ( $atts['columns'] ?? 0 ),
-					'images'  => $this->gallery_images( $children ),
+					'columns'        => $columns,
+					'columns_tablet' => self::or_number( (int) ( $atts['columns_medium'] ?? 0 ), $is_six ? 3 : 2 ),
+					'columns_mobile' => self::or_number( (int) ( $atts['columns_small'] ?? 0 ), $is_six ? 2 : 1 ),
+					'images'         => $this->gallery_images( $children ),
+					'aspect_ratio'   => self::aspect_ratio( (string) ( $atts['aspect_ratio'] ?? '' ), (string) ( $atts['custom_aspect_ratio'] ?? '' ) ),
 				);
 			case 'tabs':
 			case 'accordion':
-				return array( 'items' => $this->child_items( $children ) );
+				$props = array( 'items' => $this->child_items( $children ) );
+				return 'fusion_accordion' === $tag ? $props + array( 'look' => $this->look()->accordion( $atts ) ) : $props;
 			case 'quote':
-				return array( 'items' => $this->testimonials( $children ) );
+				return array(
+					'items' => $this->testimonials( $children ),
+					'look'  => $this->look()->testimonials( $atts ),
+					'plain' => AvadaLook::NO_QUOTE_LOOK,
+				);
 			case 'feature_box':
 				return array(
 					'columns' => (int) ( $atts['columns'] ?? 1 ),
 					'level'   => max( 1, min( 6, (int) ( $atts['heading_size'] ?? 2 ) ) ),
-					'items'   => $this->content_boxes( $children ),
+					'items'   => $this->content_boxes( $children, (string) ( $atts['icon'] ?? '' ) ),
+					'look'    => $this->look()->boxes( $atts ),
 				);
 			case 'table':
 				return array( 'html' => $inner );
@@ -416,21 +1017,64 @@ final class AvadaAdapter implements SourceAdapter {
 				);
 			case 'social_links':
 				return $this->social_props( $atts );
+			case 'breadcrumbs':
+				return array( 'align' => (string) ( $atts['alignment'] ?? '' ) );
 			case 'post_grid':
 				return $this->blog_props( $atts );
+			case 'theme_element':
+				return AvadaTheme::props( $tag, $atts, $this->options(), $this->subject );
 			case 'raw_html':
+				if ( 'fusion_openstreetmap' === $tag ) {
+					return AvadaMaps::openstreetmap( $atts, $children );
+				}
 				return array( 'html' => self::maybe_base64( $inner ) );
 			case 'global':
 				return array( 'ref' => (int) ( $atts['id'] ?? 0 ) );
 			case 'form':
 				$form_id = (int) ( $atts['form_post_id'] ?? 0 );
 				return array(
-					'form_id' => $form_id,
-					'label'   => $form_id > 0 ? html_entity_decode( get_the_title( $form_id ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : '',
+					'form_id'    => $form_id,
+					'label'      => $form_id > 0 ? html_entity_decode( get_the_title( $form_id ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : '',
+					'definition' => AvadaForm::definition( $form_id ),
 				);
 			default:
 				return array( 'html' => $inner );
 		}
+	}
+
+	/**
+	 * Proportions of a background picture: on small screens Avada makes a
+	 * column without content as high as its picture.
+	 *
+	 * @param string $url Address of the picture.
+	 * @return string E.g. '1200/800', '' without a known picture.
+	 */
+	private static function picture_ratio( string $url ): string {
+		$id     = '' !== $url ? Media::id_for_url( $url ) : 0;
+		$data   = $id > 0 ? wp_get_attachment_metadata( $id ) : array();
+		$width  = (int) ( $data['width'] ?? 0 );
+		$height = (int) ( $data['height'] ?? 0 );
+		return $width > 0 && $height > 0 ? $width . '/' . $height : '';
+	}
+
+	/**
+	 * Avada image aspect ratio ('1-1', '16-9', custom: height in % of the
+	 * width) → CSS aspect ratio ('1', '16/9'); '' for none.
+	 *
+	 * @param string $ratio  Avada aspect_ratio.
+	 * @param string $custom Avada custom_aspect_ratio.
+	 */
+	public static function aspect_ratio( string $ratio, string $custom ): string {
+		$is_pair = (bool) preg_match( '/^(\d+)-(\d+)$/', $ratio, $found );
+		if ( $is_pair ) {
+			return $found[1] === $found[2] ? '1' : $found[1] . '/' . $found[2];
+		}
+		$is_custom = 'custom' === $ratio && is_numeric( $custom ) && (float) $custom > 0;
+		if ( ! $is_custom ) {
+			return '';
+		}
+		$share = round( 100 / (float) $custom, 3 );
+		return 1.0 === $share ? '1' : (string) $share;
 	}
 
 	/**
@@ -440,14 +1084,298 @@ final class AvadaAdapter implements SourceAdapter {
 	 * @return array<string, mixed>
 	 */
 	private function container_props( array $atts ): array {
-		$is_flex = 'flex' === ( $atts['type'] ?? '' );
+		// type="flex" only makes the row inside lay out its columns with flexbox (core/columns
+		// does that); the container itself stacks its rows at full width, like a plain group.
 		return array(
 			'label'      => (string) ( $atts['admin_label'] ?? '' ),
 			'full_width' => 'yes' === ( $atts['hundred_percent'] ?? '' ),
-			'layout'     => $is_flex ? 'flex' : 'legacy',
+			'layout'     => 'legacy',
 			'tag'        => (string) ( $atts['container_tag'] ?? 'div' ),
-			'valign'     => self::flex_to_valign( (string) ( $atts['flex_align_items'] ?? '' ) ),
+			'valign'     => self::container_valign( $atts ),
+			'link_color' => $this->options()->resolve( (string) ( $atts['link_color'] ?? '' ) ),
 		);
+	}
+
+	/**
+	 * Styles a top-level container needs besides its own settings: no side
+	 * padding where Avada has none (the block theme would add its own), and
+	 * the header background on the screens where a floating header is
+	 * part of the page: there Avada shows the header area behind it.
+	 *
+	 * @param array<string, string> $atts   Attributes.
+	 * @param StyleSet              $styles Styles.
+	 * @param array<string, bool>   $floats Screens (base, tablet, mobile) the container floats on.
+	 */
+	private function section_styles( array $atts, StyleSet $styles, array $floats ): void {
+		$base = $styles->get( 'base' );
+		foreach ( array( 'left', 'right' ) as $side ) {
+			$property = 'spacing.padding.' . $side;
+			if ( $this->is_flush && ! isset( $base[ $property ] ) ) {
+				$styles->set( 'base', $property, '0px' );
+			}
+		}
+		// Full height: as high as the window, or at least that.
+		$height    = (string) ( $atts['hundred_percent_height'] ?? '' );
+		$own       = trim( (string) ( $atts['min_height'] ?? '' ) );
+		$is_window = 'yes' === $height || ( 'min' === $height && '100%' === $own );
+		if ( $is_window ) {
+			$styles->set( 'base', 'dimensions.minHeight', '100vh' );
+		} elseif ( 'min' !== $height ) {
+			$styles->remove( 'base', 'dimensions.minHeight' );
+		}
+		$has_background = isset( $base['color.background'] ) || isset( $base['color.gradient'] ) || isset( $base['background.image'] );
+		$color          = $this->options()->color( 'header_bg_color' );
+		$floats_partly  = in_array( true, $floats, true ) && in_array( false, $floats, true );
+		if ( ! $floats_partly || $has_background || '' === $color ) {
+			return;
+		}
+		foreach ( $floats as $state => $floats_here ) {
+			$styles->set( $state, 'color.background', $floats_here ? 'transparent' : $color );
+		}
+	}
+
+	/**
+	 * Screens a container with absolute position floats on, over what follows
+	 * it: Avada's large, medium and small screens are the block
+	 * editor's desktop, tablet and phone.
+	 *
+	 * @param array<string, string> $atts Attributes.
+	 * @return array{floats?: array<string, bool>, z_index?: string}
+	 */
+	private static function floating( array $atts ): array {
+		$is_absolute = 'on' === ( $atts['absolute'] ?? '' );
+		if ( ! $is_absolute ) {
+			return array();
+		}
+		$devices = (string) ( $atts['absolute_devices'] ?? 'small,medium,large' );
+		$devices = array_map( 'trim', explode( ',', $devices ) );
+		$floats  = array(
+			'base'   => in_array( 'large', $devices, true ),
+			'tablet' => in_array( 'medium', $devices, true ),
+			'mobile' => in_array( 'small', $devices, true ),
+		);
+		if ( ! in_array( true, $floats, true ) ) {
+			return array();
+		}
+		$z_index = trim( (string) ( $atts['z_index'] ?? '' ) );
+		$has_z   = (bool) preg_match( '/^-?\d+$/', $z_index );
+		$props   = array( 'floats' => $floats );
+		if ( $has_z ) {
+			$props['z_index'] = $z_index;
+		}
+		return $props;
+	}
+
+	/**
+	 * Global Options.
+	 */
+	private function options(): AvadaOptions {
+		$this->globals = $this->globals ?? new AvadaGlobals();
+		$this->options = $this->options ?? AvadaOptions::load( $this->globals );
+		return $this->options;
+	}
+
+	/**
+	 * Looks of elements made of several parts.
+	 */
+	private function look(): AvadaLook {
+		return new AvadaLook( $this->options() );
+	}
+
+	/**
+	 * Hands the column spacing of a container down to its rows, and their
+	 * vertical placement on to the columns.
+	 *
+	 * @param string                           $tag      Shortcode tag.
+	 * @param array<string, string>            $atts     Attributes.
+	 * @param array<int, array<string, mixed>> $children Parsed children.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function with_spacing( string $tag, array $atts, array $children ): array {
+		$handed = match ( $tag ) {
+			'fusion_builder_container' => array(
+				'flex_column_spacing' => trim( (string) ( $atts['flex_column_spacing'] ?? '' ) ),
+				'row_align'           => (string) ( $atts['flex_align_items'] ?? '' ),
+				'row_justify'         => (string) ( $atts['flex_justify_content'] ?? '' ),
+			),
+			'fusion_builder_row'       => array(
+				'row_align'           => (string) ( $atts['row_align'] ?? '' ),
+				'flex_column_spacing' => trim( (string) ( $atts['flex_column_spacing'] ?? '' ) ),
+			),
+			default                    => array(),
+		};
+		if ( 'fusion_builder_row' === $tag && self::has_collapsed_menu( $children ) ) {
+			// Core menus collapse on phones only. On tablets the links are still
+			// there and need the room they have on the desktop.
+			foreach ( $children as $index => $child ) {
+				$children[ $index ]['atts']['type_medium'] = 'inherit_from_large';
+			}
+		}
+		foreach ( $children as $index => $child ) {
+			if ( '#text' !== $child['tag'] ) {
+				$children[ $index ]['atts'] = array_filter( $handed, static fn( string $value ): bool => '' !== $value ) + (array) $child['atts'];
+			}
+		}
+		return $children;
+	}
+
+	/**
+	 * Window width of a tablet in px, held upright.
+	 */
+	private const TABLET = 782;
+
+	/**
+	 * Whether one of several columns holds a horizontal menu that Avada already
+	 * collapses on tablets.
+	 *
+	 * @param array<int, array<string, mixed>> $columns Parsed columns.
+	 */
+	private static function has_collapsed_menu( array $columns ): bool {
+		$menus = array();
+		foreach ( $columns as $column ) {
+			foreach ( (array) ( $column['children'] ?? array() ) as $element ) {
+				$atts         = (array) ( $element['atts'] ?? array() );
+				$is_menu      = 'fusion_menu' === $element['tag'];
+				$is_row       = 'column' !== ( $atts['direction'] ?? 'row' );
+				$is_custom    = 'custom' === ( $atts['breakpoint'] ?? '' ) && (int) ( $atts['custom_breakpoint'] ?? 0 ) >= self::TABLET;
+				$is_collapsed = $is_custom || in_array( $atts['breakpoint'] ?? 'medium', array( 'medium', 'large' ), true );
+				if ( $is_menu && $is_row && $is_collapsed ) {
+					$menus[] = $element;
+				}
+			}
+		}
+		return array() !== $menus && count( $columns ) > 1;
+	}
+
+	/**
+	 * Where columns narrower than their row stand ('' = at its start).
+	 *
+	 * @param string $value Avada flex_justify_content.
+	 */
+	private static function row_justify( string $value ): string {
+		return match ( $value ) {
+			'center', 'space-around', 'space-evenly' => 'center',
+			'flex-end'                               => 'right',
+			'space-between'                          => 'space-between',
+			default                                  => '',
+		};
+	}
+
+	/**
+	 * Space between the columns of a row: the container's setting, none when
+	 * all columns turn it off, or the Global Option.
+	 *
+	 * @param array<string, string>            $atts    Row attributes.
+	 * @param array<int, array<string, mixed>> $columns Parsed columns.
+	 */
+	private function column_gap( array $atts, array $columns ): string {
+		$spacing = trim( (string) ( $atts['flex_column_spacing'] ?? '' ) );
+		$own     = self::own_gap( $columns );
+		if ( '' !== $own ) {
+			return $own;
+		}
+		if ( '' !== $spacing ) {
+			return self::with_unit( $spacing );
+		}
+		$spaced  = array_filter(
+			$columns,
+			static function ( array $column ): bool {
+				$is_last = 'true' === ( $column['atts']['last'] ?? '' );
+				$is_off  = in_array( (string) ( $column['atts']['spacing'] ?? '' ), array( 'no', '0' ), true );
+				return ! $is_last && ! $is_off;
+			}
+		);
+		$default = $this->options()->value( 'col_spacing' );
+		return array() === $spaced && count( $columns ) > 1 ? '0px' : self::with_unit( '' !== $default ? $default : '4%' );
+	}
+
+	/**
+	 * Space between columns that set the space at their sides themselves, if it
+	 * is the same between all of them.
+	 *
+	 * @param array<int, array<string, mixed>> $columns Parsed columns.
+	 */
+	private static function own_gap( array $columns ): string {
+		$columns = array_values( array_filter( $columns, static fn( array $column ): bool => '#text' !== $column['tag'] ) );
+		$gaps    = array();
+		foreach ( array_slice( $columns, 1 ) as $index => $column ) {
+			$before = self::side_space( (array) $columns[ $index ]['atts'], 'right' );
+			$after  = self::side_space( (array) $column['atts'], 'left' );
+			$unit   = 0.0 === (float) $before ? self::unit_of( $after ) : self::unit_of( $before );
+			$is_sum = null !== $before && null !== $after && in_array( self::unit_of( $after ), array( '', $unit ), true );
+			$gaps[] = $is_sum ? max( 0.0, (float) $before + (float) $after ) . ( '' !== $unit ? $unit : 'px' ) : '';
+		}
+		return 1 === count( array_unique( $gaps ) ) ? $gaps[0] : '';
+	}
+
+	/**
+	 * Own space at one side of a column, null when it has none.
+	 *
+	 * @param array<string, string> $atts Column attributes.
+	 * @param string                $side left or right.
+	 */
+	private static function side_space( array $atts, string $side ): ?string {
+		$value = trim( (string) ( $atts[ 'spacing_' . $side ] ?? '' ) );
+		return (bool) preg_match( '/^-?\d*\.?\d+(px|%)?$/', $value ) ? $value : null;
+	}
+
+	/**
+	 * Unit of a length ('' for plain numbers and zeros).
+	 *
+	 * @param string|null $value Length.
+	 */
+	private static function unit_of( ?string $value ): string {
+		return 0.0 === (float) $value ? '' : (string) preg_replace( '/^-?[\d.]+/', '', (string) $value );
+	}
+
+	/**
+	 * Vertical place of a column in its row. Content placed inside a stretched
+	 * column looks the same as a placed column, as long as the column has no background.
+	 *
+	 * @param array<string, string> $atts Column attributes.
+	 */
+	private function column_valign( array $atts ): string {
+		$own     = (string) ( $atts['align_self'] ?? '' );
+		$own     = in_array( $own, array( '', 'auto' ), true ) ? (string) ( $atts['row_align'] ?? '' ) : $own;
+		$placed  = self::flex_to_valign( $own );
+		$is_bare = ! self::has_box( $atts );
+		$is_lane = 'column' === ( $atts['content_layout'] ?? 'column' );
+		return '' === $placed && $is_bare && $is_lane ? self::flex_to_valign( (string) ( $atts['align_content'] ?? '' ) ) : $placed;
+	}
+
+	/**
+	 * Whether a column has a background or a border that shows how high it is.
+	 *
+	 * @param array<string, string> $atts Column attributes.
+	 */
+	private static function has_box( array $atts ): bool {
+		$lines = array_filter( array( 'top', 'right', 'bottom', 'left' ), static fn( string $side ): bool => (float) ( $atts[ 'border_sizes_' . $side ] ?? 0 ) > 0 );
+		return array() !== $lines || '' !== trim( (string) ( $atts['background_color'] ?? '' ) ) || '' !== trim( (string) ( $atts['background_image'] ?? '' ) );
+	}
+
+	/**
+	 * Vertical placement of the content inside a stretched column with a box.
+	 *
+	 * @param array<string, string> $atts Column attributes.
+	 */
+	private function content_valign( array $atts ): string {
+		$is_lane   = 'column' === ( $atts['content_layout'] ?? 'column' );
+		$is_placed = in_array( $this->column_valign( $atts ), array( 'top', 'center', 'bottom' ), true );
+		$is_center = 'yes' === ( $atts['center_content'] ?? '' );
+		$place     = $is_center ? 'center' : self::flex_to_valign( (string) ( $atts['align_content'] ?? '' ) );
+		$is_moved  = in_array( $place, array( 'center', 'bottom' ), true );
+		return $is_lane && $is_moved && ! $is_placed && self::has_box( $atts ) ? $place : '';
+	}
+
+	/**
+	 * Vertical placement of a container's content when it is taller than the
+	 * content: the row's align_content, else (stretch) the columns' flex_align_items.
+	 *
+	 * @param array<string, string> $atts Attributes.
+	 */
+	private static function container_valign( array $atts ): string {
+		$content = self::flex_to_valign( (string) ( $atts['align_content'] ?? '' ) );
+		return '' !== $content ? $content : self::flex_to_valign( (string) ( $atts['flex_align_items'] ?? '' ) );
 	}
 
 	/**
@@ -459,16 +1387,23 @@ final class AvadaAdapter implements SourceAdapter {
 	 */
 	private function image_props( array $atts, string $inner ): array {
 		[ $id, $size ] = array_pad( explode( '|', (string) ( $atts['image_id'] ?? '' ) ), 2, '' );
-		$lightbox      = 'yes' === ( $atts['lightbox'] ?? '' );
+		// Old contents hold a whole image tag instead of the address.
+		$tag      = new \WP_HTML_Tag_Processor( $inner );
+		$inner    = $tag->next_tag( array( 'tag_name' => 'img' ) ) ? (string) $tag->get_attribute( 'src' ) : $inner;
+		$lightbox = 'yes' === ( $atts['lightbox'] ?? '' );
+		$has_text = ! in_array( $atts['caption_style'] ?? 'off', array( '', 'off' ), true );
+		$captions = $has_text ? array( (string) ( $atts['caption_title'] ?? '' ), (string) ( $atts['caption_text'] ?? '' ) ) : array();
 		return array(
-			'id'      => (int) $id,
-			'size'    => $size,
-			'url'     => trim( wp_strip_all_tags( $inner ) ),
-			'alt'     => (string) ( $atts['alt'] ?? '' ),
-			'caption' => (string) ( $atts['caption_text'] ?? '' ),
-			'link'    => $lightbox ? 'media' : (string) ( $atts['link'] ?? '' ),
-			'target'  => (string) ( $atts['linktarget'] ?? '' ),
-			'align'   => (string) ( $atts['align'] ?? '' ),
+			'id'        => (int) $id,
+			'size'      => $size,
+			'url'       => trim( wp_strip_all_tags( $inner ) ),
+			'alt'       => (string) ( $atts['alt'] ?? '' ),
+			'caption'   => implode( '<br>', array_filter( array_map( 'trim', $captions ) ) ),
+			'ratio'     => self::aspect_ratio( (string) ( $atts['aspect_ratio'] ?? '' ), (string) ( $atts['custom_aspect_ratio'] ?? '' ) ),
+			'link'      => $lightbox ? 'media' : (string) ( $atts['link'] ?? '' ),
+			'target'    => (string) ( $atts['linktarget'] ?? '' ),
+			'align'     => (string) ( $atts['align'] ?? '' ),
+			'max_width' => (string) ( $atts['max_width'] ?? '' ),
 		);
 	}
 
@@ -483,11 +1418,16 @@ final class AvadaAdapter implements SourceAdapter {
 		$bottom = (string) ( $atts['bottom_margin'] ?? '' );
 		$height = '' !== $top ? $top : $bottom;
 		$color  = (string) ( $atts['sep_color'] ?? $atts['backgroundcolor'] ?? '' );
+		// Two margins of an invisible line add up to one empty space.
+		$is_pair = self::is_pixels( $top ) && self::is_pixels( $bottom );
+		$height  = $is_pair ? (string) ( (float) $top + (float) $bottom ) : $height;
 		return array(
-			'height' => '' !== $height ? self::with_unit( $height ) : '',
-			'color'  => ( $this->globals ?? new AvadaGlobals() )->resolve( $color ),
-			'style'  => (string) ( $atts['style_type'] ?? '' ),
-		);
+			'margin_top'    => '' !== $top ? self::with_unit( $top ) : '',
+			'margin_bottom' => '' !== $bottom ? self::with_unit( $bottom ) : '',
+			'height'        => '' !== $height ? self::with_unit( $height ) : '',
+			'color'         => ( $this->globals ?? new AvadaGlobals() )->resolve( $color ),
+			'style'         => self::separator_style( $atts ),
+		) + $this->look()->separator( $atts );
 	}
 
 	/**
@@ -559,6 +1499,9 @@ final class AvadaAdapter implements SourceAdapter {
 	private function social_props( array $atts ): array {
 		$links   = array();
 		$unknown = array();
+		// Avada shows the icons in its own order, whatever the order of the settings.
+		$first = array_flip( array( 'facebook', 'twitch', 'twitter', 'bluesky', 'threads', 'mastodon', 'instagram', 'tiktok', 'youtube', 'linkedin', 'dribbble', 'rss', 'pinterest', 'flickr', 'vimeo', 'tumblr' ) );
+		$atts  = array_replace( array_intersect_key( $first, $atts ), $atts );
 		foreach ( $atts as $key => $value ) {
 			$value      = trim( $value );
 			$has_value  = '' !== $value;
@@ -576,7 +1519,118 @@ final class AvadaAdapter implements SourceAdapter {
 		return array(
 			'links'   => $links,
 			'unknown' => $unknown,
+		) + $this->social_look( $atts );
+	}
+
+	/**
+	 * Colors, size and alignment of social icons.
+	 *
+	 * @param array<string, string> $atts Attributes.
+	 * @return array<string, mixed>
+	 */
+	private function social_look( array $atts ): array {
+		$options  = $this->options();
+		$setting  = static fn( string $key, string $option ): string => '' !== trim( (string) ( $atts[ $key ] ?? '' ) ) ? trim( (string) $atts[ $key ] ) : $options->value( $option );
+		$box      = $options->resolve( $setting( 'box_colors', 'social_links_box_color' ) );
+		$is_clear = in_array( $box, array( '', 'transparent', 'rgba(255,255,255,0)' ), true );
+		// Without an own setting the Global Option turns boxes on; see-through ones then take no space.
+		$own      = (string) ( $atts['icons_boxed'] ?? '' );
+		$is_boxed = '' !== $own ? 'yes' === $own : ! $is_clear && in_array( $options->value( 'social_links_boxed' ), array( '1', 'yes' ), true );
+		$is_brand = 'brand' === $setting( 'color_type', 'social_links_color_type' );
+		$size     = (int) $setting( 'font_size', 'social_links_font_size' );
+		$has_box  = $is_boxed && ! $is_clear;
+		$padding  = $is_boxed ? (int) $setting( 'box_padding_top', 'social_links_boxed_padding' ) : 0;
+		// Several colors (one per icon) have no counterpart; the first one is used.
+		$icon      = $options->resolve( explode( '|', $setting( 'icon_colors', 'social_links_icon_color' ) )[0] );
+		$at_tablet = (string) ( $atts['alignment_medium'] ?? '' );
+		$at_mobile = (string) ( $atts['alignment_small'] ?? '' );
+		return array(
+			'look'         => $is_boxed && ! $is_clear ? 'boxed' : 'plain',
+			'align_tablet' => $at_tablet,
+			'align_mobile' => $at_mobile,
+			'glyph'        => $size,
+			'icon'         => $is_brand ? '' : $icon,
+			'box'          => $is_brand || ! $has_box ? '' : $options->resolve( explode( '|', $box )[0] ),
+			'size'         => $size > 0 ? $size + ( $has_box ? 2 * $padding : 0 ) : 0,
+			'radius'       => $has_box ? self::corner( $setting( 'icons_boxed_radius', 'social_links_boxed_radius' ) ) : '',
+			// Icons have 10px around them, boxes 5px, plus the padding of a box that cannot be seen.
+			'gap'          => ( $is_boxed ? 10 + ( $has_box ? 0 : 2 * $padding ) : 20 ) . 'px',
+			'align'        => (string) ( $atts['alignment'] ?? '' ),
 		);
+	}
+
+	/**
+	 * Icons of a checklist: each item's own icon or the list's, in a
+	 * box as high as a line (1.7 times the item size), with a circle behind
+	 * it when the list has one; the text starts 0.7 sizes after the box.
+	 * Numbered lists keep their numbers.
+	 *
+	 * @param array<string, string>            $atts     Attributes.
+	 * @param array<int, array<string, mixed>> $children Tree children.
+	 * @return array<string, mixed>
+	 */
+	private function checklist( array $atts, array $children ): array {
+		if ( 'numbered' === ( $atts['type'] ?? '' ) ) {
+			return array( 'ordered' => true );
+		}
+		$options       = $this->options();
+		$setting       = static fn( string $key, string $option ): string => '' !== trim( (string) ( $atts[ $key ] ?? '' ) ) ? trim( (string) $atts[ $key ] ) : $options->value( $option );
+		$this->icons ??= new AvadaIcons();
+		$own           = (string) ( $atts['icon'] ?? '' );
+		$own           = '' !== $own ? $own : 'awb-icon-check';
+		$icons         = array();
+		foreach ( $this->child_elements( $children ) as $child ) {
+			$icon = trim( (string) ( $child['atts']['icon'] ?? '' ) );
+			$icon = '' !== $icon ? $icon : $own;
+			$svg  = $this->icons->svg( $icon );
+			// Avada's own check mark comes from its icon font.
+			$icons[] = '' === $svg && str_contains( $icon, 'awb-icon-check' ) ? $this->icons->svg( 'fa-check fas' ) : $svg;
+		}
+		$size = strtolower( $setting( 'size', 'checklist_item_size' ) );
+		$size = match ( $size ) {
+			''       => '16px',
+			'small'  => '13px',
+			'medium' => '18px',
+			'large'  => '40px',
+			default  => is_numeric( $size ) ? $size . 'px' : $size,
+		};
+		$is_px  = str_ends_with( $size, 'px' );
+		$times  = static fn( float $factor ): string => $is_px ? round( (float) $size * $factor, 2 ) . 'px' : 'calc(' . $size . ' * ' . $factor . ')';
+		$circle = in_array( $setting( 'circle', 'checklist_circle' ), array( '1', 'yes' ), true );
+		return array(
+			'icons'     => $icons,
+			'icon_look' => array(
+				'size'   => $circle ? $times( 0.88 ) : $size,
+				'box'    => $times( 1.7 ),
+				'gap'    => $times( 0.7 ),
+				'color'  => $options->resolve( $setting( 'iconcolor', 'checklist_icons_color' ) ),
+				'circle' => $circle ? $options->resolve( $setting( 'circlecolor', 'checklist_circle_color' ) ) : '',
+				'valign' => 'top',
+			),
+		);
+	}
+
+	/**
+	 * A number, or the fallback when it is not set (0).
+	 *
+	 * @param int $value    Number.
+	 * @param int $fallback Fallback.
+	 */
+	private static function or_number( int $value, int $fallback ): int {
+		return $value > 0 ? $value : $fallback;
+	}
+
+	/**
+	 * A corner radius as CSS: "round" is a circle, a bare number pixels.
+	 *
+	 * @param string $radius Avada radius.
+	 */
+	private static function corner( string $radius ): string {
+		$radius = trim( $radius );
+		if ( 'round' === $radius ) {
+			return '50%';
+		}
+		return is_numeric( $radius ) ? $radius . 'px' : $radius;
 	}
 
 	/**
@@ -590,7 +1644,7 @@ final class AvadaAdapter implements SourceAdapter {
 		$is_mail = in_array( $network, array( 'email', 'mail' ), true );
 		if ( ! $is_mail ) {
 			return array(
-				'service' => $network,
+				'service' => 'twitter' === $network ? 'x' : $network,
 				'url'     => $value,
 			);
 		}
@@ -609,6 +1663,37 @@ final class AvadaAdapter implements SourceAdapter {
 	 */
 	private function child_elements( array $children ): array {
 		return array_values( array_filter( $children, static fn( array $child ): bool => '#text' !== $child['tag'] ) );
+	}
+
+	/**
+	 * Whether tabs, toggles or boxes hold elements of their own, not just text.
+	 *
+	 * @param array<int, array<string, mixed>> $children Tree children.
+	 */
+	private function has_nested_elements( array $children ): bool {
+		foreach ( $this->child_elements( $children ) as $child ) {
+			if ( array() !== $this->child_elements( (array) ( $child['children'] ?? array() ) ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The contents of tabs, toggles or boxes, one plain container each.
+	 *
+	 * @param array<int, array<string, mixed>> $children Tree children.
+	 * @param SourceInfo                       $source   Source of the element.
+	 * @param string                           $path     Path of the element.
+	 * @return array<int, Node>
+	 */
+	private function item_nodes( array $children, SourceInfo $source, string $path ): array {
+		$nodes = array();
+		foreach ( $this->child_elements( $children ) as $index => $child ) {
+			$here    = $path . '/' . $index;
+			$nodes[] = new Node( 'container', $source, array( 'layout' => 'legacy' ), children: $this->nodes( (array) ( $child['children'] ?? array() ), $here ), raw: $child, path: $here );
+		}
+		return $nodes;
 	}
 
 	/**
@@ -649,10 +1734,16 @@ final class AvadaAdapter implements SourceAdapter {
 		$items = array();
 		foreach ( $this->child_elements( $children ) as $child ) {
 			$atts    = (array) $child['atts'];
-			$parts   = array_filter( array( (string) ( $atts['name'] ?? '' ), (string) ( $atts['company'] ?? '' ) ) );
+			$name    = (string) ( $atts['name'] ?? '' );
+			$parts   = array_filter( array( '' !== $name ? '<strong>' . $name . '</strong>' : '', (string) ( $atts['company'] ?? '' ) ) );
+			$image   = 'image' === ( $atts['avatar'] ?? '' ) ? (string) ( $atts['image'] ?? '' ) : '';
 			$items[] = array(
-				'html' => (string) ( $child['inner'] ?? '' ),
-				'cite' => implode( ', ', $parts ),
+				'html'         => (string) ( $child['inner'] ?? '' ),
+				'cite'         => implode( ', ', $parts ),
+				'image_url'    => $image,
+				'image_id'     => '' !== $image ? explode( '|', (string) ( $atts['image_id'] ?? '' ) )[0] : '',
+				'image_width'  => self::with_unit( (string) ( $atts['avatar_size'] ?? '' ) ),
+				'image_radius' => 'round' === ( $atts['image_border_radius'] ?? '' ) ? '50%' : self::with_unit( (string) ( $atts['image_border_radius'] ?? '' ) ),
 			);
 		}
 		return $items;
@@ -662,20 +1753,25 @@ final class AvadaAdapter implements SourceAdapter {
 	 * Content boxes: title, text, image, link.
 	 *
 	 * @param array<int, array<string, mixed>> $children Tree children.
+	 * @param string                           $icon     Icon of boxes without an own one.
 	 * @return array<int, array<string, mixed>>
 	 */
-	private function content_boxes( array $children ): array {
-		$items = array();
+	private function content_boxes( array $children, string $icon = '' ): array {
+		$items         = array();
+		$this->icons ??= new AvadaIcons();
 		foreach ( $this->child_elements( $children ) as $child ) {
 			$atts         = (array) $child['atts'];
 			[ $image_id ] = explode( '|', (string) ( $atts['image_id'] ?? '' ) );
 			$link         = (string) ( $atts['link'] ?? '' );
+			$own_icon     = (string) ( $atts['icon'] ?? '' );
+			$own_icon     = '' !== $own_icon ? $own_icon : $icon;
 			$items[]      = array(
 				'title'     => (string) ( $atts['title'] ?? '' ),
 				'html'      => (string) ( $child['inner'] ?? '' ),
 				'image_id'  => (int) $image_id,
 				'image_url' => (string) ( $atts['image'] ?? '' ),
-				'icon'      => (string) ( $atts['icon'] ?? '' ),
+				'icon'      => $own_icon,
+				'icon_svg'  => $this->icons->svg( $own_icon ),
 				'link'      => $link,
 				'link_text' => '' !== $link ? (string) ( $atts['linktext'] ?? '' ) : '',
 				'target'    => (string) ( $atts['linktarget'] ?? '' ),
@@ -693,11 +1789,13 @@ final class AvadaAdapter implements SourceAdapter {
 	private function gallery_images( array $children ): array {
 		$images = array();
 		foreach ( $this->child_elements( $children ) as $child ) {
-			$atts          = (array) $child['atts'];
-			[ $id, $size ] = array_pad( explode( '|', (string) ( $atts['image_id'] ?? '' ) ), 2, '' );
-			$images[]      = array(
-				'id'     => (int) $id,
-				'size'   => $size,
+			$atts = (array) $child['atts'];
+			// The size saved with the image (often "medium") is only the picker's choice: Avada's gallery
+			// fills its column and loads a fitting file (sizes="auto"), so the large size matches best.
+			$id       = (int) explode( '|', (string) ( $atts['image_id'] ?? '' ) )[0];
+			$images[] = array(
+				'id'     => $id,
+				'size'   => 'large',
 				'url'    => (string) ( $atts['image'] ?? '' ),
 				'alt'    => (string) ( $atts['alt'] ?? '' ),
 				'link'   => (string) ( $atts['link'] ?? '' ),
@@ -726,6 +1824,15 @@ final class AvadaAdapter implements SourceAdapter {
 	 *
 	 * @param string $value Value.
 	 */
+	private static function is_pixels( string $value ): bool {
+		return (bool) preg_match( '/^-?\d+(\.\d+)?(px)?$/', trim( $value ) );
+	}
+
+	/**
+	 * Adds px to a plain number.
+	 *
+	 * @param string $value Value.
+	 */
 	private static function with_unit( string $value ): string {
 		$value       = trim( $value );
 		$is_unitless = (bool) preg_match( '/^-?\d+(\.\d+)?$/', $value );
@@ -733,22 +1840,47 @@ final class AvadaAdapter implements SourceAdapter {
 	}
 
 	/**
-	 * Page-level settings (D24).
+	 * Whether Avada shows no page title: the title bar is off or hidden, or
+	 * its text is off. The page's options win over Global Options unless set
+	 * to default.
+	 *
+	 * @param array<string, mixed> $options Page options (_fusion).
+	 * @param array<string, mixed> $site  Global Options (fusion_options).
+	 */
+	public static function hides_title( array $options, array $site ): bool {
+		$title_bar   = (string) ( $options['page_title_bar'] ?? '' );
+		$bar_default = in_array( $title_bar, array( '', 'default' ), true );
+		$title_bar   = $bar_default ? (string) ( $site['page_title_bar'] ?? '' ) : $title_bar;
+		$text        = (string) ( $options['page_title_bar_text'] ?? '' );
+		$text_global = in_array( $text, array( '', 'default' ), true );
+		$site_text   = (string) ( $site['page_title_bar_text'] ?? '1' );
+		$text_on     = $text_global ? ! in_array( $site_text, array( '0', '' ), true ) : 'no' !== $text;
+		$bar_off     = in_array( $title_bar, array( 'no', 'hide' ), true );
+		return $bar_off || ! $text_on;
+	}
+
+	/**
+	 * Page-level settings.
 	 *
 	 * @param \WP_Post $post Post.
 	 * @return array<string, mixed>
 	 */
 	private function page_settings( \WP_Post $post ): array {
-		$options   = (array) get_post_meta( $post->ID, '_fusion', true );
-		$template  = (string) get_post_meta( $post->ID, '_wp_page_template', true );
-		$css       = (string) get_post_meta( $post->ID, '_fusion_builder_custom_css', true );
-		$settings  = array(
+		$options     = (array) get_post_meta( $post->ID, '_fusion', true );
+		$template    = (string) get_post_meta( $post->ID, '_wp_page_template', true );
+		$css         = (string) get_post_meta( $post->ID, '_fusion_builder_custom_css', true );
+		$settings    = array(
 			'template'   => $template,
 			'custom_css' => trim( $css ),
 		);
-		$title_bar = (string) ( $options['page_title_bar'] ?? '' );
-		if ( 'no' === $title_bar || 'hide' === $title_bar ) {
+		$has_own_bar = ( new AvadaTitleBar( $post, $this->options() ) )->is_shown();
+		if ( $has_own_bar || self::hides_title( $options, (array) get_option( 'fusion_options', array() ) ) ) {
 			$settings['hide_title'] = true;
+		}
+		// Avada never shows the featured image above the content of a 100% width page.
+		if ( self::FULL_WIDTH_TEMPLATE === $template ) {
+			$settings['full_width']          = true;
+			$settings['hide_featured_image'] = true;
 		}
 		foreach ( array( 'sidebar_position', 'main_padding', 'display_header', 'display_footer', 'page_bg_color', 'page_bg' ) as $key ) {
 			$value  = $options[ $key ] ?? '';
@@ -766,6 +1898,15 @@ final class AvadaAdapter implements SourceAdapter {
 	 * @param string $fraction Avada column type.
 	 */
 	public static function fraction_to_percent( string $fraction ): string {
+		$is_percent = (bool) preg_match( '/^\d+(\.\d+)?%?$/', trim( $fraction ) );
+		if ( $is_percent ) {
+			return (float) $fraction . '%';
+		}
+		// "calc( 12.54% - … )": the width less the space around the column.
+		$is_sum = 1 === preg_match( '/^calc\(\s*(\d+(?:\.\d+)?)%/', trim( $fraction ), $sum );
+		if ( $is_sum ) {
+			return (float) $sum[1] . '%';
+		}
 		$matched = preg_match( '/^(\d+)_(\d+)$/', $fraction, $parts );
 		if ( ! $matched || 0 === (int) $parts[2] ) {
 			return '';
@@ -788,5 +1929,127 @@ final class AvadaAdapter implements SourceAdapter {
 		$decoded  = base64_decode( $trimmed, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Avada stores fusion_code as base64.
 		$is_valid = false !== $decoded && mb_check_encoding( $decoded, 'UTF-8' );
 		return $is_valid ? $decoded : $content;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * Spec list checked with `inventory avada --discover` on Avada 7.17
+	 * (adds awb_critical_css, fusion_tb_category and fusionredux).
+	 */
+	public function inventory(): Inventory {
+		return new Inventory(
+			'avada',
+			array(
+				Inventory::POST_META  => array( 'prefixes' => array( '_fusion', 'fusion_', 'avada_', '_avada', 'awb_', '_awb', 'pyre_', 'sbg_selected_sidebar' ) ),
+				Inventory::OPTIONS    => array( 'prefixes' => array( 'fusion_', 'fusion-', '_fusion', 'avada_', 'avada-', '_avada', 'awb_', '_awb' ) ),
+				Inventory::USER_META  => array( 'prefixes' => array( 'fusion_', '_fusion', 'avada_', '_avada', 'awb_', '_awb' ) ),
+				Inventory::CRON       => array( 'prefixes' => array( 'fusion_', 'avada_', 'awb_' ) ),
+				Inventory::POST_TYPES => array( 'exact' => array( 'fusion_template', 'fusion_element', 'fusion_tb_layout', 'fusion_tb_section', 'fusion_form', 'awb_off_canvas', 'slide', 'fusion_icons' ) ),
+				Inventory::TAXONOMIES => array( 'exact' => array( 'element_category', 'template_category', 'slide-page', 'fusion_tb_category' ) ),
+				Inventory::TABLES     => array( 'exact' => array( 'fusion_forms', 'fusion_form_submissions', 'fusion_form_entries', 'fusion_form_fields', 'awb_critical_css' ) ),
+				Inventory::FILES      => array( 'exact' => array( 'fusion-styles', 'fusion-scripts', 'fusion-icons', 'fusion-gfonts', 'fusionredux' ) ),
+			),
+			array(
+				Inventory::POST_META  => array( 'fusion', 'avada', 'awb', 'pyre', 'sbg_' ),
+				Inventory::OPTIONS    => array( 'fusion', 'avada', 'awb', '_fusion', '_avada', '_awb' ),
+				Inventory::USER_META  => array( 'fusion', 'avada', 'awb' ),
+				Inventory::CRON       => array( 'fusion', 'avada', 'awb' ),
+				Inventory::POST_TYPES => array( 'fusion', 'avada', 'awb' ),
+				Inventory::TAXONOMIES => array( 'fusion', 'avada', 'awb', 'portfolio_', 'faq_' ),
+				Inventory::TABLES     => array( 'fusion', 'avada', 'awb' ),
+				Inventory::FILES      => array( 'fusion', 'avada', 'awb' ),
+			),
+			array(
+				Inventory::POST_TYPES => array( 'avada_portfolio', 'avada_faq' ),
+				Inventory::TAXONOMIES => array( 'portfolio_category', 'portfolio_skills', 'portfolio_tags', 'faq_category' ),
+			),
+			array(),
+			array( 'fusion_forms', 'fusion_form_submissions', 'fusion_form_entries', 'fusion_form_fields' )
+		);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function breakpoints(): array {
+		return ( $this->globals ?? new AvadaGlobals() )->breakpoints();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function css_variables(): array {
+		return ( $this->globals ?? new AvadaGlobals() )->variables();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * Global Options → Custom CSS.
+	 */
+	public function site_css(): array {
+		$options = (array) get_option( 'fusion_options', array() );
+		$css     = trim( (string) ( $options['custom_css'] ?? '' ) );
+		return '' !== $css ? array( $css ) : array();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * From Avada's Global Options (palette and typography sets resolved).
+	 */
+	public function site_styles(): array {
+		return AvadaSiteStyles::from_options( (array) get_option( 'fusion_options', array() ), $this->globals ?? new AvadaGlobals() );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @param array<int, int> $post_ids Post IDs.
+	 */
+	public function fonts( array $post_ids ): FontUsage {
+		$usage = new FontUsage();
+		AvadaFonts::collect_options( (array) get_option( 'fusion_options', array() ), $usage );
+		foreach ( TemplatePosts::with( $this->template_post_types(), $post_ids ) as $post_id ) {
+			$post = get_post( $post_id );
+			if ( $post instanceof \WP_Post ) {
+				AvadaFonts::collect_content( $post->post_content, $usage );
+			}
+		}
+		return $usage;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function local_fonts(): array {
+		return AvadaFonts::local( (array) get_option( 'fusion_options', array() ) );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * Global Options → Page Content Padding; a page can set its own.
+	 *
+	 * @param \WP_Post|null $post Page, or null for the site's value.
+	 */
+	public function content_padding( ?\WP_Post $post = null ): array {
+		$own     = null !== $post ? (array) ( ( (array) get_post_meta( $post->ID, '_fusion', true ) )['main_padding'] ?? array() ) : array();
+		$padding = array();
+		foreach ( array( 'top', 'bottom' ) as $side ) {
+			$value            = trim( (string) ( $own[ $side ] ?? '' ) );
+			$value            = '' !== $value ? $value : $this->options()->value( 'main_padding', $side );
+			$padding[ $side ] = self::with_unit( '' !== $value ? $value : '0' );
+		}
+		$is_empty = array() === array_filter( $padding, static fn( string $value ): bool => 0.0 !== (float) $value );
+		return $is_empty ? array() : $padding;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function theme_parts(): array {
+		return AvadaThemeParts::collect();
 	}
 }

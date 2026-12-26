@@ -1,6 +1,6 @@
 <?php
 /**
- * Decides which style values a target block keeps (D7, D22, D48).
+ * Decides which style values a target block keeps.
  *
  * @package ByeByeBuilder
  */
@@ -11,6 +11,7 @@ namespace ByeByeBuilder\Map;
 
 use ByeByeBuilder\Capabilities\Capabilities;
 use ByeByeBuilder\IR\Node;
+use ByeByeBuilder\Pro;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -18,6 +19,12 @@ defined( 'ABSPATH' ) || exit;
  * A style value is kept only if the target block declares support for it.
  */
 final class StyleAnalyzer {
+
+	/**
+	 * Effects ByeByeBuilder Pro converts; without it they are noted
+	 * “Needs ByeByeBuilder Pro”.
+	 */
+	public const PRO_EFFECTS = array( 'animation', 'hover_animation', 'hover' );
 
 	/**
 	 * StyleSet property prefix → [ support paths (any), report label ].
@@ -43,8 +50,13 @@ final class StyleAnalyzer {
 		'border.style'              => array( array( array( '__experimentalBorder', 'style' ), array( 'border', 'style' ) ), 'border' ),
 		'border'                    => array( array( array( '__experimentalBorder', 'width' ), array( 'border', 'width' ) ), 'border' ),
 		'dimensions.minHeight'      => array( array( array( 'dimensions', 'minHeight' ) ), 'min height' ),
+		'background.gradient'       => array( array( array( 'background', 'gradient' ) ), 'gradient' ),
+		'background.attachment'     => array( array( array( 'background', 'backgroundImage' ) ), 'fixed background' ),
+		'background.blendMode'      => array( array(), 'background blend mode' ),
+		'background.video'          => array( array(), 'background video' ),
 		'background'                => array( array( array( 'background', 'backgroundImage' ) ), 'background image' ),
 		'shadow'                    => array( array( array( 'shadow' ) ), 'box shadow' ),
+		'layout'                    => array( array(), 'element width' ),
 	);
 
 	/**
@@ -64,7 +76,13 @@ final class StyleAnalyzer {
 		$type    = \WP_Block_Type_Registry::get_instance()->get_registered( $block );
 		$dropped = array();
 		$base    = $node->styles->get( 'base' );
+		// Over an image the overlay layer always converts: a cover or an inner group.
+		$has_overlay = CoreBuilders::has_overlay( $node );
 		foreach ( array_keys( $base ) as $property ) {
+			$is_overlay = $has_overlay && 'background.gradient' === $property;
+			if ( $is_overlay ) {
+				continue;
+			}
 			[ $supported, $label ] = self::support( $type, $block, $property, $caps );
 			if ( ! $supported ) {
 				$dropped[ $label ] = null;
@@ -86,8 +104,22 @@ final class StyleAnalyzer {
 		if ( array() !== $node->styles->get( 'hover' ) ) {
 			$dropped['hover styles'] = null;
 		}
-		foreach ( $node->styles->effects() as $label ) {
-			$dropped[ $label ] = null;
+		/**
+		 * Effect keys an extension converts itself, so they are not reported as
+		 * dropped (e.g. ByeByeBuilder Pro's animations).
+		 *
+		 * @param string[] $effects Effect keys (StyleSet::add_effect()).
+		 */
+		$handled = (array) apply_filters( 'byebyebuilder_handled_effects', array() );
+		foreach ( $node->styles->effects() as $key => $label ) {
+			$is_handled = in_array( $key, $handled, true );
+			if ( $is_handled ) {
+				continue;
+			}
+			$is_pro_effect          = in_array( $key, self::PRO_EFFECTS, true );
+			$needs_pro              = $is_pro_effect && ! Pro::is_active();
+			$full_label             = $needs_pro ? $label . ' (' . Pro::NOTE . ')' : $label;
+			$dropped[ $full_label ] = null;
 		}
 		$has_css      = '' !== $node->styles->custom_css();
 		$supports_css = $caps->has_feature( 'block_custom_css' );
@@ -108,7 +140,7 @@ final class StyleAnalyzer {
 	}
 
 	/**
-	 * Dropped visibility rules (D22).
+	 * Dropped visibility rules.
 	 *
 	 * @param Node         $node Node.
 	 * @param Capabilities $caps Capabilities.
@@ -130,6 +162,28 @@ final class StyleAnalyzer {
 			$out[ 'hide on ' . $device ] = 'feature:viewport_visibility';
 		}
 		return $out;
+	}
+
+	/**
+	 * The custom color attribute of a block without color support (core/navigation
+	 * keeps its colors in customTextColor / customBackgroundColor), else ''.
+	 *
+	 * @param \WP_Block_Type|null $type     Block type.
+	 * @param string              $property StyleSet property.
+	 */
+	public static function color_attribute( ?\WP_Block_Type $type, string $property ): string {
+		$attribute = match ( $property ) {
+			'color.text'       => 'customTextColor',
+			'color.background' => 'customBackgroundColor',
+			default            => '',
+		};
+		if ( '' === $attribute || null === $type ) {
+			return '';
+		}
+		$kind          = substr( $property, strlen( 'color.' ) );
+		$has_support   = self::has_support( (array) $type->supports, array( 'color', $kind ) );
+		$has_attribute = isset( $type->attributes[ $attribute ] );
+		return ! $has_support && $has_attribute ? $attribute : '';
 	}
 
 	/**
@@ -167,8 +221,12 @@ final class StyleAnalyzer {
 			return array( false, $property );
 		}
 		[ $paths, $label ] = $rule;
-		$is_text_align     = 'typography.textAlign' === $property;
-		$has_align_attr    = in_array( $block, self::TEXT_ALIGN_ATTRIBUTE, true );
+		$is_cover_style    = 'core/cover' === $block && in_array( $property, CoreBuilders::cover_styles( $caps ), true );
+		if ( $is_cover_style ) {
+			return array( true, $label );
+		}
+		$is_text_align  = 'typography.textAlign' === $property;
+		$has_align_attr = in_array( $block, self::TEXT_ALIGN_ATTRIBUTE, true );
 		if ( $is_text_align && $has_align_attr ) {
 			return array( true, $label );
 		}
@@ -177,8 +235,25 @@ final class StyleAnalyzer {
 		if ( $is_background && ! $supports_background ) {
 			return array( false, $label );
 		}
+		$is_attachment = 'background.attachment' === $property;
+		if ( $is_attachment && ! $caps->has_feature( 'background_attachment' ) ) {
+			return array( false, $label );
+		}
+		$is_layered_gradient = 'background.gradient' === $property;
+		if ( $is_layered_gradient && ! $caps->has_feature( 'background_gradient' ) ) {
+			return array( false, $label );
+		}
+		// Child layout (width inside a flex row) applies to every block (layout support).
+		$is_child_layout = str_starts_with( $property, 'layout.' );
+		if ( $is_child_layout ) {
+			return array( true, $label );
+		}
 		if ( null === $type ) {
 			return array( false, $label );
+		}
+		$has_color_attribute = '' !== self::color_attribute( $type, $property );
+		if ( $has_color_attribute ) {
+			return array( true, $label );
 		}
 		foreach ( $paths as $path ) {
 			if ( self::has_support( (array) $type->supports, $path ) ) {
@@ -189,6 +264,11 @@ final class StyleAnalyzer {
 	}
 
 	/**
+	 * Color features that are on unless a block sets them to false.
+	 */
+	private const COLOR_DEFAULTS = array( 'text', 'background' );
+
+	/**
 	 * Support lookup that treats `group: true` as "all of the group".
 	 *
 	 * @param array<string, mixed> $supports Block supports.
@@ -196,13 +276,17 @@ final class StyleAnalyzer {
 	 */
 	private static function has_support( array $supports, array $path ): bool {
 		$value = $supports;
-		foreach ( $path as $segment ) {
+		foreach ( $path as $depth => $segment ) {
 			if ( true === $value ) {
 				return true;
 			}
 			$has_segment = is_array( $value ) && array_key_exists( $segment, $value );
 			if ( ! $has_segment ) {
-				return false;
+				// Core turns text and background color on whenever `color` is declared (wp_register_colors_support).
+				$is_color_group  = 1 === $depth && 'color' === $path[0];
+				$is_default_on   = in_array( $segment, self::COLOR_DEFAULTS, true );
+				$is_declared_set = is_array( $value );
+				return $is_color_group && $is_default_on && $is_declared_set;
 			}
 			$value = $value[ $segment ];
 		}

@@ -1,6 +1,6 @@
 <?php
 /**
- * One convert run: patterns first, then one post at a time (§9, §13).
+ * One convert run: patterns, then theme templates, then one post at a time.
  *
  * @package ByeByeBuilder
  */
@@ -13,12 +13,20 @@ use ByeByeBuilder\Capabilities\Capabilities;
 use ByeByeBuilder\Data\Items;
 use ByeByeBuilder\Data\Runs;
 use ByeByeBuilder\Detect\Detector;
+use ByeByeBuilder\Fonts\FontInstaller;
+use ByeByeBuilder\Fonts\GoogleFonts;
 use ByeByeBuilder\Log\Logger;
 use ByeByeBuilder\Patterns\PatternConverter;
 use ByeByeBuilder\Scan\Environment;
 use ByeByeBuilder\Scan\PostReport;
 use ByeByeBuilder\Scan\Scanner;
+use ByeByeBuilder\Theme\GlobalStyles;
+use ByeByeBuilder\Theme\ThemeCss;
+use ByeByeBuilder\Theme\Menus;
+use ByeByeBuilder\Theme\ThemeConverter;
+use ByeByeBuilder\Theme\ThemeFiles;
 use ByeByeBuilder\Write\Writer;
+use ByeByeBuilder\Types\BuilderTypes;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -29,9 +37,9 @@ defined( 'ABSPATH' ) || exit;
 final class ConvertRun {
 
 	/**
-	 * Run types that hold the site lock (one at a time, §13).
+	 * Run types that hold the site lock (one at a time).
 	 */
-	public const LOCKING_TYPES = array( 'convert', 'apply', 'restore', 'freeze', 'cleanup' );
+	public const LOCKING_TYPES = array( 'convert', 'theme', 'apply', 'restore', 'freeze', 'finalise', 'cleanup' );
 
 	/**
 	 * Scan statuses that may be converted.
@@ -53,6 +61,13 @@ final class ConvertRun {
 	private ?array $patterns = null;
 
 	/**
+	 * Menu service.
+	 *
+	 * @var Menus|null
+	 */
+	private ?Menus $menus = null;
+
+	/**
 	 * Detector.
 	 *
 	 * @var Detector
@@ -67,12 +82,26 @@ final class ConvertRun {
 	 */
 	public function __construct( public readonly int $run_id, public readonly array $options ) {
 		$this->detector = new Detector();
+		$elementor      = $this->detector->adapter( 'elementor' );
+		if ( $elementor instanceof \ByeByeBuilder\Source\Elementor\ElementorAdapter ) {
+			$elementor->set_carries_class_css( $this->carries_theme_css() );
+		}
+		/**
+		 * A convert run is handled in this request (each queued step creates
+		 * its handler again). Extensions read their settings from
+		 * `$options['extensions']` here, e.g. Pro's form plugin choice.
+		 * `$run_id` is 0 and nothing may be written for selections and dry runs.
+		 *
+		 * @param int                  $run_id  Run ID (0 when nothing is written).
+		 * @param array<string, mixed> $options Normalized run options, plus `extensions`.
+		 */
+		do_action( 'byebyebuilder_convert_run', $run_id, $options );
 	}
 
 	/**
 	 * Validates and completes run options.
 	 *
-	 * @param array<string, mixed> $options mode, custom_css, target_theme, target_wp, post__in, post_type, status, builder, rescan, dry_run, scan_run.
+	 * @param array<string, mixed> $options mode, custom_css, target_theme, target_wp, post__in, post_type, status, builder, rescan, dry_run, scan_run, wizard_mode (convert or removal), site_parts (patterns and theme templates first; default on), download_fonts (missing Google Fonts; default off).
 	 * @return array<string, mixed>
 	 * @throws \InvalidArgumentException On invalid options.
 	 */
@@ -90,18 +119,25 @@ final class ConvertRun {
 		if ( ! wp_get_theme( $theme )->exists() ) {
 			throw new \InvalidArgumentException( sprintf( 'Theme "%s" is not installed.', esc_html( $theme ) ) );
 		}
+		// Complete removal always converts the site parts: the builder goes away.
+		$is_removal = 'removal' === ( $options['wizard_mode'] ?? '' );
+		$site_parts = $is_removal || ! array_key_exists( 'site_parts', $options ) || ! empty( $options['site_parts'] );
 		return array(
-			'mode'         => $mode,
-			'custom_css'   => $css,
-			'target_theme' => $theme,
-			'target_wp'    => '' !== (string) ( $options['target_wp'] ?? '' ) ? (string) $options['target_wp'] : null,
-			'post__in'     => array_values( array_filter( array_map( 'intval', (array) ( $options['post__in'] ?? array() ) ) ) ),
-			'post_type'    => array_values( array_filter( array_map( 'strval', (array) ( $options['post_type'] ?? array() ) ) ) ),
-			'status'       => array_values( array_filter( array_map( 'strval', (array) ( $options['status'] ?? array() ) ) ) ),
-			'builder'      => (string) ( $options['builder'] ?? '' ),
-			'rescan'       => ! empty( $options['rescan'] ),
-			'dry_run'      => ! empty( $options['dry_run'] ),
-			'scan_run'     => max( 0, (int) ( $options['scan_run'] ?? 0 ) ),
+			'mode'           => $mode,
+			'custom_css'     => $css,
+			'target_theme'   => $theme,
+			'target_wp'      => '' !== (string) ( $options['target_wp'] ?? '' ) ? (string) $options['target_wp'] : null,
+			'post__in'       => array_values( array_filter( array_map( 'intval', (array) ( $options['post__in'] ?? array() ) ) ) ),
+			'post_type'      => array_values( array_filter( array_map( 'strval', (array) ( $options['post_type'] ?? array() ) ) ) ),
+			'status'         => array_values( array_filter( array_map( 'strval', (array) ( $options['status'] ?? array() ) ) ) ),
+			'builder'        => (string) ( $options['builder'] ?? '' ),
+			'rescan'         => ! empty( $options['rescan'] ),
+			'dry_run'        => ! empty( $options['dry_run'] ),
+			'scan_run'       => max( 0, (int) ( $options['scan_run'] ?? 0 ) ),
+			'wizard_mode'    => $is_removal ? 'removal' : 'convert',
+			'site_parts'     => $site_parts,
+			// Nothing is fetched from other servers unless the user asks for it.
+			'download_fonts' => ! empty( $options['download_fonts'] ),
 		);
 	}
 
@@ -217,15 +253,65 @@ final class ConvertRun {
 	}
 
 	/**
+	 * Prepares what the conversion refers to before it exists: categories of
+	 * builder post types that become posts.
+	 *
+	 * @param array<int, int> $post_ids Posts of the run.
+	 */
+	public function prepare( array $post_ids ): void {
+		if ( ! $this->options['dry_run'] ) {
+			BuilderTypes::prepare( $post_ids, $this->run_id );
+		}
+	}
+
+	/**
+	 * Brings the builder's fonts into the Font Library and activates them for
+	 * the target theme, before anything is converted: only fonts the
+	 * theme offers become presets. Repeat with the result until `finished`.
+	 *
+	 * @param array<int, int>      $post_ids Posts of the run.
+	 * @param array<string, mixed> $progress Result of the previous step.
+	 * @return array{handled: array<int, string>, installed: array<int, string>, missing: array<int, string>, notes: array<int, string>, finished: bool}
+	 */
+	public function fonts( array $post_ids, array $progress = array() ): array {
+		$nothing     = array(
+			'handled'   => array(),
+			'installed' => array(),
+			'missing'   => array(),
+			'notes'     => array(),
+			'finished'  => true,
+		);
+		$adapter     = $this->site_adapter();
+		$theme       = wp_get_theme( (string) $this->options['target_theme'] );
+		$has_library = Capabilities::for_site( $this->options['target_wp'] )->has_feature( 'font_library' );
+		$can_install = null !== $adapter && $has_library && $theme->is_block_theme();
+		if ( ! $can_install ) {
+			return $nothing;
+		}
+		$google    = ! empty( $this->options['download_fonts'] ) ? new GoogleFonts() : null;
+		$installer = new FontInstaller( $theme, $adapter->fonts( $post_ids ), $adapter->local_fonts(), $google, $this->run_id );
+		if ( $this->options['dry_run'] ) {
+			$wanted = $installer->wanted();
+			if ( array() !== $wanted ) {
+				$nothing['notes'][] = sprintf( 'Fonts the theme does not offer: %s.', implode( ', ', $wanted ) );
+			}
+			return $nothing;
+		}
+		return $installer->install( $progress );
+	}
+
+	/**
 	 * Converts saved templates and global elements into patterns (before any page).
 	 *
 	 * @return array{created: int, failed: int}
 	 */
 	public function patterns(): array {
-		$created = 0;
-		$failed  = 0;
-		$map     = array();
-		if ( $this->options['dry_run'] ) {
+		$created      = 0;
+		$failed       = 0;
+		$map          = array();
+		$is_dry_run   = (bool) $this->options['dry_run'];
+		$leaves_parts = ! $this->converts_site_parts();
+		if ( $is_dry_run || $leaves_parts ) {
 			$this->patterns = PatternConverter::existing_map();
 			return array(
 				'created' => 0,
@@ -244,6 +330,85 @@ final class ConvertRun {
 			'created' => $created,
 			'failed'  => $failed,
 		);
+	}
+
+	/**
+	 * Converts Theme Builder parts and Avada Layouts into template parts and
+	 * templates of the target theme, after the patterns and before any
+	 * page. A failure here is reported and never stops the posts.
+	 *
+	 * @return array{created: int, skipped: int, failed: int, notes: array<int, string>}
+	 */
+	public function theme(): array {
+		if ( ! $this->converts_site_parts() ) {
+			return array(
+				'created' => 0,
+				'skipped' => 0,
+				'failed'  => 0,
+				'notes'   => array(),
+			);
+		}
+		$patterns  = $this->patterns ?? PatternConverter::existing_map();
+		$converter = new ThemeConverter(
+			$this->detector->adapters(),
+			$this->run_id,
+			(string) $this->options['target_theme'],
+			$this->migrates_css(),
+			$patterns,
+			$this->options['target_wp']
+		);
+		try {
+			$counts          = $converter->convert_all( (bool) $this->options['dry_run'] );
+			$counts['notes'] = array_merge( (array) ( $counts['notes'] ?? array() ), $this->global_styles() );
+			return $counts;
+		} catch ( \Throwable $error ) {
+			Logger::error( 'theme.convert', $error, array( 'run_id' => $this->run_id ) );
+			return array(
+				'created' => 0,
+				'skipped' => 0,
+				'failed'  => 1,
+				'notes'   => array( 'Theme templates: ' . $error->getMessage() ),
+			);
+		} finally {
+			wp_cache_flush_runtime();
+		}
+	}
+
+	/**
+	 * Writes the builder's breakpoints (WP 7.1+) and site styles
+	 * to the target theme's global styles.
+	 *
+	 * @return array<int, string> Notes.
+	 */
+	private function global_styles(): array {
+		$adapter = $this->site_adapter();
+		if ( null === $adapter ) {
+			return array();
+		}
+		$has_viewports = Capabilities::for_site( $this->options['target_wp'] )->has_feature( 'responsive_styles' );
+		$breakpoints   = $has_viewports ? $adapter->breakpoints() : null;
+		return GlobalStyles::apply( $breakpoints, $adapter->site_styles(), (string) $this->options['target_theme'], $this->run_id, (bool) $this->options['dry_run'] );
+	}
+
+	/**
+	 * Builder whose site-wide settings the run carries over: the run's
+	 * builder, else the first available one.
+	 */
+	private function site_adapter(): ?\ByeByeBuilder\Source\SourceAdapter {
+		$adapters = $this->detector->adapters();
+		$adapter  = $adapters[ (string) $this->options['builder'] ] ?? null;
+		foreach ( $adapters as $candidate ) {
+			$adapter = $adapter ?? ( $candidate->is_available() ? $candidate : null );
+		}
+		return $adapter;
+	}
+
+	/**
+	 * Whether the run converts the site parts (patterns, theme templates) before
+	 * the posts.
+	 */
+	public function converts_site_parts(): bool {
+		return (bool) ( $this->options['site_parts'] ?? true );
 	}
 
 	/**
@@ -267,13 +432,31 @@ final class ConvertRun {
 		}
 		$adapter = $detected[0];
 		try {
-			$result = $this->converter( $adapter )->convert( $adapter->parse( $post ), $post );
+			$document = $adapter->parse( $post );
+			$result   = $this->converter( $adapter )->convert( $document, $post );
 			if ( $this->options['dry_run'] ) {
 				$status = $result->is_valid() ? 'dry_run' : 'failed';
 				return self::outcome( $status, implode( '; ', array_slice( $result->errors, 0, 3 ) ), 0, $result->counts() );
 			}
+			/**
+			 * Fires before a converted post is written, while the builder still
+			 * renders it (Pro renders the original for the AI compare).
+			 *
+			 * @param \WP_Post                                    $post    Post.
+			 * @param \ByeByeBuilder\Source\SourceAdapter          $adapter Builder adapter.
+			 * @param \ByeByeBuilder\Convert\ConversionResult      $result  Conversion.
+			 * @param int                                         $run_id  Convert run.
+			 */
+			do_action( 'byebyebuilder_before_write', $post, $adapter, $result, $this->run_id );
 			$writer  = new Writer( $adapter, $this->run_id );
 			$item_id = 'copy' === $this->options['mode'] ? $writer->copy( $post, $result ) : $writer->overwrite( $post, $result );
+			$written = (int) ( Items::get( $item_id )['target_id'] ?? 0 );
+			$hides   = ! empty( $document->page_settings['hide_title'] );
+			if ( '' !== BuilderTypes::template( $post->post_type ) ) {
+				$this->item_template( $post, $written > 0 ? $written : $post->ID, $writer, $item_id );
+			} elseif ( $hides ) {
+				$this->untitled_template( $post, $written > 0 ? $written : $post->ID, $writer, $item_id, ThemeConverter::hidden_by( $document->page_settings ) );
+			}
 		} catch ( \Throwable $error ) {
 			Logger::error(
 				'post.convert',
@@ -294,13 +477,113 @@ final class ConvertRun {
 	}
 
 	/**
+	 * Assigns the converted single template of a builder post type,
+	 * unless the item has a template of its own.
+	 *
+	 * @param \WP_Post $post       Source post.
+	 * @param int      $written_id Post that holds the converted content.
+	 * @param Writer   $writer     Writer.
+	 * @param int      $item_id    Item ID.
+	 */
+	private function item_template( \WP_Post $post, int $written_id, Writer $writer, int $item_id ): void {
+		$theme    = new ThemeFiles( (string) $this->options['target_theme'] );
+		$template = BuilderTypes::template( $post->post_type );
+		$has_own  = $theme->has_template( 'single-post-' . $post->post_name );
+		if ( ! $has_own && $theme->has_template( $template ) ) {
+			$writer->page_template( $written_id, $template, $item_id );
+		}
+	}
+
+	/**
+	 * A page that hides its title in the builder gets the target theme's
+	 * custom template without the post title, unless a template of its
+	 * own (page-{slug}, page-{id}, front-page) decides that or it already
+	 * uses one of the theme's custom templates.
+	 *
+	 * @param \WP_Post           $post       Source post.
+	 * @param int                $written_id Post that holds the converted content.
+	 * @param Writer             $writer     Writer.
+	 * @param int                $item_id    Item ID.
+	 * @param array<int, string> $hidden     Blocks the page hides (post title, featured image).
+	 */
+	private function untitled_template( \WP_Post $post, int $written_id, Writer $writer, int $item_id, array $hidden ): void {
+		$theme      = new ThemeFiles( (string) $this->options['target_theme'] );
+		$customs    = $theme->custom_templates( $post->post_type );
+		$current    = (string) get_post_meta( $written_id, '_wp_page_template', true );
+		$is_front   = (int) get_option( 'page_on_front' ) === $post->ID && 'page' === get_option( 'show_on_front' );
+		$own        = array( $post->post_type . '-' . $post->post_name, $post->post_type . '-' . $post->ID );
+		$own        = $is_front ? array_merge( $own, array( 'front-page' ) ) : $own;
+		$has_own    = array() !== array_filter( $own, array( $theme, 'has_template' ) );
+		$has_custom = in_array( $current, $customs, true );
+		$untitled   = $theme->untitled_template( $post->post_type, $hidden );
+		$can_assign = $theme->is_block_theme() && null !== $untitled && ! $has_own && ! $has_custom;
+		if ( $can_assign ) {
+			$writer->page_template( $written_id, (string) $untitled, $item_id );
+		}
+	}
+
+	/**
 	 * Finishes the run with totals.
 	 *
 	 * @param array<string, mixed> $counts Totals.
 	 * @param bool                 $failed Whether the run failed as a whole.
 	 */
 	public function finish( array $counts, bool $failed = false ): void {
+		// Also after a failed run: the posts it wrote leave their spacing to this CSS.
+		$writes_css = ! $this->options['dry_run'];
+		if ( $writes_css ) {
+			$notes                    = $this->theme_css();
+			$counts['theme']['notes'] = array_merge( (array) ( $counts['theme']['notes'] ?? array() ), $notes );
+		}
 		Runs::finish( $this->run_id, $failed ? 'failed' : 'done', $counts );
+	}
+
+	/**
+	 * The old (active) theme's CSS rules for classes and IDs used in the
+	 * content this run wrote, added to the target theme's custom CSS.
+	 *
+	 * @return array<int, string> Notes.
+	 */
+	private function theme_css(): array {
+		$old_theme = get_stylesheet();
+		if ( ! $this->carries_theme_css() ) {
+			return array();
+		}
+		try {
+			$contents = array();
+			foreach ( Items::for_run( $this->run_id ) as $item ) {
+				$post_id = (int) ( $item['target_id'] ?? 0 ) > 0 ? (int) $item['target_id'] : (int) $item['object_id'];
+				$post    = GlobalStyles::OBJECT_TYPE === $item['object_type'] ? null : get_post( $post_id );
+				if ( $post instanceof \WP_Post ) {
+					$contents[] = $post->post_content;
+				}
+			}
+			$adapter   = $this->site_adapter();
+			$variables = null === $adapter ? array() : $adapter->css_variables();
+			$site_css  = null === $adapter ? array() : $adapter->site_css();
+			$css       = ThemeCss::for_names( ThemeCss::used_names( $contents ), $old_theme, $variables, $site_css, $contents );
+			$name      = (string) wp_get_theme( $old_theme )->get( 'Name' );
+			$notes     = GlobalStyles::apply_css( $css, $name, (string) $this->options['target_theme'], $this->run_id );
+			$scripts   = ThemeCss::theme_scripts();
+			if ( array() !== $scripts ) {
+				$notes[] = sprintf( 'Scripts of %s are not carried over: %s.', $name, implode( ', ', $scripts ) );
+			}
+			return $notes;
+		} catch ( \Throwable $error ) {
+			Logger::error( 'theme.css', $error, array( 'run_id' => $this->run_id ) );
+			return array( 'Theme CSS: ' . $error->getMessage() );
+		}
+	}
+
+	/**
+	 * Whether this run carries the old theme's CSS to the target theme
+	 * (site parts on and a different target theme). Dry runs answer as the
+	 * real run would, so their preview matches it.
+	 */
+	private function carries_theme_css(): bool {
+		$has_site_parts = $this->converts_site_parts();
+		$changes_theme  = get_stylesheet() !== (string) $this->options['target_theme'];
+		return $has_site_parts && $changes_theme;
 	}
 
 	/**
@@ -312,13 +595,21 @@ final class ConvertRun {
 		$id = $adapter->id();
 		if ( ! isset( $this->converters[ $id ] ) ) {
 			$patterns                = $this->patterns ?? PatternConverter::existing_map();
-			$this->converters[ $id ] = Converter::create( $adapter, (string) $this->options['target_theme'], $this->migrates_css(), $patterns, $this->options['target_wp'] );
+			$this->converters[ $id ] = Converter::create( $adapter, (string) $this->options['target_theme'], $this->migrates_css(), $patterns, $this->options['target_wp'], $this->menus() );
 		}
 		return $this->converters[ $id ];
 	}
 
 	/**
-	 * Custom CSS mode (D48).
+	 * Menu service shared by this request's converters (writes nothing in dry runs).
+	 */
+	private function menus(): Menus {
+		$this->menus ??= new Menus( $this->run_id, ! $this->options['dry_run'] );
+		return $this->menus;
+	}
+
+	/**
+	 * Custom CSS mode.
 	 */
 	private function migrates_css(): bool {
 		return 'migrate' === $this->options['custom_css'];

@@ -1,6 +1,6 @@
 <?php
 /**
- * WP-CLI commands that change content: convert, convert-templates, apply, restore, snapshots (§12).
+ * WP-CLI commands that change content: convert, convert-templates, convert-theme, apply, restore, snapshots.
  *
  * @package ByeByeBuilder
  */
@@ -17,6 +17,8 @@ use ByeByeBuilder\Jobs\JobRunner;
 use ByeByeBuilder\Log\Logger;
 use ByeByeBuilder\Patterns\PatternConverter;
 use ByeByeBuilder\Scan\Environment;
+use ByeByeBuilder\Theme\ThemeConverter;
+use ByeByeBuilder\Theme\TemplatePlan;
 use ByeByeBuilder\Write\ItemActions;
 use WP_CLI;
 use WP_CLI\Utils;
@@ -30,7 +32,7 @@ defined( 'ABSPATH' ) || exit;
 final class WriteCommands {
 
 	/**
-	 * Cache notice shown after every write run (D44).
+	 * Cache notice shown after every write run.
 	 */
 	private const CACHE_NOTICE = 'Clear your page cache and CDN cache so visitors see the converted pages.';
 
@@ -42,6 +44,7 @@ final class WriteCommands {
 		foreach ( array( 'byebyebuilder', 'bbb' ) as $root ) {
 			WP_CLI::add_command( $root . ' convert', array( $commands, 'convert' ) );
 			WP_CLI::add_command( $root . ' convert-templates', array( $commands, 'convert_templates' ) );
+			WP_CLI::add_command( $root . ' convert-theme', array( $commands, 'convert_theme' ) );
 			WP_CLI::add_command( $root . ' apply', array( $commands, 'apply' ) );
 			WP_CLI::add_command( $root . ' restore', array( $commands, 'restore' ) );
 			WP_CLI::add_command( $root . ' snapshots', array( $commands, 'snapshots' ) );
@@ -103,6 +106,16 @@ final class WriteCommands {
 	 * [--dry-run]
 	 * : Convert without writing anything; prints what would happen.
 	 *
+	 * [--content-only]
+	 * : Only convert the selected posts: no patterns from saved templates and no
+	 * theme templates (header, footer). Patterns from earlier runs are still
+	 * used.
+	 *
+	 * [--download-fonts]
+	 * : Download Google Fonts the site uses and the target theme does not offer,
+	 * once, and store them in the Font Library. Without it only font files
+	 * the builder keeps on the site are used.
+	 *
 	 * [--async]
 	 * : Queue the run in Action Scheduler instead of running it now.
 	 *
@@ -113,6 +126,7 @@ final class WriteCommands {
 	 *
 	 *     wp byebyebuilder convert --mode=copy --post__in=12,14 --user=admin
 	 *     wp byebyebuilder convert --mode=overwrite --post_type=page --rescan --yes --user=admin
+	 *     wp byebyebuilder convert --mode=copy --post__in=12 --rescan --content-only --user=admin
 	 *
 	 * @param array<int, string>    $args       Positional arguments.
 	 * @param array<string, string> $assoc_args Options.
@@ -122,16 +136,18 @@ final class WriteCommands {
 		try {
 			$options = ConvertRun::normalize(
 				array(
-					'mode'         => $assoc_args['mode'] ?? '',
-					'custom_css'   => $assoc_args['custom-css'] ?? 'migrate',
-					'target_theme' => $assoc_args['target-theme'] ?? '',
-					'target_wp'    => $assoc_args['target-wp'] ?? '',
-					'post__in'     => self::csv( $assoc_args['post__in'] ?? '' ),
-					'post_type'    => self::csv( $assoc_args['post_type'] ?? '' ),
-					'status'       => self::csv( $assoc_args['status'] ?? '' ),
-					'builder'      => $assoc_args['builder'] ?? '',
-					'rescan'       => Utils\get_flag_value( $assoc_args, 'rescan', false ),
-					'dry_run'      => Utils\get_flag_value( $assoc_args, 'dry-run', false ),
+					'mode'           => $assoc_args['mode'] ?? '',
+					'custom_css'     => $assoc_args['custom-css'] ?? 'migrate',
+					'target_theme'   => $assoc_args['target-theme'] ?? '',
+					'target_wp'      => $assoc_args['target-wp'] ?? '',
+					'post__in'       => self::csv( $assoc_args['post__in'] ?? '' ),
+					'post_type'      => self::csv( $assoc_args['post_type'] ?? '' ),
+					'status'         => self::csv( $assoc_args['status'] ?? '' ),
+					'builder'        => $assoc_args['builder'] ?? '',
+					'rescan'         => Utils\get_flag_value( $assoc_args, 'rescan', false ),
+					'dry_run'        => Utils\get_flag_value( $assoc_args, 'dry-run', false ),
+					'download_fonts' => Utils\get_flag_value( $assoc_args, 'download-fonts', false ),
+					'site_parts'     => ! Utils\get_flag_value( $assoc_args, 'content-only', false ),
 				)
 			);
 		} catch ( \InvalidArgumentException $error ) {
@@ -150,7 +166,7 @@ final class WriteCommands {
 			$question = 'overwrite' === $options['mode'] ? 'Overwrite %d posts (snapshots are kept for restore)?' : 'Create a block copy of %d posts?';
 			WP_CLI::confirm( sprintf( $question, count( $posts ) ), $assoc_args );
 		}
-		$async = Utils\get_flag_value( $assoc_args, 'async', false );
+		$async = (bool) Utils\get_flag_value( $assoc_args, 'async', false );
 		if ( $async ) {
 			$this->queue( $options, $posts, max( 1, (int) ( $assoc_args['batch-size'] ?? 25 ) ) );
 			return;
@@ -172,13 +188,44 @@ final class WriteCommands {
 		} catch ( \RuntimeException $error ) {
 			WP_CLI::error( $error->getMessage() );
 		}
-		$patterns = $run->patterns();
-		if ( $patterns['created'] + $patterns['failed'] > 0 ) {
-			WP_CLI::log( sprintf( 'Patterns: %d created, %d failed.', $patterns['created'], $patterns['failed'] ) );
+		$patterns = array(
+			'created' => 0,
+			'failed'  => 0,
+		);
+		$theme    = array(
+			'created' => 0,
+			'skipped' => 0,
+			'failed'  => 0,
+			'notes'   => array(),
+		);
+		$run->prepare( $posts );
+		$fonts = $run->fonts( $posts );
+		while ( ! $fonts['finished'] ) {
+			$fonts = $run->fonts( $posts, $fonts );
+		}
+		if ( array() !== $fonts['installed'] ) {
+			WP_CLI::log( sprintf( 'Fonts added to the theme: %s.', implode( ', ', $fonts['installed'] ) ) );
+		}
+		foreach ( $fonts['notes'] as $note ) {
+			WP_CLI::log( '  ' . $note );
+		}
+		if ( ! $run->converts_site_parts() ) {
+			WP_CLI::log( 'Content only: patterns and theme templates are left out.' );
+		} else {
+			$patterns = $run->patterns();
+			if ( $patterns['created'] + $patterns['failed'] > 0 ) {
+				WP_CLI::log( sprintf( 'Patterns: %d created, %d failed.', $patterns['created'], $patterns['failed'] ) );
+			}
+			$theme = $run->theme();
+			$this->print_theme( $theme, $dry_run );
 		}
 		$bar    = Utils\make_progress_bar( $dry_run ? 'Converting (dry run)' : 'Converting', count( $posts ) );
 		$rows   = array();
-		$totals = array( 'patterns' => $patterns );
+		$totals = array(
+			'fonts'    => $fonts,
+			'patterns' => $patterns,
+			'theme'    => $theme,
+		);
 		foreach ( $posts as $post_id ) {
 			$outcome = $run->convert_post( $post_id );
 			$status  = $outcome['status'];
@@ -314,6 +361,149 @@ final class WriteCommands {
 	}
 
 	/**
+	 * Converts Theme Builder parts / Avada Layouts into templates and template
+	 * parts of the target theme.
+	 *
+	 * Templates and parts that already exist for the theme are kept. Created
+	 * ones are restored (deleted) with `wp byebyebuilder restore --run=<id>`.
+	 *
+	 * ## OPTIONS
+	 *
+	 * --target-theme=<stylesheet>
+	 * : Block theme that gets the templates.
+	 *
+	 * [--builder=<builder>]
+	 * : avada or elementor.
+	 *
+	 * [--custom-css=<mode>]
+	 * : migrate or report.
+	 * ---
+	 * default: migrate
+	 * ---
+	 *
+	 * [--target-wp=<version>]
+	 * : Convert for this WordPress version (testing).
+	 *
+	 * [--dry-run]
+	 * : Print the plan (parts, templates, lost conditions) without writing.
+	 *
+	 * [--yes]
+	 * : Do not ask for confirmation.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp byebyebuilder convert-theme --target-theme=twentytwentyfive --dry-run --user=admin
+	 *
+	 * @param array<int, string>    $args       Positional arguments.
+	 * @param array<string, string> $assoc_args Options.
+	 */
+	public function convert_theme( array $args, array $assoc_args ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed -- WP-CLI signature.
+		$this->require_user();
+		$theme       = (string) ( $assoc_args['target-theme'] ?? '' );
+		$builder     = (string) ( $assoc_args['builder'] ?? '' );
+		$css         = 'report' !== ( $assoc_args['custom-css'] ?? 'migrate' );
+		$target_wp   = (string) ( $assoc_args['target-wp'] ?? '' );
+		$dry_run     = (bool) Utils\get_flag_value( $assoc_args, 'dry-run', false );
+		$is_block    = wp_get_theme( $theme )->exists() && wp_get_theme( $theme )->is_block_theme();
+		$adapters    = array_filter(
+			( new Detector() )->adapters(),
+			static fn( string $id ): bool => '' === $builder || $builder === $id,
+			ARRAY_FILTER_USE_KEY
+		);
+		$no_adapters = array() === $adapters;
+		if ( ! $is_block ) {
+			WP_CLI::error( sprintf( '"%s" is not an installed block theme.', $theme ) );
+		}
+		if ( $no_adapters ) {
+			WP_CLI::error( 'No supported builder is active.' );
+		}
+		$preview = new ThemeConverter( $adapters, 0, $theme, $css, PatternConverter::existing_map(), '' !== $target_wp ? $target_wp : null );
+		$plan    = $preview->plan();
+		$this->print_plan( $plan, $preview->build( $plan ) );
+		$nothing = array() === $plan->parts && array() === $plan->templates;
+		if ( $dry_run || $nothing ) {
+			WP_CLI::success( $nothing ? 'No Theme Builder parts or Layouts found.' : 'Dry run: nothing was written.' );
+			return;
+		}
+		WP_CLI::confirm( sprintf( 'Create %d template parts and %d templates for %s?', count( $plan->parts ), count( $plan->templates ), $theme ), $assoc_args );
+		$active = Runs::active( ConvertRun::LOCKING_TYPES );
+		if ( null !== $active ) {
+			WP_CLI::error( sprintf( 'Run %d (%s) is still running.', (int) $active['id'], (string) $active['type'] ) );
+		}
+		$run_id    = Runs::start(
+			'theme',
+			array(
+				'builder'      => $builder,
+				'target_theme' => $theme,
+			),
+			array()
+		);
+		$converter = new ThemeConverter( $adapters, $run_id, $theme, $css, PatternConverter::existing_map(), '' !== $target_wp ? $target_wp : null );
+		$counts    = $converter->convert_all();
+		Runs::finish( $run_id, 'done', array( 'theme' => $counts ) );
+		$this->print_theme( $counts, false );
+		WP_CLI::success( sprintf( 'Run %d finished. Undo with: wp byebyebuilder restore --run=%d', $run_id, $run_id ) );
+		WP_CLI::halt( $counts['failed'] > 0 ? 2 : 0 );
+	}
+
+	/**
+	 * Prints planned template parts and templates.
+	 *
+	 * @param TemplatePlan                                                                                      $plan  Plan.
+	 * @param array{parts: array<string, array<string, mixed>>, templates: array<string, array<string, mixed>>} $built Built markup.
+	 */
+	private function print_plan( TemplatePlan $plan, array $built ): void {
+		$parts = array();
+		foreach ( $built['parts'] as $slug => $part ) {
+			$parts[] = array(
+				'part'   => $slug,
+				'area'   => $part['area'],
+				'source' => sprintf( '%d %s', $part['source'], $part['title'] ),
+				'errors' => implode( '; ', array_slice( (array) $part['errors'], 0, 2 ) ),
+			);
+		}
+		if ( array() !== $parts ) {
+			Utils\format_items( 'table', $parts, array( 'part', 'area', 'source', 'errors' ) );
+		}
+		$templates = array();
+		foreach ( $built['templates'] as $slug => $template ) {
+			$planned     = $plan->templates[ $slug ];
+			$templates[] = array(
+				'template'  => $slug,
+				'header'    => '' !== $planned['header'] ? $planned['header'] : '–',
+				'footer'    => '' !== $planned['footer'] ? $planned['footer'] : '–',
+				'body'      => null !== $planned['body'] ? (string) $planned['body']->id : ( '' !== $template['base'] ? 'theme ' . $template['base'] : '' ),
+				'title_bar' => null !== $planned['title_bar'] ? (string) $planned['title_bar']->id : '',
+				'errors'    => implode( '; ', array_slice( (array) $template['errors'], 0, 2 ) ),
+			);
+		}
+		if ( array() !== $templates ) {
+			Utils\format_items( 'table', $templates, array( 'template', 'header', 'footer', 'body', 'title_bar', 'errors' ) );
+		}
+		foreach ( $plan->notes as $note ) {
+			WP_CLI::log( '  Note: ' . $note );
+		}
+	}
+
+	/**
+	 * Prints the theme stage result.
+	 *
+	 * @param array{created: int, skipped: int, failed: int, notes: array<int, string>} $counts  Counts.
+	 * @param bool                                                                      $dry_run Dry run.
+	 */
+	private function print_theme( array $counts, bool $dry_run ): void {
+		$total = $counts['created'] + $counts['skipped'] + $counts['failed'];
+		if ( 0 === $total && array() === $counts['notes'] ) {
+			return;
+		}
+		$verb = $dry_run ? 'would be created' : 'created';
+		WP_CLI::log( sprintf( 'Theme templates: %d %s, %d kept, %d failed.', $counts['created'], $verb, $counts['skipped'], $counts['failed'] ) );
+		foreach ( $counts['notes'] as $note ) {
+			WP_CLI::log( '  ' . $note );
+		}
+	}
+
+	/**
 	 * Applies reviewed block copies to their originals and trashes the copies.
 	 *
 	 * ## OPTIONS
@@ -349,8 +539,9 @@ final class WriteCommands {
 	/**
 	 * Restores posts from their snapshots (or removes block copies).
 	 *
-	 * Restoring a whole run also deletes the patterns it created, if they were
-	 * not edited and no remaining post references them.
+	 * Restoring a whole run also deletes the templates, template parts and
+	 * patterns it created, if they were not edited (and, for patterns, no
+	 * remaining post references them).
 	 *
 	 * ## OPTIONS
 	 *
@@ -358,7 +549,7 @@ final class WriteCommands {
 	 * : Post IDs.
 	 *
 	 * [--run=<id>]
-	 * : Every post (and pattern) of a convert run.
+	 * : Every post, template and pattern of a convert or convert-theme run.
 	 *
 	 * [--force]
 	 * : Also restore posts edited after conversion (those edits are lost).
@@ -373,14 +564,23 @@ final class WriteCommands {
 		$this->require_user();
 		$force    = (bool) Utils\get_flag_value( $assoc_args, 'force', false );
 		$from_run = (int) ( $assoc_args['run'] ?? 0 );
-		$items    = $this->select_items( $assoc_args, Items::ACTIVE );
-		$patterns = ItemActions::run_patterns( $from_run );
-		if ( array() === $items && array() === $patterns ) {
+		$items    = $this->select_items( $assoc_args, Items::RESTORABLE );
+		$created  = ItemActions::run_created( $from_run );
+		if ( array() === $items && array() === $created ) {
 			WP_CLI::error( 'Nothing to restore.' );
 		}
-		WP_CLI::confirm( sprintf( 'Restore %d posts%s?', count( $items ), array() !== $patterns ? sprintf( ' and remove up to %d patterns', count( $patterns ) ) : '' ), $assoc_args );
+		$amounts = ItemActions::created_counts( $created );
+		$extra   = array();
+		if ( $amounts['templates'] > 0 ) {
+			$extra[] = sprintf( '%d templates, template parts and navigation menus', $amounts['templates'] );
+		}
+		if ( $amounts['patterns'] > 0 ) {
+			$extra[] = sprintf( '%d patterns', $amounts['patterns'] );
+		}
+		$question = array() !== $extra ? sprintf( 'Restore %d posts and remove up to %s?', count( $items ), implode( ' and ', $extra ) ) : sprintf( 'Restore %d posts?', count( $items ) );
+		WP_CLI::confirm( $question, $assoc_args );
 		try {
-			$result = ItemActions::restore( $items, $patterns, $from_run, $force );
+			$result = ItemActions::restore( $items, $created, $from_run, $force );
 		} catch ( \RuntimeException $error ) {
 			WP_CLI::error( $error->getMessage() );
 		}
@@ -398,14 +598,19 @@ final class WriteCommands {
 			Utils\format_items( 'table', $rows, array( 'post_id', 'status', 'message' ) );
 		}
 		$counts = $result['counts'];
-		if ( array() !== $patterns ) {
-			WP_CLI::log( sprintf( 'Patterns: %d removed, %d kept (edited or still referenced).', (int) ( $counts['patterns_removed'] ?? 0 ), count( $result['kept'] ) ) );
-			foreach ( $result['kept'] as $pattern_id => $reason ) {
-				WP_CLI::log( sprintf( '  kept pattern %d: %s', $pattern_id, $reason ) );
-			}
+		if ( $amounts['templates'] > 0 ) {
+			WP_CLI::log( sprintf( 'Templates, template parts and navigation menus: %d removed, %d kept (edited or still used).', (int) ( $counts['templates_removed'] ?? 0 ), (int) ( $counts['templates_kept'] ?? 0 ) ) );
+		}
+		if ( $amounts['patterns'] > 0 ) {
+			WP_CLI::log( sprintf( 'Patterns: %d removed, %d kept (edited or still referenced).', (int) ( $counts['patterns_removed'] ?? 0 ), (int) ( $counts['patterns_kept'] ?? 0 ) ) );
+		}
+		foreach ( $result['kept'] as $object_id => $reason ) {
+			WP_CLI::log( sprintf( '  kept %d: %s', $object_id, $reason ) );
 		}
 		$counts['skipped'] = ( $counts['skipped'] ?? 0 ) + ( $counts['conflict'] ?? 0 );
-		$counts            = array_filter( array_intersect_key( $counts, array_flip( array( 'restored', 'skipped', 'failed' ) ) ) );
+		$counts['removed'] = (int) ( $counts['templates_removed'] ?? 0 ) + (int) ( $counts['patterns_removed'] ?? 0 );
+		$counts['kept']    = count( $result['kept'] );
+		$counts            = array_filter( array_intersect_key( $counts, array_flip( array( 'restored', 'removed', 'kept', 'skipped', 'failed' ) ) ) );
 		$this->summary( sprintf( 'Run %d', $result['run_id'] ), $counts, true );
 	}
 
@@ -532,7 +737,7 @@ final class WriteCommands {
 			$parts[] = $count . ' ' . $status;
 		}
 		$line         = sprintf( '%s finished: %s.', $label, array() !== $parts ? implode( ', ', $parts ) : 'nothing done' );
-		$has_warnings = ( $counts['failed'] ?? 0 ) + ( $counts['skipped'] ?? 0 ) + ( $counts['partial'] ?? 0 ) > 0;
+		$has_warnings = ( $counts['failed'] ?? 0 ) + ( $counts['skipped'] ?? 0 ) + ( $counts['partial'] ?? 0 ) + ( $counts['kept'] ?? 0 ) > 0;
 		if ( $cache_notice ) {
 			WP_CLI::log( self::CACHE_NOTICE );
 		}
@@ -557,7 +762,7 @@ final class WriteCommands {
 	}
 
 	/**
-	 * CLI runs need a user with manage_options (§12).
+	 * CLI runs need a user with manage_options.
 	 */
 	private function require_user(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {

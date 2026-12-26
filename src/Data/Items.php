@@ -69,14 +69,14 @@ final class Items {
 	 */
 	public static function for_run( int $run_id, ?string $object_type = null ): array {
 		global $wpdb;
-		$table = Schema::table( 'items' );
-		$sql   = $wpdb->prepare( "SELECT * FROM {$table} WHERE run_id = %d", $run_id ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		if ( null !== $object_type ) {
-			$sql .= $wpdb->prepare( ' AND object_type = %s', $object_type );
-		}
-		$sql .= ' ORDER BY id ASC';
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
-		$rows = (array) $wpdb->get_results( $sql, ARRAY_A );
+		$table   = Schema::table( 'items' );
+		$by_type = null !== $object_type;
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery -- Custom table.
+		$rows = $by_type
+			? $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE run_id = %d AND object_type = %s ORDER BY id ASC', $table, $run_id, $object_type ), ARRAY_A )
+			: $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE run_id = %d ORDER BY id ASC', $table, $run_id ), ARRAY_A );
+		// phpcs:enable
+		$rows = (array) $rows;
 		return array_map( array( self::class, 'hydrate' ), $rows );
 	}
 
@@ -84,6 +84,18 @@ final class Items {
 	 * Statuses of a post that is converted (or has a reviewed copy) and not restored.
 	 */
 	public const ACTIVE = array( 'converted', 'copied', 'applied' );
+
+	/**
+	 * Statuses of a write that was cut off (fatal error, timeout) before it
+	 * finished; the item may hold the only snapshot of the original.
+	 */
+	public const INTERRUPTED = array( 'converting', 'freezing' );
+
+	/**
+	 * Statuses restore can undo: active items, frozen posts
+	 * and interrupted writes.
+	 */
+	public const RESTORABLE = array( 'converted', 'copied', 'applied', 'frozen', 'converting', 'freezing' );
 
 	/**
 	 * One item, JSON decoded.
@@ -94,8 +106,8 @@ final class Items {
 	public static function get( int $item_id ): ?array {
 		global $wpdb;
 		$table = Schema::table( 'items' );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Custom table.
-		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $item_id ), ARRAY_A );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Custom table.
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', $table, $item_id ), ARRAY_A );
 		return is_array( $row ) ? self::hydrate( $row ) : null;
 	}
 
@@ -129,27 +141,28 @@ final class Items {
 	public static function latest( string $object_type, int $object_id, array $statuses = array() ): ?array {
 		global $wpdb;
 		$table = Schema::table( 'items' );
-		$sql   = $wpdb->prepare( "SELECT * FROM {$table} WHERE object_type = %s AND object_id = %d", $object_type, $object_id ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$args  = array( $table, $object_type, $object_id );
+		// Any status: a condition that is always true keeps one query shape.
+		$status_sql = '1=1';
 		if ( array() !== $statuses ) {
-			$placeholders = implode( ', ', array_fill( 0, count( $statuses ), '%s' ) );
-			$sql         .= $wpdb->prepare( " AND status IN ({$placeholders})", $statuses ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+			$status_sql = 'status IN (' . implode( ', ', array_fill( 0, count( $statuses ), '%s' ) ) . ')';
+			$args       = array_merge( $args, $statuses );
 		}
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
-		$row = $wpdb->get_row( $sql . ' ORDER BY id DESC LIMIT 1', ARRAY_A );
+		// phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Custom table, generated placeholders.
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM %i WHERE object_type = %s AND object_id = %d AND {$status_sql} ORDER BY id DESC LIMIT 1", $args ), ARRAY_A );
 		return is_array( $row ) ? self::hydrate( $row ) : null;
 	}
 
 	/**
 	 * Items matching filters, newest first.
 	 *
-	 * @param array<string, mixed> $filters run_id, object_type, object_ids (int[]), statuses (string[]), limit.
+	 * @param array<string, mixed> $filters run_id, object_type, object_ids (int[]), target_id, statuses (string[]), limit.
 	 * @return array<int, array<string, mixed>>
 	 */
 	public static function query( array $filters ): array {
 		global $wpdb;
-		$table = Schema::table( 'items' );
 		$where = array( '1=1' );
-		$args  = array();
+		$args  = array( Schema::table( 'items' ) );
 		if ( ! empty( $filters['run_id'] ) ) {
 			$where[] = 'run_id = %d';
 			$args[]  = (int) $filters['run_id'];
@@ -163,16 +176,19 @@ final class Items {
 			$where[] = 'object_id IN (' . implode( ', ', array_fill( 0, count( $ids ), '%d' ) ) . ')';
 			$args    = array_merge( $args, $ids );
 		}
+		if ( ! empty( $filters['target_id'] ) ) {
+			$where[] = 'target_id = %d';
+			$args[]  = (int) $filters['target_id'];
+		}
 		$statuses = array_map( 'strval', (array) ( $filters['statuses'] ?? array() ) );
 		if ( array() !== $statuses ) {
 			$where[] = 'status IN (' . implode( ', ', array_fill( 0, count( $statuses ), '%s' ) ) . ')';
 			$args    = array_merge( $args, $statuses );
 		}
-		$limit = max( 1, (int) ( $filters['limit'] ?? 1000 ) );
-		$sql   = "SELECT * FROM {$table} WHERE " . implode( ' AND ', $where ) . ' ORDER BY id DESC LIMIT ' . $limit;
-		$sql   = array() !== $args ? $wpdb->prepare( $sql, $args ) : $sql; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Placeholders built above.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
-		$rows = (array) $wpdb->get_results( $sql, ARRAY_A );
+		$args[]    = max( 1, (int) ( $filters['limit'] ?? 1000 ) );
+		$where_sql = implode( ' AND ', $where );
+		// phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Custom table, generated placeholders.
+		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE {$where_sql} ORDER BY id DESC LIMIT %d", $args ), ARRAY_A );
 		return array_map( array( self::class, 'hydrate' ), $rows );
 	}
 
@@ -188,10 +204,10 @@ final class Items {
 		if ( array() === $item_ids ) {
 			return 0;
 		}
-		$table        = Schema::table( 'items' );
 		$placeholders = implode( ', ', array_fill( 0, count( $item_ids ), '%d' ) );
+		$args         = array_merge( array( Schema::table( 'items' ) ), $item_ids );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Custom table, generated placeholders.
-		return (int) $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET snapshot_content = NULL, snapshot_meta = NULL WHERE id IN ({$placeholders})", $item_ids ) );
+		return (int) $wpdb->query( $wpdb->prepare( "UPDATE %i SET snapshot_content = NULL, snapshot_meta = NULL WHERE id IN ({$placeholders})", $args ) );
 	}
 
 	/**

@@ -1,6 +1,6 @@
 <?php
 /**
- * Contract for mappers (§3): plan() for the scan, map() for the conversion.
+ * Contract for mappers: plan() for the scan, map() for the conversion.
  *
  * @package ByeByeBuilder
  */

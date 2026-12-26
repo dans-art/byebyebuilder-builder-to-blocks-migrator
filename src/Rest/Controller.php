@@ -1,6 +1,6 @@
 <?php
 /**
- * REST API `byebyebuilder/v1` for the wizard (§13, §14).
+ * REST API `byebyebuilder/v1` for the wizard.
  *
  * @package ByeByeBuilder
  */
@@ -10,10 +10,17 @@ declare(strict_types=1);
 namespace ByeByeBuilder\Rest;
 
 use ByeByeBuilder\Capabilities\Capabilities;
+use ByeByeBuilder\Cleanup\CleanupPlan;
+use ByeByeBuilder\Cleanup\CleanupRun;
+use ByeByeBuilder\Cleanup\InventoryScanner;
 use ByeByeBuilder\Convert\ConvertRun;
 use ByeByeBuilder\Data\Items;
 use ByeByeBuilder\Data\Runs;
+use ByeByeBuilder\Express\ExpressRun;
 use ByeByeBuilder\Detect\Detector;
+use ByeByeBuilder\Finalise\Deactivation;
+use ByeByeBuilder\Finalise\FinaliseRun;
+use ByeByeBuilder\Freeze\FreezeRun;
 use ByeByeBuilder\Jobs\JobRunner;
 use ByeByeBuilder\Log\Logger;
 use ByeByeBuilder\Scan\Environment;
@@ -60,6 +67,114 @@ final class Controller {
 		);
 		self::route( '/status', $read, 'status' );
 		self::route( '/themes', $read, 'themes' );
+		self::route(
+			'/cleanup',
+			$write,
+			'cleanup',
+			array(
+				'categories'        => array(
+					'type'    => 'array',
+					'items'   => array(
+						'type' => 'string',
+						'enum' => array_keys( CleanupPlan::CATEGORIES ),
+					),
+					'default' => array(),
+				),
+				'custom_code_moved' => array(
+					'type'    => 'boolean',
+					'default' => false,
+				),
+				'confirm'           => array(
+					'type'     => 'string',
+					'required' => true,
+				),
+				'backup'            => array(
+					'type'     => 'boolean',
+					'required' => true,
+				),
+			)
+		);
+		self::route(
+			'/cleanup/dry-run',
+			$write,
+			'cleanup_dry_run',
+			array(
+				'categories'        => array(
+					'type'    => 'array',
+					'items'   => array(
+						'type' => 'string',
+						'enum' => array_keys( CleanupPlan::CATEGORIES ),
+					),
+					'default' => array(),
+				),
+				'custom_code_moved' => array(
+					'type'    => 'boolean',
+					'default' => false,
+				),
+			)
+		);
+		$post_ids = array(
+			'type'    => 'array',
+			'items'   => array(
+				'type'    => 'integer',
+				'minimum' => 1,
+			),
+			'default' => array(),
+		);
+		self::route( '/freeze/dry-run', $write, 'freeze_dry_run', array( 'post__in' => $post_ids ) );
+		self::route(
+			'/freeze',
+			$write,
+			'freeze',
+			array(
+				'post__in' => $post_ids,
+				'backup'   => array(
+					'type'     => 'boolean',
+					'required' => true,
+				),
+			)
+		);
+		self::route( '/finalise', $read, 'finalise_plan' );
+		self::route(
+			'/finalise',
+			$write,
+			'finalise',
+			array(
+				'theme'   => array(
+					'type'    => 'string',
+					'default' => '',
+				),
+				'plugins' => array(
+					'type'    => 'array',
+					'items'   => array( 'type' => 'string' ),
+					'default' => array(),
+				),
+			)
+		);
+		self::route(
+			'/inventory/(?P<builder>[a-z_-]+)',
+			$read,
+			'inventory',
+			array(
+				'builder' => array(
+					'type'     => 'string',
+					'required' => true,
+				),
+			)
+		);
+		self::route(
+			'/deactivate',
+			$write,
+			'deactivate',
+			array(
+				'items' => array(
+					'type'     => 'array',
+					'items'    => array( 'type' => 'string' ),
+					'required' => true,
+					'minItems' => 1,
+				),
+			)
+		);
 		self::route( '/scans', $write, 'create_scan', self::scan_args() );
 		self::route(
 			'/scans/(?P<id>\d+)',
@@ -108,6 +223,19 @@ final class Controller {
 		self::route( '/runs/(?P<id>\d+)/tick', $write, 'tick_run', $id );
 		self::route( '/runs/(?P<id>\d+)/cancel', $write, 'cancel_run', $id );
 		self::route( '/items/(?P<id>\d+)/original', $read, 'original', $id );
+		self::route(
+			'/express',
+			$write,
+			'start_express',
+			array(
+				'backup' => array(
+					'type'    => 'boolean',
+					'default' => false,
+				),
+			)
+		);
+		self::route( '/express/(?P<id>\d+)', $read, 'express_state', $id );
+		self::route( '/express/(?P<id>\d+)', $write, 'express_status', $id );
 		self::route( '/restore', $write, 'restore', self::selection_args( true ) );
 		self::route( '/apply', $write, 'apply', self::selection_args( false ) );
 	}
@@ -134,7 +262,7 @@ final class Controller {
 	}
 
 	/**
-	 * Wizard, scan and report need `manage_options` (§14).
+	 * Wizard, scan and report need `manage_options`.
 	 */
 	public static function can_manage(): bool {
 		return current_user_can( 'manage_options' );
@@ -170,7 +298,10 @@ final class Controller {
 				'wordpress'       => (string) get_bloginfo( 'version' ),
 				'php'             => PHP_VERSION,
 				'target_version'  => $caps->effective_version(),
-				'builders'        => $detector->builders(),
+				'builders'        => self::builders_with_icons( $detector->builders() ),
+				'builder_theme'   => Environment::builder_theme(),
+				'deactivatable'   => Deactivation::items(),
+				'site_host'       => CleanupRun::confirm_host(),
 				'capabilities'    => self::capability_rows( $caps ),
 				'multilingual'    => Environment::multilingual(),
 				'unfiltered_html' => current_user_can( 'unfiltered_html' ),
@@ -186,7 +317,190 @@ final class Controller {
 	}
 
 	/**
-	 * Installed themes for step 2 (D19); builder themes are left out.
+	 * Builders plus the wordpress.org icon URL of each.
+	 *
+	 * @param array<string, array<string, mixed>> $builders Detector::builders().
+	 * @return array<string, array<string, mixed>>
+	 */
+	private static function builders_with_icons( array $builders ): array {
+		foreach ( array_keys( $builders ) as $id ) {
+			$builders[ $id ]['icon'] = Environment::builder_icon( (string) $id );
+		}
+		return $builders;
+	}
+
+	/**
+	 * Deactivates builder plugins and switches away from the builder theme (Cleanup).
+	 * The changes take effect on the next request, so the wizard reloads /status afterwards.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public static function deactivate( WP_REST_Request $request ): WP_REST_Response {
+		$ids = array_map( 'strval', (array) $request['items'] );
+		return new WP_REST_Response( Deactivation::run( $ids ) );
+	}
+
+	/**
+	 * What a builder left on this site (read-only).
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function inventory( WP_REST_Request $request ) {
+		$adapter = ( new Detector() )->adapter( (string) $request['builder'] );
+		if ( null === $adapter ) {
+			return new WP_Error( 'byebyebuilder_builder', __( 'Unknown builder.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 404 ) );
+		}
+		$rows = ( new InventoryScanner() )->rows( InventoryScanner::inventory( $adapter ) );
+		return new WP_REST_Response( array( 'items' => $rows ) );
+	}
+
+	/**
+	 * Cleanup dry run: rows, category summary and pre-flight checks. Changes nothing.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public static function cleanup_dry_run( WP_REST_Request $request ): WP_REST_Response {
+		$plan = ( new CleanupPlan() )->build( (array) $request['categories'], (bool) $request['custom_code_moved'] );
+		return new WP_REST_Response( $plan );
+	}
+
+	/**
+	 * Starts the irreversible cleanup run (Phase C). Needs the typed host,
+	 * the backup confirmation and passing pre-flight checks.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function cleanup( WP_REST_Request $request ) {
+		if ( ! JobRunner::is_available() ) {
+			return new WP_Error( 'byebyebuilder_jobs', __( 'Action Scheduler is not available, so runs cannot be queued.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 500 ) );
+		}
+		$run_id = CleanupRun::start(
+			(array) $request['categories'],
+			(bool) $request['custom_code_moved'],
+			(string) $request['confirm'],
+			(bool) $request['backup']
+		);
+		if ( is_wp_error( $run_id ) ) {
+			return $run_id;
+		}
+		JobRunner::queue( $run_id );
+		return new WP_REST_Response( array( 'run' => self::run_summary( (array) Runs::get( $run_id ) ) ), 201 );
+	}
+
+	/**
+	 * Freeze dry run: posts to freeze, listed widgets/options, pre-flight checks. Changes nothing.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public static function freeze_dry_run( WP_REST_Request $request ): WP_REST_Response {
+		return new WP_REST_Response( ( new FreezeRun() )->plan( array_map( 'intval', (array) $request['post__in'] ) ) );
+	}
+
+	/**
+	 * Starts Phase A – Freeze.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function freeze( WP_REST_Request $request ) {
+		if ( ! JobRunner::is_available() ) {
+			return new WP_Error( 'byebyebuilder_jobs', __( 'Action Scheduler is not available, so runs cannot be queued.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 500 ) );
+		}
+		$run_id = FreezeRun::start( array_map( 'intval', (array) $request['post__in'] ), (bool) $request['backup'] );
+		if ( is_wp_error( $run_id ) ) {
+			return $run_id;
+		}
+		JobRunner::queue( $run_id );
+		return new WP_REST_Response( array( 'run' => self::run_summary( (array) Runs::get( $run_id ) ) ), 201 );
+	}
+
+	/**
+	 * What finalising would do: theme choice, plugins, warnings.
+	 */
+	public static function finalise_plan(): WP_REST_Response {
+		return new WP_REST_Response( FinaliseRun::plan() );
+	}
+
+	/**
+	 * Starts Phase B – Finalise.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function finalise( WP_REST_Request $request ) {
+		if ( ! JobRunner::is_available() ) {
+			return new WP_Error( 'byebyebuilder_jobs', __( 'Action Scheduler is not available, so runs cannot be queued.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 500 ) );
+		}
+		$run_id = FinaliseRun::start( (string) $request['theme'], array_map( 'strval', (array) $request['plugins'] ) );
+		if ( is_wp_error( $run_id ) ) {
+			return $run_id;
+		}
+		JobRunner::queue( $run_id );
+		return new WP_REST_Response( array( 'run' => self::run_summary( (array) Runs::get( $run_id ) ) ), 201 );
+	}
+
+	/**
+	 * Starts “Just do it!”: the whole Complete removal with every option on.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function start_express( WP_REST_Request $request ) {
+		$run_id = ExpressRun::start( (bool) $request['backup'] );
+		if ( is_wp_error( $run_id ) ) {
+			return $run_id;
+		}
+		return new WP_REST_Response( self::express_summary( (array) Runs::get( $run_id ) ), 201 );
+	}
+
+	/**
+	 * Moves “Just do it!” on (like a wizard tick) and returns where it is.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function express_status( WP_REST_Request $request ) {
+		$run_id = (int) $request['id'];
+		ExpressRun::advance( $run_id );
+		$run      = Runs::get( $run_id );
+		$is_found = null !== $run && ExpressRun::TYPE === $run['type'];
+		if ( ! $is_found ) {
+			return self::not_found();
+		}
+		return new WP_REST_Response( self::express_summary( $run ) );
+	}
+
+	/**
+	 * Where “Just do it!” is, without moving it on: the welcome screen reads
+	 * this while another request does the work.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function express_state( WP_REST_Request $request ) {
+		$run      = Runs::get( (int) $request['id'] );
+		$is_found = null !== $run && ExpressRun::TYPE === $run['type'];
+		if ( ! $is_found ) {
+			return self::not_found();
+		}
+		return new WP_REST_Response( self::express_summary( $run ) );
+	}
+
+	/**
+	 * Welcome-screen state of an express run, with its current phase run.
+	 *
+	 * @param array<string, mixed> $run Express run.
+	 * @return array<string, mixed>
+	 */
+	private static function express_summary( array $run ): array {
+		$child = (int) ( $run['counts']['child'] ?? 0 );
+		return ExpressRun::summary( $run, $child > 0 ? Runs::get( $child ) : null );
+	}
+
+	/**
+	 * Installed themes for the theme step; builder themes are left out.
 	 */
 	public static function themes(): WP_REST_Response {
 		$default = Environment::default_target_theme();
@@ -223,11 +537,13 @@ final class Controller {
 	public static function create_scan( WP_REST_Request $request ) {
 		$active = Runs::active( array( 'scan' ), 2 );
 		if ( null !== $active ) {
-			return new WP_Error( 'byebyebuilder_busy', __( 'A scan is already running. Wait for it to finish.', 'byebyebuilder' ), array( 'status' => 409 ) );
+			return new WP_Error( 'byebyebuilder_busy', __( 'A scan is already running. Wait for it to finish.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 409 ) );
 		}
-		$theme = (string) $request['target_theme'];
-		if ( '' !== $theme && ! wp_get_theme( $theme )->exists() ) {
-			return new WP_Error( 'byebyebuilder_theme', __( 'The target theme is not installed.', 'byebyebuilder' ), array( 'status' => 400 ) );
+		$theme         = (string) $request['target_theme'];
+		$has_theme     = '' !== $theme;
+		$theme_missing = $has_theme && ! wp_get_theme( $theme )->exists();
+		if ( $theme_missing ) {
+			return new WP_Error( 'byebyebuilder_theme', __( 'The target theme is not installed.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 400 ) );
 		}
 		if ( function_exists( 'set_time_limit' ) ) {
 			set_time_limit( 600 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- Scans of large sites need more than the default limit.
@@ -279,6 +595,7 @@ final class Controller {
 				'environment' => $run['environment'],
 				'summary'     => $run['report'],
 				'elements'    => ReportExporter::element_rows( $run ),
+				'by_post'     => ReportExporter::post_elements( (int) $run['id'] ),
 				'posts'       => $page,
 			)
 		);
@@ -308,7 +625,7 @@ final class Controller {
 	}
 
 	/**
-	 * Streams the CSV or JSON export (§8) and ends the request; nothing is written to disk.
+	 * Streams the CSV or JSON export and ends the request; nothing is written to disk.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 */
@@ -340,27 +657,37 @@ final class Controller {
 	 */
 	public static function create_run( WP_REST_Request $request ) {
 		if ( ! JobRunner::is_available() ) {
-			return new WP_Error( 'byebyebuilder_jobs', __( 'Action Scheduler is not available, so runs cannot be queued.', 'byebyebuilder' ), array( 'status' => 500 ) );
+			return new WP_Error( 'byebyebuilder_jobs', __( 'Action Scheduler is not available, so runs cannot be queued.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 500 ) );
 		}
 		try {
 			$options   = ConvertRun::normalize(
 				array(
-					'mode'         => (string) $request['mode'],
-					'custom_css'   => (string) $request['custom_css'],
-					'target_theme' => (string) $request['target_theme'],
-					'post__in'     => (array) $request['post__in'],
-					'scan_run'     => (int) $request['scan_run'],
+					'mode'           => (string) $request['mode'],
+					'custom_css'     => (string) $request['custom_css'],
+					'target_theme'   => (string) $request['target_theme'],
+					'post__in'       => (array) $request['post__in'],
+					'scan_run'       => (int) $request['scan_run'],
+					'wizard_mode'    => (string) $request['wizard_mode'],
+					'site_parts'     => (bool) $request['site_parts'],
+					'download_fonts' => (bool) $request['download_fonts'],
 				)
 			);
 			$selection = ( new ConvertRun( 0, $options ) )->select();
 		} catch ( \InvalidArgumentException | \RuntimeException $error ) {
 			return new WP_Error( 'byebyebuilder_options', $error->getMessage(), array( 'status' => 400 ) );
 		}
+		$extensions = self::run_extensions( (array) $request['extensions'] );
+		if ( $extensions instanceof WP_Error ) {
+			return $extensions;
+		}
+		if ( array() !== $extensions ) {
+			$options['extensions'] = $extensions;
+		}
 		$skipped = self::skipped_rows( $selection['skipped'] );
 		if ( array() === $selection['posts'] ) {
 			return new WP_Error(
 				'byebyebuilder_nothing',
-				__( 'None of the selected posts can be converted.', 'byebyebuilder' ),
+				__( 'None of the selected posts can be converted.', 'byebyebuilder-builder-to-blocks-migrator' ),
 				array(
 					'status'  => 400,
 					'skipped' => $skipped,
@@ -392,19 +719,24 @@ final class Controller {
 		if ( null === $run ) {
 			return self::not_found();
 		}
-		$log = Logger::query(
+		$log     = Logger::query(
 			array(
 				'run_id' => $run['id'],
 				'newest' => true,
 				'limit'  => 100,
 			)
 		);
+		$created = ItemActions::run_created( (int) $run['id'] );
+		$preview = self::preview_theme( $run );
 		return new WP_REST_Response(
 			array(
-				'run'      => self::run_summary( $run ),
-				'items'    => self::run_items( (int) $run['id'] ),
-				'patterns' => count( ItemActions::run_patterns( (int) $run['id'] ) ),
-				'log'      => array_map( array( self::class, 'log_row' ), $log ),
+				'run'           => self::run_summary( $run ),
+				'preview_theme' => $preview,
+				'preview_name'  => '' !== $preview ? (string) wp_get_theme( $preview )->get( 'Name' ) : '',
+				'items'         => self::run_items( (int) $run['id'], $preview ),
+				'created'       => ItemActions::created_counts( $created ),
+				'created_items' => ItemActions::created_summary( $created ),
+				'log'           => array_map( array( self::class, 'log_row' ), $log ),
 			)
 		);
 	}
@@ -420,8 +752,15 @@ final class Controller {
 		if ( null === $run ) {
 			return self::not_found();
 		}
-		$is_convert = 'convert' === $run['type'];
-		if ( $is_convert ) {
+		/**
+		 * Run types that work in steps and may be ticked from the wizard;
+		 * extensions add theirs (Pro: the AI run).
+		 *
+		 * @param string[] $types Run types.
+		 */
+		$stepped_types = (array) apply_filters( 'byebyebuilder_stepped_run_types', array( 'convert', CleanupRun::TYPE, FreezeRun::TYPE, FinaliseRun::TYPE ) );
+		$is_background = in_array( $run['type'], $stepped_types, true );
+		if ( $is_background ) {
 			JobRunner::tick( (int) $run['id'] );
 		}
 		return new WP_REST_Response( array( 'run' => self::run_summary( (array) Runs::get( (int) $run['id'] ) ) ) );
@@ -436,7 +775,7 @@ final class Controller {
 	public static function cancel_run( WP_REST_Request $request ) {
 		$cancelled = JobRunner::cancel( (int) $request['id'] );
 		if ( ! $cancelled ) {
-			return new WP_Error( 'byebyebuilder_not_running', __( 'This run is not running.', 'byebyebuilder' ), array( 'status' => 409 ) );
+			return new WP_Error( 'byebyebuilder_not_running', __( 'This run is not running.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 409 ) );
 		}
 		return new WP_REST_Response( array( 'run' => self::run_summary( (array) Runs::get( (int) $request['id'] ) ) ) );
 	}
@@ -455,7 +794,7 @@ final class Controller {
 		}
 		$post_id = (int) $item['object_id'];
 		if ( ! current_user_can( 'edit_post', $post_id ) ) {
-			return new WP_Error( 'rest_forbidden', __( 'You cannot edit this post.', 'byebyebuilder' ), array( 'status' => 403 ) );
+			return new WP_Error( 'rest_forbidden', __( 'You cannot edit this post.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 403 ) );
 		}
 		$content = $item['snapshot_content'];
 		return new WP_REST_Response(
@@ -479,15 +818,15 @@ final class Controller {
 		$post_ids = array_map( 'intval', (array) $request['post_ids'] );
 		$from_run = (int) $request['run'];
 		if ( array() === $post_ids && 0 === $from_run ) {
-			return new WP_Error( 'byebyebuilder_selection', __( 'Give post IDs or a run.', 'byebyebuilder' ), array( 'status' => 400 ) );
+			return new WP_Error( 'byebyebuilder_selection', __( 'Give post IDs or a run.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 400 ) );
 		}
-		$items    = ItemActions::select( $post_ids, $from_run, Items::ACTIVE );
-		$patterns = array() === $post_ids ? ItemActions::run_patterns( $from_run ) : array();
-		if ( array() === $items && array() === $patterns ) {
-			return new WP_Error( 'byebyebuilder_nothing', __( 'Nothing to restore.', 'byebyebuilder' ), array( 'status' => 400 ) );
+		$items   = ItemActions::select( $post_ids, $from_run, Items::RESTORABLE );
+		$created = array() === $post_ids ? ItemActions::run_created( $from_run ) : array();
+		if ( array() === $items && array() === $created ) {
+			return new WP_Error( 'byebyebuilder_nothing', __( 'Nothing to restore.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 400 ) );
 		}
 		try {
-			$result = ItemActions::restore( $items, $patterns, $from_run, (bool) $request['force'] );
+			$result = ItemActions::restore( $items, $created, $from_run, (bool) $request['force'] );
 		} catch ( \RuntimeException $error ) {
 			return new WP_Error( 'byebyebuilder_busy', $error->getMessage(), array( 'status' => 409 ) );
 		}
@@ -504,11 +843,11 @@ final class Controller {
 		$post_ids = array_map( 'intval', (array) $request['post_ids'] );
 		$from_run = (int) $request['run'];
 		if ( array() === $post_ids && 0 === $from_run ) {
-			return new WP_Error( 'byebyebuilder_selection', __( 'Give post IDs or a run.', 'byebyebuilder' ), array( 'status' => 400 ) );
+			return new WP_Error( 'byebyebuilder_selection', __( 'Give post IDs or a run.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 400 ) );
 		}
 		$items = ItemActions::select( $post_ids, $from_run, array( 'copied' ) );
 		if ( array() === $items ) {
-			return new WP_Error( 'byebyebuilder_nothing', __( 'No block copies to apply.', 'byebyebuilder' ), array( 'status' => 400 ) );
+			return new WP_Error( 'byebyebuilder_nothing', __( 'No block copies to apply.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 400 ) );
 		}
 		try {
 			$result = ItemActions::apply( $items );
@@ -557,41 +896,80 @@ final class Controller {
 	}
 
 	/**
+	 * Settings of extension steps for the run options.
+	 *
+	 * @param array<string, mixed> $raw Settings as sent by the wizard.
+	 * @return array<string, mixed>|WP_Error
+	 */
+	private static function run_extensions( array $raw ) {
+		/**
+		 * Validates the settings extension steps sent with a convert run.
+		 * Only keys an extension returns are stored in the run options; the
+		 * rest is dropped. Return a WP_Error to refuse the run.
+		 *
+		 * @param array<string, mixed>|WP_Error $extensions Accepted settings, by step ID, or an error.
+		 * @param array<string, mixed>          $raw        Settings as sent by the wizard.
+		 */
+		$extensions = apply_filters( 'byebyebuilder_run_extensions', array(), $raw );
+		if ( $extensions instanceof WP_Error ) {
+			return $extensions;
+		}
+		return is_array( $extensions ) ? $extensions : array();
+	}
+
+	/**
 	 * Arguments of POST /runs.
 	 *
 	 * @return array<string, array<string, mixed>>
 	 */
 	private static function run_args(): array {
 		return array(
-			'type'         => array(
+			'type'           => array(
 				'type'    => 'string',
 				'enum'    => array( 'convert' ),
 				'default' => 'convert',
 			),
-			'mode'         => array(
+			'mode'           => array(
 				'type'     => 'string',
 				'enum'     => array( 'overwrite', 'copy' ),
 				'required' => true,
 			),
-			'custom_css'   => array(
+			'custom_css'     => array(
 				'type'    => 'string',
 				'enum'    => array( 'migrate', 'report' ),
 				'default' => 'migrate',
 			),
-			'target_theme' => array(
+			'target_theme'   => array(
 				'type'    => 'string',
 				'default' => '',
 			),
-			'scan_run'     => array(
+			'scan_run'       => array(
 				'type'     => 'integer',
 				'minimum'  => 1,
 				'required' => true,
 			),
-			'post__in'     => array(
+			'post__in'       => array(
 				'type'     => 'array',
 				'items'    => array( 'type' => 'integer' ),
 				'minItems' => 1,
 				'required' => true,
+			),
+			'wizard_mode'    => array(
+				'type'    => 'string',
+				'enum'    => array( 'convert', 'removal' ),
+				'default' => 'convert',
+			),
+			'site_parts'     => array(
+				'type'    => 'boolean',
+				'default' => true,
+			),
+			'download_fonts' => array(
+				'type'    => 'boolean',
+				'default' => false,
+			),
+			'extensions'     => array(
+				'type'    => 'object',
+				'default' => array(),
 			),
 		);
 	}
@@ -657,19 +1035,42 @@ final class Controller {
 	 * @return array<string, mixed>
 	 */
 	private static function run_summary( array $run ): array {
-		$counts  = (array) ( $run['counts'] ?? array() );
-		$options = (array) ( $run['options'] ?? array() );
-		$posts   = (array) ( $options['posts'] ?? array() );
-		$is_scan = 'scan' === ( $run['type'] ?? '' );
+		$counts     = (array) ( $run['counts'] ?? array() );
+		$options    = (array) ( $run['options'] ?? array() );
+		$is_scan    = 'scan' === ( $run['type'] ?? '' );
+		$is_cleanup = CleanupRun::TYPE === ( $run['type'] ?? '' );
+		// A cleanup run's units are its dry-run rows, a convert run's its posts.
+		$posts = (array) ( $is_cleanup ? ( $options['rows'] ?? array() ) : ( $options['posts'] ?? array() ) );
+		$stage = (string) ( $counts['stage'] ?? '' );
+		if ( $is_cleanup ) {
+			// The category of the row being worked on.
+			$current = (array) ( $posts[ (int) ( $counts['offset'] ?? 0 ) ] ?? array() );
+			$stage   = (string) ( $current['category'] ?? '' );
+		}
+		$is_finalise = FinaliseRun::TYPE === ( $run['type'] ?? '' );
+		if ( $is_finalise ) {
+			// Two steps: switch and deactivate, then the self-check.
+			$posts = array( 'switch', 'check' );
+			$stage = '' !== $stage ? $stage : 'switch';
+		}
+		// A run that has not done its first step yet has no offset.
+		$is_running = 'running' === ( $run['status'] ?? '' );
+		$done       = (int) ( $counts['offset'] ?? ( $is_running ? 0 : count( $posts ) ) );
 		return array(
 			'id'          => (int) $run['id'],
 			'type'        => (string) $run['type'],
 			'status'      => (string) $run['status'],
-			'stage'       => (string) ( $counts['stage'] ?? '' ),
-			'done'        => $is_scan ? (int) ( $counts['posts'] ?? 0 ) : (int) ( $counts['offset'] ?? count( $posts ) ),
+			'stage'       => $stage,
+			'done'        => $is_scan ? (int) ( $counts['posts'] ?? 0 ) : $done,
 			'total'       => $is_scan ? (int) ( $counts['posts'] ?? 0 ) : count( $posts ),
 			'counts'      => $counts,
-			'options'     => array_diff_key( $options, array( 'posts' => true ) ),
+			'options'     => array_diff_key(
+				$options,
+				array(
+					'posts' => true,
+					'rows'  => true,
+				)
+			),
 			'created_at'  => (string) $run['created_at'],
 			'finished_at' => (string) ( $run['finished_at'] ?? '' ),
 			'heartbeat'   => (string) ( $run['heartbeat_at'] ?? '' ),
@@ -697,12 +1098,30 @@ final class Controller {
 	}
 
 	/**
+	 * Notes of a converted post, with its new address when its type changed.
+	 *
+	 * @param array<string, mixed> $report Item report.
+	 * @return array<int, string>
+	 */
+	private static function item_notes( array $report ): array {
+		$notes  = (array) ( $report['notes'] ?? array() );
+		$before = (string) ( $report['url_before'] ?? '' );
+		$after  = (string) ( $report['url_after'] ?? '' );
+		if ( '' !== $before && $before !== $after ) {
+			/* translators: 1: old address, 2: new address. */
+			$notes[] = sprintf( __( 'The address changed from %1$s to %2$s. Add a redirect if it is linked from outside.', 'byebyebuilder-builder-to-blocks-migrator' ), $before, $after );
+		}
+		return $notes;
+	}
+
+	/**
 	 * Review rows for a run's posts.
 	 *
-	 * @param int $run_id Run ID.
+	 * @param int    $run_id  Run ID.
+	 * @param string $preview Theme the converted posts are viewed with ('' = the active one).
 	 * @return array<int, array<string, mixed>>
 	 */
-	private static function run_items( int $run_id ): array {
+	private static function run_items( int $run_id, string $preview = '' ): array {
 		$rows = array();
 		foreach ( Items::for_run( $run_id, 'post' ) as $item ) {
 			$post_id   = (int) $item['object_id'];
@@ -722,17 +1141,43 @@ final class Controller {
 				'status'       => $status,
 				'current'      => $is_newest,
 				'counts'       => (array) ( $report['counts'] ?? array() ),
-				'notes'        => (array) ( $report['notes'] ?? array() ),
+				'notes'        => self::item_notes( $report ),
 				'dropped'      => (array) ( $report['dropped'] ?? array() ),
 				'page_css'     => (string) ( $report['page_css_reported'] ?? '' ),
 				'error'        => (string) ( $item['error'] ?? '' ),
-				'view_url'     => self::view_url( $shown_id ),
+				'view_url'     => self::with_preview( self::view_url( $shown_id ), $preview ),
 				'edit_url'     => (string) get_edit_post_link( $shown_id, 'raw' ),
 				'original_url' => $is_copy ? (string) get_permalink( $post_id ) : '',
 				'has_snapshot' => null !== $item['snapshot_content'],
 			);
 		}
 		return $rows;
+	}
+
+	/**
+	 * The target theme of a convert run when it is not the active theme: the
+	 * converted posts use its presets and templates, so they are viewed with
+	 * WordPress's theme preview (`wp_theme_preview`) until it is activated.
+	 *
+	 * @param array<string, mixed> $run Run.
+	 */
+	private static function preview_theme( array $run ): string {
+		$target       = (string) ( $run['options']['target_theme'] ?? '' );
+		$is_installed = '' !== $target && wp_get_theme( $target )->exists();
+		$is_active    = get_stylesheet() === $target;
+		$can_preview  = current_user_can( 'switch_themes' );
+		return $is_installed && ! $is_active && $can_preview ? $target : '';
+	}
+
+	/**
+	 * A front-end URL shown with the theme preview.
+	 *
+	 * @param string $url     URL ('' stays '').
+	 * @param string $preview Theme ('' = none).
+	 */
+	private static function with_preview( string $url, string $preview ): string {
+		$has_both = '' !== $url && '' !== $preview;
+		return $has_both ? add_query_arg( 'wp_theme_preview', $preview, $url ) : $url;
 	}
 
 	/**
@@ -838,6 +1283,6 @@ final class Controller {
 	 * 404 error.
 	 */
 	private static function not_found(): WP_Error {
-		return new WP_Error( 'byebyebuilder_not_found', __( 'Not found.', 'byebyebuilder' ), array( 'status' => 404 ) );
+		return new WP_Error( 'byebyebuilder_not_found', __( 'Not found.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 404 ) );
 	}
 }

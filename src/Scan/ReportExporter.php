@@ -1,6 +1,6 @@
 <?php
 /**
- * Scan report export: CSV and JSON (D12), generated on demand.
+ * Scan report export: CSV and JSON, generated on demand.
  *
  * @package ByeByeBuilder
  */
@@ -87,9 +87,42 @@ final class ReportExporter {
 				'result'   => $element['result'],
 				'blocks'   => implode( ' ', $element['blocks'] ),
 				'needs_js' => $element['needs_js'] ? 'yes' : '',
+				'degraded' => self::degraded_text( (array) ( $element['degraded'] ?? array() ) ),
 			);
 		}
 		return $rows;
+	}
+
+	/**
+	 * Element usage per post, for the summary of the selected posts:
+	 * post ID => list of { builder, element, uses, results, blocks, needs_js, degraded }.
+	 *
+	 * @param int $run_id Scan run ID.
+	 * @return array<int, array<int, array<string, mixed>>>
+	 */
+	public static function post_elements( int $run_id ): array {
+		$elements = array();
+		foreach ( Items::for_run( $run_id, 'post' ) as $item ) {
+			$usage = (array) ( $item['report']['elements'] ?? array() );
+			if ( array() !== $usage ) {
+				$elements[ (int) $item['object_id'] ] = array_values( $usage );
+			}
+		}
+		return $elements;
+	}
+
+	/**
+	 * Degraded reasons as one line, most frequent first: "tabs shown as accordion (3); lost: tablet padding (12)".
+	 *
+	 * @param array<string, int> $reasons Reason => uses.
+	 */
+	private static function degraded_text( array $reasons ): string {
+		arsort( $reasons );
+		$parts = array();
+		foreach ( $reasons as $reason => $count ) {
+			$parts[] = sprintf( '%s (%d)', $reason, $count );
+		}
+		return implode( '; ', $parts );
 	}
 
 	/**
@@ -125,9 +158,22 @@ final class ReportExporter {
 		foreach ( array_merge( $posts, $elements ) as $row ) {
 			$line = array();
 			foreach ( $columns as $column ) {
-				$line[] = (string) ( $row[ $column ] ?? '' );
+				$line[] = self::csv_cell( (string) ( $row[ $column ] ?? '' ) );
 			}
 			fputcsv( $stream, $line, ',', '"', '' );
 		}
+	}
+
+	/**
+	 * A cell a spreadsheet does not run as a formula: post titles come from
+	 * authors, and a leading =, +, -, @, tab or CR starts a formula in Excel
+	 * and LibreOffice.
+	 *
+	 * @param string $value Cell value.
+	 */
+	private static function csv_cell( string $value ): string {
+		$is_number  = is_numeric( $value );
+		$is_formula = '' !== $value && str_contains( "=+-@\t\r", $value[0] );
+		return $is_formula && ! $is_number ? "'" . $value : $value;
 	}
 }

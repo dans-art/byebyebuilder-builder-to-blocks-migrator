@@ -8,7 +8,7 @@
  * Author:            Dan's Art
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
- * Text Domain:       byebyebuilder
+ * Text Domain:       byebyebuilder-builder-to-blocks-migrator
  *
  * @package ByeByeBuilder
  */
@@ -23,7 +23,7 @@ define( 'BYEBYEBUILDER_DIR', __DIR__ );
 
 require_once __DIR__ . '/src/Autoloader.php';
 
-// Bundled Action Scheduler (D54); it picks the newest copy when several plugins ship one.
+// Bundled Action Scheduler; it picks the newest copy when several plugins ship one.
 $byebyebuilder_action_scheduler = __DIR__ . '/vendor/woocommerce/action-scheduler/action-scheduler.php';
 if ( is_readable( $byebyebuilder_action_scheduler ) ) {
 	require_once $byebyebuilder_action_scheduler;

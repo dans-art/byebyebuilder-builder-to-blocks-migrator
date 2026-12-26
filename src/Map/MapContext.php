@@ -1,6 +1,6 @@
 <?php
 /**
- * Everything a mapper needs while building blocks (§3 BlockMapper::map).
+ * Everything a mapper needs while building blocks.
  *
  * @package ByeByeBuilder
  */
@@ -16,6 +16,7 @@ use ByeByeBuilder\Convert\HtmlToBlocks;
 use ByeByeBuilder\Convert\RichText;
 use ByeByeBuilder\Convert\StyleMapper;
 use ByeByeBuilder\IR\Node;
+use ByeByeBuilder\Theme\Menus;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -42,14 +43,18 @@ final class MapContext {
 	/**
 	 * Creates the context.
 	 *
-	 * @param Capabilities    $caps     Target capabilities.
-	 * @param Factory         $factory  Block factory.
-	 * @param StyleMapper     $styles   Style mapper.
-	 * @param HtmlToBlocks    $html     HTML splitter.
-	 * @param \Closure        $convert  fn( Node ): Block[] – converts a child node (own report row).
-	 * @param \Closure        $render   fn( Node ): Block[] – builder-rendered fallback.
-	 * @param array<int, int> $patterns Source template ID → wp_block ID.
-	 * @param \WP_Post|null   $post     Post being converted.
+	 * @param Capabilities                                  $caps     Target capabilities.
+	 * @param Factory                                       $factory  Block factory.
+	 * @param StyleMapper                                   $styles   Style mapper.
+	 * @param HtmlToBlocks                                  $html     HTML splitter.
+	 * @param \Closure                                      $convert  fn( Node ): Block[] – converts a child node (own report row).
+	 * @param \Closure                                      $render   fn( Node ): Block[] – builder-rendered fallback.
+	 * @param array<int, int>                               $patterns Source template ID → wp_block ID.
+	 * @param \WP_Post|null                                 $post     Post being converted.
+	 * @param \Closure|null                                 $document fn( int, ?WP_Term ): Node[] – nodes of another builder document (loop items, post cards).
+	 * @param Menus|null                                    $menus    Classic menu → wp_navigation service (null: nothing is created).
+	 * @param array<int, array{slug: string, area: string}> $parts Source template ID → template part.
+	 * @param array<string, string>                         $heading_colors Colors of the site's headings (heading or h1–h6), where they differ from its texts.
 	 */
 	public function __construct(
 		public readonly Capabilities $caps,
@@ -60,7 +65,74 @@ final class MapContext {
 		private readonly \Closure $render,
 		private readonly array $patterns = array(),
 		public readonly ?\WP_Post $post = null,
+		private readonly ?\Closure $document = null,
+		private readonly ?Menus $menus = null,
+		private readonly array $parts = array(),
+		private readonly array $heading_colors = array(),
 	) {}
+
+	/**
+	 * Keeps the site's heading colors in a cover: core gives headings in a cover
+	 * the color of its texts.
+	 *
+	 * @param array<string, mixed> $attrs Cover attributes.
+	 * @return array<string, mixed>
+	 */
+	public function with_heading_colors( array $attrs ): array {
+		foreach ( $this->heading_colors as $element => $color ) {
+			$attrs['style']['elements'][ $element ]['color']['text'] = $color;
+		}
+		return $attrs;
+	}
+
+	/**
+	 * Documents being converted inline (cycle guard).
+	 *
+	 * @var array<int, true>
+	 */
+	private array $open_documents = array();
+
+	/**
+	 * Menu service.
+	 */
+	public function menus(): Menus {
+		return $this->menus ?? new Menus();
+	}
+
+	/**
+	 * Converts another builder document inline (an Elementor loop item or an
+	 * Avada post card), or returns null when it cannot be read or is already
+	 * being converted.
+	 *
+	 * @param int           $post_id Document post ID.
+	 * @param \WP_Term|null $term    Term the card shows instead of a post.
+	 * @return array<int, Block>|null
+	 */
+	public function document( int $post_id, ?\WP_Term $term = null ): ?array {
+		$is_open     = isset( $this->open_documents[ $post_id ] );
+		$can_convert = null !== $this->document && $post_id > 0 && ! $is_open;
+		if ( ! $can_convert ) {
+			return null;
+		}
+		$this->open_documents[ $post_id ] = true;
+		try {
+			$nodes = ( $this->document )( $post_id, $term );
+			if ( null === $nodes ) {
+				return null;
+			}
+			$blocks = array();
+			foreach ( $nodes as $node ) {
+				// A card is a box in a list, not a section as wide as the page.
+				$node = $node->inside( 'card' . $post_id );
+				// A card can be a single column, without the row around it.
+				$node   = 'column' === $node->type ? CoreBuilders::column_as_container( $node ) : $node;
+				$blocks = array_merge( $blocks, $this->convert( $node ) );
+			}
+			return $blocks;
+		} finally {
+			unset( $this->open_documents[ $post_id ] );
+		}
+	}
 
 	/**
 	 * Starts recording for a node.
@@ -128,7 +200,33 @@ final class MapContext {
 			}
 			$report->css_reported = array_merge( $report->css_reported, $result->css_reported );
 		}
-		return $result->attrs;
+		return self::full_bleed( $result->attrs );
+	}
+
+	/**
+	 * Full-width blocks drop zero side margins: core pulls them over the
+	 * root padding with negative side margins, which a set 0 would cancel.
+	 *
+	 * @param array<string, mixed> $attrs Attributes.
+	 * @return array<string, mixed>
+	 */
+	private static function full_bleed( array $attrs ): array {
+		$is_full = 'full' === ( $attrs['align'] ?? '' );
+		if ( ! $is_full ) {
+			return $attrs;
+		}
+		foreach ( array( 'left', 'right' ) as $side ) {
+			$margin  = (string) ( $attrs['style']['spacing']['margin'][ $side ] ?? '' );
+			$is_zero = '' !== $margin && 0.0 === (float) $margin && 1 === preg_match( '/^0*\.?0*[a-z%]*$/', $margin );
+			if ( $is_zero ) {
+				unset( $attrs['style']['spacing']['margin'][ $side ] );
+			}
+		}
+		$has_margin = isset( $attrs['style']['spacing']['margin'] );
+		if ( $has_margin && array() === $attrs['style']['spacing']['margin'] ) {
+			unset( $attrs['style']['spacing']['margin'] );
+		}
+		return $attrs;
 	}
 
 	/**
@@ -156,7 +254,7 @@ final class MapContext {
 	}
 
 	/**
-	 * Splits free HTML into blocks (§6 HTML-to-blocks splitter).
+	 * Splits free HTML into blocks.
 	 *
 	 * @param string $html  HTML.
 	 * @param bool   $autop Run wpautop() first.
@@ -186,7 +284,7 @@ final class MapContext {
 	}
 
 	/**
-	 * Builder-rendered HTML for the node (D9), and marks its row as a fallback.
+	 * Builder-rendered HTML for the node, and marks its row as a fallback.
 	 *
 	 * @param Node   $node   Node.
 	 * @param string $reason Note for the report.
@@ -220,6 +318,16 @@ final class MapContext {
 	 */
 	public function drop( string $label, ?string $unlock = null ): void {
 		$this->report()?->drop( $label, $unlock );
+	}
+
+	/**
+	 * Template part converted from a builder template (slug, area), null if none.
+	 *
+	 * @param int $source_id Builder template ID.
+	 * @return array{slug: string, area: string}|null
+	 */
+	public function part( int $source_id ): ?array {
+		return $this->parts[ $source_id ] ?? null;
 	}
 
 	/**

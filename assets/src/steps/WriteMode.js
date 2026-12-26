@@ -1,7 +1,7 @@
 /**
- * Step 5: write mode and custom CSS (D10, D48), then start the run.
+ * Write mode and custom CSS, then start the run.
  */
-import { Notice, RadioControl } from '@wordpress/components';
+import { Notice, RadioControl, ToggleControl } from '@wordpress/components';
 import { useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { errorMessage, post } from '../api.js';
@@ -14,6 +14,9 @@ export default function WriteMode( {
 	setMode,
 	customCss,
 	setCustomCss,
+	downloadFonts,
+	setDownloadFonts,
+	fontDownloads,
 	onStart,
 	onBack,
 } ) {
@@ -22,6 +25,22 @@ export default function WriteMode( {
 	const [ skipped, setSkipped ] = useState( [] );
 	const canMigrate = status.custom_css;
 	const cssMode = canMigrate ? customCss : 'report';
+	// Only when the scan found fonts that need it; scans from before the check have no list.
+	const hasFontList = Array.isArray( fontDownloads );
+	const showsFontSwitch = ! hasFontList || fontDownloads.length > 0;
+	const fontHelp = hasFontList
+		? sprintf(
+				/* translators: %s: font names. */
+				__(
+					'Your pages use fonts this site does not have yet: %s. They are downloaded once from Google and stored on this site, so visitors no longer load them from Google. When off, these fonts are left out.',
+					'byebyebuilder-builder-to-blocks-migrator'
+				),
+				fontDownloads.join( ', ' )
+			)
+		: __(
+				'Recommended if your builder uses Google Fonts. Fonts your new theme lacks are downloaded once from Google and stored on this site, so visitors no longer load them from Google. When off, only fonts already on this site are used.',
+				'byebyebuilder-builder-to-blocks-migrator'
+			);
 
 	const start = async () => {
 		setBusy( true );
@@ -38,8 +57,6 @@ export default function WriteMode( {
 
 	return (
 		<StepCard
-			number={ 5 }
-			title={ __( 'Write mode', 'byebyebuilder' ) }
 			onBack={ onBack }
 			onNext={ start }
 			nextBusy={ busy }
@@ -49,36 +66,48 @@ export default function WriteMode( {
 					'Convert %d post',
 					'Convert %d posts',
 					count,
-					'byebyebuilder'
+					'byebyebuilder-builder-to-blocks-migrator'
 				),
 				count
 			) }
 		>
 			<RadioControl
-				label={ __( 'How to write the blocks', 'byebyebuilder' ) }
+				label={ __(
+					'How to write the blocks',
+					'byebyebuilder-builder-to-blocks-migrator'
+				) }
 				selected={ mode }
 				onChange={ setMode }
 				options={ [
 					{
 						value: 'overwrite',
-						label: __( 'Overwrite the original', 'byebyebuilder' ),
+						label: __(
+							'Overwrite the original',
+							'byebyebuilder-builder-to-blocks-migrator'
+						),
 						description: __(
 							'A snapshot of each post is kept, so you can restore it from the review step.',
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						),
 					},
 					{
 						value: 'copy',
-						label: __( 'Create a second page', 'byebyebuilder' ),
+						label: __(
+							'Create a second page',
+							'byebyebuilder-builder-to-blocks-migrator'
+						),
 						description: __(
 							'Creates a draft “(Blocks)” copy and leaves the original untouched. Apply the copy to the original after review.',
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						),
 					},
 				] }
 			/>
 			<RadioControl
-				label={ __( 'Custom CSS', 'byebyebuilder' ) }
+				label={ __(
+					'Custom CSS',
+					'byebyebuilder-builder-to-blocks-migrator'
+				) }
 				selected={ cssMode }
 				onChange={ setCustomCss }
 				options={ [
@@ -86,29 +115,44 @@ export default function WriteMode( {
 						value: 'migrate',
 						label: __(
 							'Migrate to block custom CSS',
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						),
 						description: canMigrate
 							? __(
 									'Element and page CSS move onto the blocks.',
-									'byebyebuilder'
+									'byebyebuilder-builder-to-blocks-migrator'
 								)
 							: __(
 									'Needs WordPress 7.0 or later.',
-									'byebyebuilder'
+									'byebyebuilder-builder-to-blocks-migrator'
 								),
 						disabled: ! canMigrate,
 					},
 					{
 						value: 'report',
-						label: __( 'Report only', 'byebyebuilder' ),
+						label: __(
+							'Report only',
+							'byebyebuilder-builder-to-blocks-migrator'
+						),
 						description: __(
 							'Custom CSS is listed in the report and not written.',
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						),
 					},
 				] }
 			/>
+			{ showsFontSwitch && (
+				<ToggleControl
+					__nextHasNoMarginBottom
+					label={ __(
+						'Download missing Google Fonts',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
+					help={ fontHelp }
+					checked={ downloadFonts }
+					onChange={ setDownloadFonts }
+				/>
+			) }
 			{ error && (
 				<Notice status="error" isDismissible={ false }>
 					{ error }

@@ -1,6 +1,6 @@
 <?php
 /**
- * Writes conversions: overwrite, second page, apply, restore (D10, D11).
+ * Writes conversions: overwrite, second page, apply, restore.
  *
  * @package ByeByeBuilder
  */
@@ -13,13 +13,14 @@ use ByeByeBuilder\Convert\ConversionResult;
 use ByeByeBuilder\Data\Items;
 use ByeByeBuilder\Log\Logger;
 use ByeByeBuilder\Source\SourceAdapter;
+use ByeByeBuilder\Types\BuilderTypes;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
  * The only class that changes converted posts. Every write goes through
- * wp_update_post() / wp_insert_post() (revisions, cache purges, D44) and is
- * logged (D57). State lives in byebyebuilder_items, never in post meta.
+ * wp_update_post() / wp_insert_post() (revisions, cache purges) and is
+ * logged. State lives in byebyebuilder_items, never in post meta.
  */
 final class Writer {
 
@@ -58,11 +59,30 @@ final class Writer {
 		if ( false !== $locked_by ) {
 			return 'skipped – being edited';
 		}
+		$interrupted = self::interrupted( $post->ID );
+		if ( null !== $interrupted ) {
+			return sprintf( 'skipped – an earlier write was interrupted (item %d); restore it first', $interrupted );
+		}
 		$active = Items::latest( 'post', $post->ID, Items::ACTIVE );
 		if ( null !== $active ) {
 			return sprintf( 'skipped – already converted (item %d); restore it first', (int) $active['id'] );
 		}
 		return null;
+	}
+
+	/**
+	 * Item of a write that was cut off before it finished (fatal error,
+	 * timeout), when it is the post's newest restorable item. Its snapshot may
+	 * be the only copy of the original, so the post is not written again
+	 * until that item is restored.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return int|null Item ID.
+	 */
+	public static function interrupted( int $post_id ): ?int {
+		$newest         = Items::latest( 'post', $post_id, Items::RESTORABLE );
+		$is_interrupted = null !== $newest && in_array( $newest['status'], Items::INTERRUPTED, true );
+		return $is_interrupted ? (int) $newest['id'] : null;
 	}
 
 	/**
@@ -76,11 +96,13 @@ final class Writer {
 	public function overwrite( \WP_Post $post, ConversionResult $result ): int {
 		self::require_valid( $result );
 		$snapshot = Snapshot::take( $post, $this->adapter );
-		$item_id  = Items::add( $this->run_id, 'post', $post->ID, 'converting', $result->report(), $snapshot->columns() );
+		$report   = $result->report() + $this->type_change( $post );
+		$item_id  = Items::add( $this->run_id, 'post', $post->ID, 'converting', $report, $snapshot->columns() );
 		$this->log_snapshot( 'snapshot.create', $post->ID, $item_id );
 		try {
 			$hash = $this->write_content( $post->ID, $result->markup, $item_id, 'overwrite' );
 			$this->switch_off_builder( $post->ID, $item_id );
+			$this->change_type( $post, $report, $item_id );
 		} catch ( \Throwable $error ) {
 			$this->fail( $item_id, $post->ID, $error, $snapshot );
 			throw $error;
@@ -101,6 +123,114 @@ final class Writer {
 		 */
 		do_action( 'byebyebuilder_post_converted', $post->ID, $item_id, 'overwrite' );
 		return $item_id;
+	}
+
+	/**
+	 * Phase A – Freeze: snapshot, write the frozen markup, switch the
+	 * builder off. Content in a post type of the builder gets a regular one, as
+	 * it is never deleted and its post type goes with the builder.
+	 *
+	 * @param \WP_Post $post   Post.
+	 * @param string   $markup Block markup.
+	 * @param string   $reason builder (a builder page) or shortcodes (stray builder shortcodes).
+	 * @return int Item ID.
+	 * @throws \Throwable When the post cannot be written (the original is put back).
+	 */
+	public function freeze( \WP_Post $post, string $markup, string $reason ): int {
+		$snapshot = Snapshot::take( $post, $this->adapter );
+		$report   = array(
+			'reason' => $reason,
+		) + $this->type_change( $post );
+		$item_id  = Items::add( $this->run_id, 'post', $post->ID, 'freezing', $report, $snapshot->columns() );
+		$this->log_snapshot( 'snapshot.create', $post->ID, $item_id );
+		try {
+			$hash = $this->write_content( $post->ID, $markup, $item_id, 'freeze' );
+			if ( 'builder' === $reason ) {
+				$this->switch_off_builder( $post->ID, $item_id );
+			}
+			$this->change_type( $post, $report, $item_id );
+		} catch ( \Throwable $error ) {
+			$this->fail( $item_id, $post->ID, $error, $snapshot );
+			throw $error;
+		}
+		Items::update(
+			$item_id,
+			array(
+				'status'       => 'frozen',
+				'written_hash' => $hash,
+			)
+		);
+		/**
+		 * Fires after a post was frozen to static HTML.
+		 *
+		 * @param int $post_id Post ID.
+		 * @param int $item_id Item ID.
+		 */
+		do_action( 'byebyebuilder_post_frozen', $post->ID, $item_id );
+		return $item_id;
+	}
+
+	/**
+	 * What changes when a post is in a post type of the builder:
+	 * old type, added terms and both addresses. Empty for other posts.
+	 *
+	 * @param \WP_Post $post Post.
+	 * @return array<string, mixed>
+	 */
+	private function type_change( \WP_Post $post ): array {
+		if ( '' === BuilderTypes::target( $post->post_type ) ) {
+			return array();
+		}
+		return array(
+			'post_type_before' => $post->post_type,
+			'terms_added'      => BuilderTypes::terms_for( $post->ID, $this->run_id ),
+			'url_before'       => (string) get_permalink( $post ),
+			'url_after'        => BuilderTypes::new_permalink( $post ),
+		);
+	}
+
+	/**
+	 * Gives a post of a builder's post type its regular type and terms.
+	 *
+	 * @param \WP_Post             $post    Post before the change.
+	 * @param array<string, mixed> $report  Item report (see type_change()).
+	 * @param int                  $item_id Item ID.
+	 */
+	private function change_type( \WP_Post $post, array $report, int $item_id ): void {
+		$target = BuilderTypes::target( $post->post_type );
+		if ( '' === $target ) {
+			return;
+		}
+		$this->set_post_type( $post->ID, $target, $item_id );
+		foreach ( (array) ( $report['terms_added'] ?? array() ) as $taxonomy => $terms ) {
+			wp_set_object_terms( $post->ID, $terms, (string) $taxonomy, true );
+		}
+	}
+
+	/**
+	 * Changes a post's type (logged).
+	 *
+	 * @param int    $post_id   Post ID.
+	 * @param string $post_type New post type.
+	 * @param int    $item_id   Item ID.
+	 */
+	private function set_post_type( int $post_id, string $post_type, int $item_id ): void {
+		$before = (string) get_post_type( $post_id );
+		if ( $before === $post_type ) {
+			return;
+		}
+		set_post_type( $post_id, $post_type );
+		Logger::change(
+			'post.type',
+			$this->context(
+				$post_id,
+				$item_id,
+				array(
+					'from' => $before,
+					'to'   => $post_type,
+				)
+			)
+		);
 	}
 
 	/**
@@ -138,6 +268,7 @@ final class Writer {
 	 *
 	 * @param array<string, mixed> $item Items row with status copied.
 	 * @throws \RuntimeException When the item is not a copy or a post is missing.
+	 * @throws \Throwable When the original cannot be written (it is put back).
 	 */
 	public function apply( array $item ): void {
 		$item_id  = (int) $item['id'];
@@ -149,10 +280,18 @@ final class Writer {
 			throw new \RuntimeException( sprintf( 'Item %d is not an applicable copy.', $item_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Integer.
 		}
 		$snapshot = Snapshot::take( $original, $this->adapter );
-		Items::update( $item_id, $snapshot->columns() );
+		$report   = (array) ( $item['report'] ?? array() ) + $this->type_change( $original );
+		Items::update( $item_id, $snapshot->columns() + array( 'report' => $report ) );
 		$this->log_snapshot( 'snapshot.create', $original->ID, $item_id );
-		$hash = $this->write_content( $original->ID, Snapshot::raw_content( $copy->ID ), $item_id, 'apply' );
-		$this->switch_off_builder( $original->ID, $item_id );
+		try {
+			$hash = $this->write_content( $original->ID, Snapshot::raw_content( $copy->ID ), $item_id, 'apply' );
+			$this->switch_off_builder( $original->ID, $item_id );
+			$this->change_type( $original, $report, $item_id );
+		} catch ( \Throwable $error ) {
+			// The item stays `copied`, whose restore only trashes the copy, so the original is put back here.
+			$this->roll_back( $original->ID, $item_id, $snapshot );
+			throw $error;
+		}
 		$trashed = wp_trash_post( $copy->ID );
 		if ( $trashed instanceof \WP_Post ) {
 			Logger::change( 'post.trash', $this->context( $copy->ID, $item_id, array( 'reason' => 'applied to ' . $original->ID ) ) );
@@ -183,8 +322,14 @@ final class Writer {
 			$this->remove_copy( $item, $force );
 			return;
 		}
-		$snapshot  = Snapshot::from_item( $item );
-		$restores  = in_array( $status, array( 'converted', 'applied' ), true );
+		$snapshot       = Snapshot::from_item( $item );
+		$is_interrupted = in_array( $status, Items::INTERRUPTED, true );
+		if ( $is_interrupted && null === $snapshot ) {
+			// A cut-off copy: the original was never written.
+			Items::update( $item_id, array( 'status' => 'failed' ) );
+			return;
+		}
+		$restores  = in_array( $status, array( 'converted', 'applied', 'frozen', 'converting', 'freezing' ), true );
 		$has_state = null !== $snapshot && $restores;
 		if ( ! $has_state ) {
 			throw new \RuntimeException( sprintf( 'Item %d has no snapshot to restore.', $item_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Integer.
@@ -197,6 +342,13 @@ final class Writer {
 		}
 		$this->write_content( $post_id, $snapshot->content, $item_id, 'restore' );
 		$snapshot->restore_meta( $post_id, $this->adapter );
+		$type_before = (string) ( ( (array) ( $item['report'] ?? array() ) )['post_type_before'] ?? '' );
+		if ( '' !== $type_before ) {
+			foreach ( (array) ( $item['report']['terms_added'] ?? array() ) as $taxonomy => $terms ) {
+				wp_remove_object_terms( $post_id, array_map( 'intval', (array) $terms ), (string) $taxonomy );
+			}
+			$this->set_post_type( $post_id, $type_before, $item_id );
+		}
 		clean_post_cache( $post_id );
 		$differences = $snapshot->differences( $post_id, $this->adapter );
 		if ( array() !== $differences ) {
@@ -216,21 +368,24 @@ final class Writer {
 	/**
 	 * Writes post_content through wp_update_post() and returns the stored hash.
 	 * If WordPress filters change the bytes of a restore, the exact snapshot is
-	 * written directly so restore stays byte-identical (§16 gate).
+	 * written directly so restore stays byte-identical.
 	 *
 	 * @param int    $post_id Post ID.
 	 * @param string $content Content.
 	 * @param int    $item_id Item ID.
-	 * @param string $mode    overwrite, apply or restore.
+	 * @param string $mode    overwrite, apply, freeze or restore.
 	 * @throws \RuntimeException When the update fails.
 	 */
 	private function write_content( int $post_id, string $content, int $item_id, string $mode ): string {
-		$before  = Snapshot::raw_content( $post_id );
+		$before = Snapshot::raw_content( $post_id );
+		// An empty page_template keeps WordPress from checking the stored template
+		// against the active theme (a target theme template is not valid there yet).
 		$updated = wp_update_post(
 			wp_slash(
 				array(
-					'ID'           => $post_id,
-					'post_content' => $content,
+					'ID'            => $post_id,
+					'post_content'  => $content,
+					'page_template' => '',
 				)
 			),
 			true
@@ -267,7 +422,30 @@ final class Writer {
 	}
 
 	/**
-	 * Builder edit flags off so WordPress renders the blocks (§9).
+	 * Assigns a page template of the target theme. Restoring puts the
+	 * snapshot's template back (overwrite) or trashes the copy.
+	 *
+	 * @param int    $post_id  Post ID.
+	 * @param string $template Template slug.
+	 * @param int    $item_id  Item ID.
+	 */
+	public function page_template( int $post_id, string $template, int $item_id ): void {
+		update_post_meta( $post_id, '_wp_page_template', $template );
+		Logger::change(
+			'meta.update',
+			$this->context(
+				$post_id,
+				$item_id,
+				array(
+					'key'   => '_wp_page_template',
+					'value' => $template,
+				)
+			)
+		);
+	}
+
+	/**
+	 * Builder edit flags off so WordPress renders the blocks.
 	 *
 	 * @param int $post_id Post ID.
 	 * @param int $item_id Item ID.
@@ -297,10 +475,10 @@ final class Writer {
 		$copy_id = wp_insert_post(
 			wp_slash(
 				array(
-					'post_type'      => $post->post_type,
+					'post_type'      => '' !== BuilderTypes::target( $post->post_type ) ? BuilderTypes::target( $post->post_type ) : $post->post_type,
 					'post_status'    => 'draft',
 					/* translators: %s: original title. */
-					'post_title'     => sprintf( __( '%s (Blocks)', 'byebyebuilder' ), $post->post_title ),
+					'post_title'     => sprintf( __( '%s (Blocks)', 'byebyebuilder-builder-to-blocks-migrator' ), $post->post_title ),
 					'post_content'   => $markup,
 					'post_excerpt'   => $post->post_excerpt,
 					'post_parent'    => $post->post_parent,
@@ -327,11 +505,16 @@ final class Writer {
 				)
 			) + array( 'after_hash' => self::hash( Snapshot::raw_content( $copy_id ) ) )
 		);
-		foreach ( get_object_taxonomies( $post->post_type ) as $taxonomy ) {
+		// Terms of a builder's post type are replaced by categories and tags below.
+		$is_builders = '' !== BuilderTypes::target( $post->post_type );
+		foreach ( $is_builders ? array() : get_object_taxonomies( $post->post_type ) as $taxonomy ) {
 			$terms = wp_get_object_terms( $post->ID, $taxonomy, array( 'fields' => 'ids' ) );
 			if ( is_array( $terms ) && array() !== $terms ) {
 				wp_set_object_terms( $copy_id, array_map( 'intval', $terms ), $taxonomy );
 			}
+		}
+		foreach ( BuilderTypes::terms_for( $post->ID, $this->run_id ) as $taxonomy => $terms ) {
+			wp_set_object_terms( $copy_id, $terms, $taxonomy );
 		}
 		$this->copy_meta( $post->ID, $copy_id, $item_id );
 		clean_post_cache( $copy_id );
@@ -414,11 +597,8 @@ final class Writer {
 	 * @param Snapshot|null $snapshot Snapshot taken before the write.
 	 */
 	private function fail( int $item_id, int $post_id, \Throwable $error, ?Snapshot $snapshot ): void {
-		$changed = null !== $snapshot && array() !== $snapshot->differences( $post_id, $this->adapter );
-		if ( $changed ) {
-			$this->write_content( $post_id, $snapshot->content, $item_id, 'restore' );
-			$snapshot->restore_meta( $post_id, $this->adapter );
-			clean_post_cache( $post_id );
+		if ( null !== $snapshot ) {
+			$this->roll_back( $post_id, $item_id, $snapshot );
 		}
 		Items::update(
 			$item_id,
@@ -428,6 +608,23 @@ final class Writer {
 			)
 		);
 		Logger::error( 'post.convert', $error, $this->context( $post_id, $item_id ) );
+	}
+
+	/**
+	 * Puts the original back if anything was written since the snapshot.
+	 *
+	 * @param int      $post_id  Post ID.
+	 * @param int      $item_id  Item ID.
+	 * @param Snapshot $snapshot Snapshot taken before the write.
+	 */
+	private function roll_back( int $post_id, int $item_id, Snapshot $snapshot ): void {
+		$changed = array() !== $snapshot->differences( $post_id, $this->adapter );
+		if ( ! $changed ) {
+			return;
+		}
+		$this->write_content( $post_id, $snapshot->content, $item_id, 'restore' );
+		$snapshot->restore_meta( $post_id, $this->adapter );
+		clean_post_cache( $post_id );
 	}
 
 	/**
@@ -461,7 +658,7 @@ final class Writer {
 	}
 
 	/**
-	 * Refuses markup that failed the round-trip check (§3 step 6).
+	 * Refuses markup that failed the round-trip check.
 	 *
 	 * @param ConversionResult $result Result.
 	 * @throws \RuntimeException When invalid.

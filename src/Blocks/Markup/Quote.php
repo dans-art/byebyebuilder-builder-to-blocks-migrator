@@ -41,7 +41,14 @@ final class Quote extends BlockMarkup {
 	 * @param array<int, Block>    $inner Inner blocks.
 	 */
 	protected function render( array $attrs, array $inner ): Block {
-		$props    = $this->props( array( 'class' => array() ), $attrs, array( 'generated' => 'wp-block-quote' ) );
+		// Quotes keep their alignment in an attribute of their own.
+		$align = (string) ( $attrs['style']['typography']['textAlign'] ?? $attrs['textAlign'] ?? '' );
+		unset( $attrs['style']['typography']['textAlign'] );
+		if ( '' !== $align ) {
+			$attrs['textAlign'] = $align;
+		}
+		$classes  = '' !== $align ? array( 'has-text-align-' . $align ) : array();
+		$props    = $this->props( array( 'class' => $classes ), $attrs, array( 'generated' => 'wp-block-quote' ) );
 		$citation = (string) ( $attrs['citation'] ?? '' );
 		$close    = ( '' !== $citation ? '<cite>' . $citation . '</cite>' : '' ) . '</blockquote>';
 		return $this->wrap( $attrs, self::tag( 'blockquote', $props ), $inner, $close );

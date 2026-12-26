@@ -1,6 +1,6 @@
 <?php
 /**
- * Planning rules for every IR type (§6 element mapping table).
+ * Planning rules for every IR type.
  *
  * @package ByeByeBuilder
  */
@@ -18,12 +18,12 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Registers the built-in mappers. Each declares its targets in order of
  * preference with the capability it needs, so the scan can compute the
- * WordPress upgrade gain (D37).
+ * WordPress upgrade gain.
  */
 final class CoreMappers {
 
 	/**
-	 * Inline tags that stay inside rich text (§6 HTML-to-blocks splitter).
+	 * Inline tags that stay inside rich text.
 	 */
 	private const TEXT_TAGS = array(
 		'p',
@@ -70,38 +70,43 @@ final class CoreMappers {
 	);
 
 	/**
-	 * Theme elements with a core block (D50). Everything else falls back.
+	 * Theme elements with a core block. Everything else falls back.
 	 */
 	private const THEME_BLOCKS = array(
-		'theme-site-logo'           => 'core/site-logo',
-		'theme-site-title'          => 'core/site-title',
-		'theme-site-tagline'        => 'core/site-tagline',
-		'theme-post-title'          => 'core/post-title',
-		'theme-post-content'        => 'core/post-content',
-		'theme-post-excerpt'        => 'core/post-excerpt',
-		'theme-post-featured-image' => 'core/post-featured-image',
-		'theme-archive-title'       => 'core/query-title',
-		'theme-page-title'          => 'core/post-title',
-		'nav-menu'                  => 'core/navigation',
-		'search-form'               => 'core/search',
-		'post-info'                 => 'core/group',
-		'post-navigation'           => 'core/post-navigation-link',
-		'post-comments'             => 'core/comments',
-		'author-box'                => 'core/group',
-		'loop-grid'                 => 'core/query',
-		'archive-posts'             => 'core/query',
-		'fusion_menu'               => 'core/navigation',
-		'fusion_search'             => 'core/search',
-		'fusion_tb_title'           => 'core/post-title',
-		'fusion_tb_content'         => 'core/post-content',
-		'fusion_tb_featured_slider' => 'core/post-featured-image',
-		'fusion_tb_meta'            => 'core/group',
-		'fusion_tb_pagination'      => 'core/post-navigation-link',
-		'fusion_tb_comments'        => 'core/comments',
-		'fusion_tb_author'          => 'core/group',
-		'fusion_tb_archives'        => 'core/query',
-		'fusion_post_cards'         => 'core/query',
-		'fusion_breadcrumbs'        => 'core/breadcrumbs',
+		'theme-site-logo'              => 'core/site-logo',
+		'theme-site-title'             => 'core/site-title',
+		'theme-site-tagline'           => 'core/site-tagline',
+		'theme-post-title'             => 'core/post-title',
+		'theme-post-content'           => 'core/post-content',
+		'theme-post-excerpt'           => 'core/post-excerpt',
+		'theme-post-featured-image'    => 'core/post-featured-image',
+		'theme-archive-title'          => 'core/query-title',
+		'theme-archive-description'    => 'core/term-description',
+		'theme-page-title'             => 'core/post-title',
+		'nav-menu'                     => 'core/navigation',
+		'mega-menu'                    => 'core/navigation',
+		'search-form'                  => 'core/search',
+		'post-info'                    => 'core/group',
+		'post-navigation'              => 'core/post-navigation-link',
+		'post-comments'                => 'core/comments',
+		'author-box'                   => 'core/group',
+		'loop-grid'                    => 'core/query',
+		'archive-posts'                => 'core/query',
+		'fusion_menu'                  => 'core/navigation',
+		'fusion_search'                => 'core/search',
+		'fusion_tb_title'              => 'core/post-title',
+		'fusion_tb_content'            => 'core/post-content',
+		'fusion_tb_featured_slider'    => 'core/post-featured-image',
+		'fusion_tb_meta'               => 'core/group',
+		'fusion_tb_pagination'         => 'core/post-navigation-link',
+		'fusion_tb_comments'           => 'core/comments',
+		'fusion_tb_author'             => 'core/group',
+		'fusion_tb_archives'           => 'core/query',
+		'fusion_tb_related'            => 'core/query',
+		'fusion_tb_project_details'    => 'core/group',
+		'fusion_post_cards'            => 'core/query',
+		'fusion_tb_post_card_archives' => 'core/query',
+		'fusion_breadcrumbs'           => 'core/breadcrumbs',
 	);
 
 	/**
@@ -129,7 +134,7 @@ final class CoreMappers {
 	 */
 	public static function register( MapperRegistry $registry ): void {
 		$rules    = array(
-			'container'     => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/group' ),
+			'container'     => static fn( Node $node ): MapPlan => new MapPlan( MapPlan::MAPPED, CoreBuilders::is_cover( $node ) ? 'core/cover' : 'core/group' ),
 			'columns'       => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/columns' ),
 			'column'        => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/column' ),
 			'heading'       => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/heading' ),
@@ -156,6 +161,7 @@ final class CoreMappers {
 			'global'        => static fn(): MapPlan => new MapPlan( MapPlan::MAPPED, 'core/block' ),
 			'theme_element' => array( self::class, 'theme_element' ),
 			'form'          => array( self::class, 'form' ),
+			'popup'         => static fn(): MapPlan => ( new MapPlan( MapPlan::DEGRADED, 'core/details' ) )->note( 'popup shown as a closed details block that its buttons open' ),
 			'dynamic'       => static fn(): MapPlan => ( new MapPlan( MapPlan::HTML ) )->note( 'dynamic – frozen' ),
 			'unknown'       => static fn(): MapPlan => new MapPlan( MapPlan::HTML ),
 		);
@@ -206,8 +212,12 @@ final class CoreMappers {
 	 *
 	 * @param Node $node Node.
 	 */
-	public static function icon( Node $node ): MapPlan { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Mapper callback signature.
-		return ( new MapPlan( MapPlan::HTML ) )->note( 'inline SVG' );
+	public static function icon( Node $node ): MapPlan {
+		$has_svg = '' !== (string) ( $node->props['svg'] ?? '' );
+		if ( $has_svg ) {
+			return ( new MapPlan( MapPlan::MAPPED, 'core/html' ) )->note( 'inline SVG' );
+		}
+		return new MapPlan( MapPlan::HTML );
 	}
 
 	/**
@@ -361,24 +371,38 @@ final class CoreMappers {
 	}
 
 	/**
-	 * Theme elements: core theme blocks where one exists (D50).
+	 * Theme elements: core theme blocks where one exists.
 	 *
 	 * @param Node         $node Node.
 	 * @param Capabilities $caps Capabilities.
 	 */
 	public static function theme_element( Node $node, Capabilities $caps ): MapPlan {
-		$block = self::theme_block( $node->source->element );
+		$is_left_out = 'omit' === ( $node->props['kind'] ?? '' );
+		if ( $is_left_out ) {
+			return ( new MapPlan( MapPlan::DEGRADED ) )->note( (string) ( $node->props['note'] ?? '' ) );
+		}
+		$block = self::node_block( $node );
 		if ( null === $block ) {
 			return ( new MapPlan( MapPlan::HTML ) )->note( 'no core equivalent' );
 		}
 		$is_buildable = in_array( $block, Factory::known_blocks(), true );
 		if ( ! $is_buildable ) {
-			return ( new MapPlan( MapPlan::HTML ) )->note( 'converted to ' . $block . ' from M3' );
+			return ( new MapPlan( MapPlan::HTML ) )->note( 'no block markup for ' . $block );
 		}
 		if ( ! $caps->has_block( $block ) ) {
 			return new MapPlan( MapPlan::HTML, null, 'block:' . $block );
 		}
 		return new MapPlan( MapPlan::MAPPED, $block );
+	}
+
+	/**
+	 * The core block for a theme element: named by the adapter, or by the element.
+	 *
+	 * @param Node $node Node.
+	 */
+	public static function node_block( Node $node ): ?string {
+		$named = (string) ( $node->props['block'] ?? '' );
+		return '' !== $named ? $named : self::theme_block( $node->source->element );
 	}
 
 	/**
@@ -391,7 +415,7 @@ final class CoreMappers {
 	}
 
 	/**
-	 * Forms become a placeholder (D23).
+	 * Forms become a placeholder.
 	 *
 	 * @param Node         $node Node.
 	 * @param Capabilities $caps Capabilities.

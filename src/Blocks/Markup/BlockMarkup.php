@@ -1,6 +1,6 @@
 <?php
 /**
- * Base class for the per-block markup builders (§3, PHP serializer).
+ * Base class for the per-block markup builders (PHP serializer).
  *
  * @package ByeByeBuilder
  */
@@ -102,6 +102,12 @@ abstract class BlockMarkup {
 		if ( ! empty( $opts['generated'] ) ) {
 			$props['class'] = array_merge( array( (string) $opts['generated'] ), $props['class'] ?? array() );
 		}
+		// The editor adds the custom CSS class before the style support classes.
+		$has_css      = '' !== trim( (string) ( $attrs['style']['css'] ?? '' ) );
+		$supports_css = $this->caps->has_feature( 'block_custom_css' );
+		if ( $has_css && $supports_css ) {
+			self::add_classes( $props, array( 'has-custom-css' ) );
+		}
 		if ( in_array( 'border', $groups, true ) ) {
 			self::add_classes( $props, Supports::border_classes( $attrs ) );
 		}
@@ -110,11 +116,6 @@ abstract class BlockMarkup {
 		}
 		if ( in_array( 'typography', $groups, true ) ) {
 			self::add_classes( $props, array_merge( Supports::font_family_classes( $attrs ), Supports::font_size_classes( $attrs ) ) );
-		}
-		$has_css      = '' !== trim( (string) ( $attrs['style']['css'] ?? '' ) );
-		$supports_css = $this->caps->has_feature( 'block_custom_css' );
-		if ( $has_css && $supports_css ) {
-			self::add_classes( $props, array( 'has-custom-css' ) );
 		}
 		$css        = Supports::inline_style( $attrs, $groups );
 		$save_style = (string) ( $props['style'] ?? '' );

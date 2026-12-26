@@ -1,6 +1,6 @@
 <?php
 /**
- * StyleSet → block attributes (§7 style mapping, D7, D22, D48).
+ * StyleSet → block attributes.
  *
  * @package ByeByeBuilder
  */
@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace ByeByeBuilder\Convert;
 
 use ByeByeBuilder\Capabilities\Capabilities;
+use ByeByeBuilder\IR\Color;
 use ByeByeBuilder\IR\Node;
 use ByeByeBuilder\Map\StyleAnalyzer;
 
@@ -37,14 +38,19 @@ final class StyleMapper {
 	/**
 	 * Creates the mapper.
 	 *
-	 * @param Capabilities $caps        Target capabilities.
-	 * @param ThemePresets $presets     Target theme presets.
-	 * @param bool         $migrate_css Migrate custom CSS to block custom CSS (D48).
+	 * @param Capabilities       $caps        Target capabilities.
+	 * @param ThemePresets       $presets     Target theme presets.
+	 * @param bool               $migrate_css Migrate custom CSS to block custom CSS.
+	 * @param array<string, int> $breakpoints The builder's largest phone and tablet widths in px (mobile, tablet).
 	 */
 	public function __construct(
 		private readonly Capabilities $caps,
 		private readonly ThemePresets $presets,
 		private readonly bool $migrate_css = true,
+		private readonly array $breakpoints = array(
+			'mobile' => 767,
+			'tablet' => 1024,
+		),
 	) {}
 
 	/**
@@ -65,10 +71,12 @@ final class StyleMapper {
 			if ( self::skipped( $property, $skip, $only ) ) {
 				continue;
 			}
-			$this->base_value( $result, $block, $property, $value );
+			// Preset classes are !important: a value that changes per screen is written out.
+			$changes = isset( $node->styles->get( 'tablet' )[ $property ] ) || isset( $node->styles->get( 'mobile' )[ $property ] );
+			$this->base_value( $result, $block, $property, $value, ! $changes );
 		}
 		foreach ( self::RESPONSIVE as $state => $key ) {
-			foreach ( $node->styles->get( $state ) as $property => $value ) {
+			foreach ( self::screen_values( $node, $state ) as $property => $value ) {
 				if ( self::skipped( $property, $skip, $only ) ) {
 					continue;
 				}
@@ -96,7 +104,34 @@ final class StyleMapper {
 		if ( $wants_user ) {
 			$this->user_attributes( $result, $node, $block );
 		}
+		$is_full = 'full' === ( $result->attrs['align'] ?? '' );
+		if ( $is_full ) {
+			$result->attrs['style'] = self::without_side_margins( (array) ( $result->attrs['style'] ?? array() ) );
+		}
 		return $result;
+	}
+
+	/**
+	 * Style of a full-width block without side margins of zero: the block
+	 * reaches the edges with margins of its own, which a zero would undo.
+	 *
+	 * @param array<string, mixed> $style Style attribute.
+	 * @return array<string, mixed>
+	 */
+	private static function without_side_margins( array $style ): array {
+		foreach ( array( '@tablet', '@mobile' ) as $screen ) {
+			if ( isset( $style[ $screen ] ) ) {
+				$style[ $screen ] = self::without_side_margins( $style[ $screen ] );
+			}
+		}
+		foreach ( array( 'left', 'right' ) as $side ) {
+			$margin  = $style['spacing']['margin'][ $side ] ?? null;
+			$is_zero = is_string( $margin ) && (bool) preg_match( '/^0(px|%|r?em)?$/', $margin );
+			if ( $is_zero ) {
+				unset( $style['spacing']['margin'][ $side ] );
+			}
+		}
+		return $style;
 	}
 
 	/**
@@ -128,8 +163,9 @@ final class StyleMapper {
 	 * @param string      $block    Block.
 	 * @param string      $property StyleSet property.
 	 * @param string      $value    Value.
+	 * @param bool        $may_use_preset Write a matching preset instead of the value.
 	 */
-	private function base_value( StyleResult $result, string $block, string $property, string $value ): void {
+	private function base_value( StyleResult $result, string $block, string $property, string $value, bool $may_use_preset = true ): void {
 		[ $supported, $label ] = StyleAnalyzer::supports( $block, $property, $this->caps );
 		if ( ! $supported ) {
 			$result->drop( $label );
@@ -140,12 +176,34 @@ final class StyleMapper {
 			$result->drop( $label . ' (' . $problem . ')' );
 			return;
 		}
-		$preset = $this->preset( $property, $value );
+		$is_font = 'typography.fontFamily' === $property;
+		$preset  = $may_use_preset || $is_font ? $this->preset( $property, $value ) : null;
 		if ( null !== $preset ) {
 			$result->attrs[ $preset[0] ] = $preset[1];
 			return;
 		}
+		$type            = \WP_Block_Type_Registry::get_instance()->get_registered( $block );
+		$color_attribute = StyleAnalyzer::color_attribute( $type, $property );
+		if ( '' !== $color_attribute ) {
+			// WordPress removes rgba() from this attribute, so see-through colors are written as hex.
+			$channels                          = Color::channels( $value );
+			$result->attrs[ $color_attribute ] = null !== $channels ? Color::hex_alpha( $channels ) : $value;
+			return;
+		}
 		$this->literal( $result, $property, $value, $label, array( 'style' ) );
+	}
+
+	/**
+	 * Values of one screen size. The builders' tablet values also apply to
+	 * phones until those set their own; WordPress applies them to tablets only.
+	 *
+	 * @param Node   $node  Node.
+	 * @param string $state tablet or mobile.
+	 * @return array<string, string>
+	 */
+	private static function screen_values( Node $node, string $state ): array {
+		$values = $node->styles->get( $state );
+		return 'mobile' === $state ? $values + $node->styles->get( 'tablet' ) : $values;
 	}
 
 	/**
@@ -164,7 +222,9 @@ final class StyleMapper {
 		$has_feature           = $this->caps->has_feature( 'responsive_styles' );
 		$problem               = self::value_problem( $value );
 		$is_preset_only        = 'typography.fontFamily' === $property;
-		$can_keep              = $supported && $has_feature && null === $problem && ! $is_preset_only;
+		$type                  = \WP_Block_Type_Registry::get_instance()->get_registered( $block );
+		$is_attribute_color    = '' !== StyleAnalyzer::color_attribute( $type, $property );
+		$can_keep              = $supported && $has_feature && null === $problem && ! $is_preset_only && ! $is_attribute_color;
 		if ( ! $can_keep ) {
 			$result->drop( $full_label );
 			return;
@@ -239,6 +299,9 @@ final class StyleMapper {
 				return self::border_path( $parts, $value );
 			case 'dimensions':
 				return array( $parts, $value );
+			case 'layout':
+				$is_child = in_array( $parts[1] ?? '', array( 'selfStretch', 'flexSize' ), true );
+				return $is_child ? array( array( 'layout', $parts[1] ), $value ) : null;
 			case 'background':
 				return self::background_path( $parts[1] ?? '', $value );
 			case 'shadow':
@@ -313,13 +376,15 @@ final class StyleMapper {
 			'size'     => 'backgroundSize',
 			'position' => 'backgroundPosition',
 			'repeat'   => 'backgroundRepeat',
+			'attachment' => 'backgroundAttachment',
+			'gradient' => 'gradient',
 			default    => null,
 		};
 		return null === $key ? null : array( array( 'background', $key ), $value );
 	}
 
 	/**
-	 * Custom CSS: block custom CSS on WP 7.0+ when migrating, else reported (D48).
+	 * Custom CSS: block custom CSS on WP 7.0+ when migrating, else reported.
 	 *
 	 * @param StyleResult $result Result.
 	 * @param string      $css    CSS.
@@ -329,15 +394,30 @@ final class StyleMapper {
 			return;
 		}
 		$has_feature = $this->caps->has_feature( 'block_custom_css' );
-		$is_safe     = ! (bool) preg_match( '#</style|expression\s*\(|javascript:#i', $css );
+		$is_safe     = BlockCss::is_safe( $css );
 		$can_migrate = $this->migrate_css && $has_feature && $is_safe;
 		if ( ! $can_migrate ) {
 			$result->drop( 'custom CSS (reported)' );
 			$result->css_reported[] = $css;
 			return;
 		}
-		$rewritten = (string) preg_replace( '/\bselector\b/', '&', $css );
-		$result->set( array( 'style', 'css' ), $rewritten );
+		// Media queries on the screen width go to the tablet and phone CSS (WP 7.2+).
+		$per_screen = $this->caps->has_feature( 'responsive_css' );
+		$block_css  = $per_screen ? BlockCss::convert_screens( $css, $this->breakpoints ) : BlockCss::convert( $css );
+		foreach ( array( 'tablet', 'mobile' ) as $screen ) {
+			$screen_css = (string) ( $block_css[ $screen ] ?? '' );
+			if ( '' !== $screen_css ) {
+				$result->set( array( 'style', '@' . $screen, 'css' ), $screen_css );
+			}
+		}
+		if ( '' !== $block_css['rest'] ) {
+			$result->drop( 'custom CSS that block CSS cannot hold (reported)' );
+			$result->css_reported[] = $block_css['rest'];
+		}
+		if ( '' === $block_css['css'] ) {
+			return;
+		}
+		$result->set( array( 'style', 'css' ), $block_css['css'] );
 		$targets_builder = (bool) preg_match( '/[.#](elementor|fusion|awb)-/', $css );
 		if ( $targets_builder ) {
 			$result->note( 'custom CSS targets builder classes' );
@@ -345,7 +425,7 @@ final class StyleMapper {
 	}
 
 	/**
-	 * Visibility (D22): hidden everywhere and per-device hiding.
+	 * Visibility: hidden everywhere and per-device hiding.
 	 *
 	 * @param StyleResult $result Result.
 	 * @param Node        $node   Node.

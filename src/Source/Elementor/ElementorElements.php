@@ -1,6 +1,6 @@
 <?php
 /**
- * Elementor widgetType / elType → IR type map (§6 mapping table).
+ * Elementor widgetType / elType → IR type map.
  *
  * @package ByeByeBuilder
  */
@@ -17,53 +17,74 @@ defined( 'ABSPATH' ) || exit;
 final class ElementorElements {
 
 	/**
-	 * Widget type → IR type. Unlisted widgets are 'unknown'.
+	 * Free Elementor widget type → IR type. Unlisted widgets are 'unknown'.
+	 * Elementor Pro widgets are mapped by ByeByeBuilder Pro through the
+	 * byebyebuilder_elementor_widget_type filter. The Pro form widget
+	 * stays here: its placeholder protects visitors from a broken form.
 	 */
 	public const WIDGETS = array(
-		'heading'           => 'heading',
-		'text-editor'       => 'text',
-		'image'             => 'image',
-		'button'            => 'button',
-		'icon'              => 'icon',
-		'icon-list'         => 'list',
-		'divider'           => 'divider',
-		'spacer'            => 'spacer',
-		'video'             => 'video',
-		'image-gallery'     => 'gallery',
-		'gallery'           => 'gallery',
-		'tabs'              => 'tabs',
-		'nested-tabs'       => 'tabs',
-		'accordion'         => 'accordion',
-		'nested-accordion'  => 'accordion',
-		'toggle'            => 'accordion',
-		'testimonial'       => 'quote',
-		'blockquote'        => 'quote',
-		'alert'             => 'alert',
-		'image-box'         => 'feature_box',
-		'icon-box'          => 'feature_box',
-		'social-icons'      => 'social_links',
-		'breadcrumbs'       => 'breadcrumbs',
-		'posts'             => 'post_grid',
-		'portfolio'         => 'post_grid',
-		'html'              => 'raw_html',
-		'shortcode'         => 'shortcode',
-		'global'            => 'global',
-		'template'          => 'global',
-		'form'              => 'form',
-		'nav-menu'          => 'theme_element',
-		'search-form'       => 'theme_element',
-		'sitemap'           => 'theme_element',
-		'loop-grid'         => 'theme_element',
-		'archive-posts'     => 'theme_element',
-		'post-info'         => 'theme_element',
-		'post-navigation'   => 'theme_element',
-		'post-comments'     => 'theme_element',
-		'author-box'        => 'theme_element',
-		'table-of-contents' => 'unknown',
+		'heading'          => 'heading',
+		'text-editor'      => 'text',
+		'image'            => 'image',
+		'button'           => 'button',
+		'icon'             => 'icon',
+		'icon-list'        => 'list',
+		'divider'          => 'divider',
+		'spacer'           => 'spacer',
+		'video'            => 'video',
+		'image-gallery'    => 'gallery',
+		'tabs'             => 'tabs',
+		'nested-tabs'      => 'tabs',
+		'accordion'        => 'accordion',
+		'nested-accordion' => 'accordion',
+		'toggle'           => 'accordion',
+		'testimonial'      => 'quote',
+		'alert'            => 'alert',
+		'image-box'        => 'feature_box',
+		'icon-box'         => 'feature_box',
+		'social-icons'     => 'social_links',
+		'html'             => 'raw_html',
+		'google_maps'      => 'raw_html',
+		'shortcode'        => 'shortcode',
+		'form'             => 'form',
 	);
 
 	/**
-	 * Theme widgets by prefix (theme-site-logo, theme-post-title, …).
+	 * Elementor Pro widgets that ByeByeBuilder Pro converts. Only used
+	 * to flag them “Needs ByeByeBuilder Pro” in the scan.
+	 */
+	public const PRO_CONVERTED = array(
+		'gallery',
+		'blockquote',
+		'breadcrumbs',
+		'posts',
+		'portfolio',
+		'global',
+		'template',
+		'nav-menu',
+		'search-form',
+		'sitemap',
+		'loop-grid',
+		'archive-posts',
+		'post-info',
+		'post-navigation',
+		'post-comments',
+		'author-box',
+		'image-carousel',
+		'media-carousel',
+		'slides',
+		'animated-headline',
+		'flip-box',
+		'call-to-action',
+		'price-list',
+		'testimonial-carousel',
+		'share-buttons',
+		'stripe-button',
+		'paypal-button',
+	);
+
+	/**
+	 * Elementor Pro theme widgets by prefix (theme-site-logo, theme-post-title, …).
 	 */
 	public const THEME_PREFIXES = array( 'theme-', 'woocommerce-' );
 
@@ -111,21 +132,15 @@ final class ElementorElements {
 	);
 
 	/**
-	 * Script-driven widgets (D46).
+	 * Script-driven widgets.
 	 */
 	public const NEEDS_JS = array(
-		'counter',
-		'progress',
-		'flip-box',
 		'image-carousel',
 		'media-carousel',
 		'slides',
-		'testimonial-carousel',
 		'reviews',
 		'countdown',
-		'google_maps',
 		'lottie',
-		'animated-headline',
 		'hotspot',
 		'video-playlist',
 		'loop-carousel',
@@ -133,7 +148,6 @@ final class ElementorElements {
 		'image-hotspot',
 		'off-canvas',
 		'lightbox',
-		'share-buttons',
 	);
 
 	/**
@@ -142,14 +156,31 @@ final class ElementorElements {
 	 * @param string $widget Widget type.
 	 */
 	public static function type( string $widget ): string {
-		if ( isset( self::WIDGETS[ $widget ] ) ) {
-			return self::WIDGETS[ $widget ];
+		$type = self::WIDGETS[ $widget ] ?? 'unknown';
+		/**
+		 * Filters the IR type of an Elementor widget. ByeByeBuilder Pro maps
+		 * the Elementor Pro widgets here.
+		 *
+		 * @param string $type   IR type ('unknown' when the free plugin has no mapping).
+		 * @param string $widget Widget type.
+		 */
+		return (string) apply_filters( 'byebyebuilder_elementor_widget_type', $type, $widget );
+	}
+
+	/**
+	 * Whether ByeByeBuilder Pro converts this Elementor Pro widget.
+	 *
+	 * @param string $widget Widget type.
+	 */
+	public static function is_pro_converted( string $widget ): bool {
+		if ( in_array( $widget, self::PRO_CONVERTED, true ) ) {
+			return true;
 		}
 		foreach ( self::THEME_PREFIXES as $prefix ) {
 			if ( str_starts_with( $widget, $prefix ) ) {
-				return 'theme_element';
+				return true;
 			}
 		}
-		return 'unknown';
+		return false;
 	}
 }

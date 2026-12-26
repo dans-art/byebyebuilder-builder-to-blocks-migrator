@@ -1,0 +1,268 @@
+/*
+ * Layout only: widths, spacing and positioning. Exceptions: the welcome
+ * screen's background graphic and heading size. No colors or fonts;
+ * dark mode colors live in dark/style.css.
+ */
+.byebyebuilder-logo img {
+	display: block;
+	width: 280px;
+	max-width: 100%;
+	height: auto;
+}
+
+/* Logo for light mode; dark/style.css swaps in the white one. */
+.byebyebuilder-wrap img.byebyebuilder-logo-dark {
+	display: none;
+}
+
+.byebyebuilder-card {
+	margin-top: 16px;
+}
+
+/*
+ * Steps in equal columns; the bar is inset by half a column on each side, so
+ * it starts under the first label's center and each step's value lands under
+ * its label's center.
+ */
+.byebyebuilder-steps .byebyebuilder-steps__progress {
+	box-sizing: border-box;
+	width: calc(100% - 100% / var(--byebyebuilder-steps, 1));
+	max-width: none;
+	margin: 0 calc(50% / var(--byebyebuilder-steps, 1));
+}
+
+.byebyebuilder-steps ol {
+	display: grid;
+	grid-template-columns: repeat(var(--byebyebuilder-steps, 1), minmax(0, 1fr));
+	align-items: end;
+	margin: 0 0 8px;
+	padding: 0;
+	list-style: none;
+}
+
+.byebyebuilder-steps__item {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	margin: 0;
+	text-align: center;
+}
+
+.byebyebuilder-steps__marker {
+	display: flex;
+	justify-content: center;
+	min-height: 24px;
+}
+
+.byebyebuilder-steps__label {
+	padding: 4px 0;
+}
+
+.byebyebuilder-welcome {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 10vh;
+	box-sizing: border-box;
+	/*
+	 * Fills the window below the admin bar and the wrap's 10px top margin
+	 * (the header logo is hidden), so the background reaches the bottom.
+	 */
+	min-height: calc(100vh - var(--wp-admin--admin-bar--height, 32px) - 10px);
+	margin: 0 -20px 0 -22px;
+	padding: 48px 16px;
+	text-align: center;
+	background: url(../images/welcome-background.svg) right bottom / cover no-repeat;
+}
+
+.byebyebuilder-welcome img {
+	width: 560px;
+	max-width: 100%;
+	height: auto;
+}
+
+/* The one typography rule: the welcome heading. */
+.byebyebuilder-welcome__title {
+	margin: 0;
+	font-size: clamp(32px, 6vw, 96px);
+	line-height: 1.1;
+}
+
+/*
+ * Nothing below the welcome screen: without the admin footer and the bottom
+ * padding kept for it, the background always reaches the bottom of the page.
+ */
+body:has(.byebyebuilder-welcome-active) #wpbody-content {
+	padding-bottom: 0;
+}
+
+body:has(.byebyebuilder-welcome-active) #wpfooter {
+	display: none;
+}
+
+/* Beats core's `.wrap .wp-heading-inline { display: inline-block }`. */
+.byebyebuilder-wrap.byebyebuilder-welcome-active h1.byebyebuilder-logo {
+	display: none;
+}
+
+.byebyebuilder-builder-icon {
+	display: block;
+	width: 32px;
+	height: 32px;
+}
+
+.byebyebuilder-checklist {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.byebyebuilder-checklist__placeholder {
+	display: inline-block;
+	width: 24px;
+	height: 24px;
+}
+
+/*
+ * Compatibility, not design: the bundled DataViews uses @wordpress/icons 18,
+ * whose check marks are strokes in currentColor. Core's checkbox CSS on older
+ * WordPress versions only sets fill: #fff, so the mark would turn black.
+ */
+.byebyebuilder-wrap svg.components-checkbox-control__checked,
+.byebyebuilder-wrap svg.components-checkbox-control__indeterminate {
+	color: var(--wp-components-color-accent-inverted, #fff);
+}
+
+.byebyebuilder-steps {
+	flex: 1;
+	width: 100%;
+}
+
+/*
+ * Mode slider labels (an exception to layout only): 10 % bigger than core's 11px and in the
+ * normal text color instead of core's light gray, so they are easy to read.
+ */
+.byebyebuilder-mode-range .components-range-control__mark-label {
+	font-size: 12.1px;
+	color: #1e1e1e;
+}
+
+/* The outer mode labels align with the slider ends instead of overflowing them. */
+.byebyebuilder-mode-range .components-range-control__mark-label[style*="left: 0%"] {
+	transform: none;
+}
+
+.byebyebuilder-mode-range .components-range-control__mark-label[style*="left: 100%"] {
+	transform: translateX(-100%);
+}
+
+.byebyebuilder-mode-range .components-range-control__mark-label[style*="right: 0%"] {
+	transform: none;
+}
+
+.byebyebuilder-mode-range .components-range-control__mark-label[style*="right: 100%"] {
+	transform: translateX(100%);
+}
+
+/* Step explanation */
+.byebyebuilder-intro__lead {
+	margin: 0 0 4px;
+}
+
+.byebyebuilder-intro__notes {
+	margin: 0;
+	padding-left: 20px;
+	list-style: disc;
+}
+
+.byebyebuilder-intro__notes li {
+	margin: 0 0 4px;
+}
+
+/* Dark mode switch, top right of the screen */
+.byebyebuilder-wrap {
+	position: relative;
+}
+
+.byebyebuilder-color-scheme {
+	position: absolute;
+	top: 12px;
+	right: 0;
+	z-index: 1;
+}
+
+/* Summary and global items fold away (Content & preview). */
+.byebyebuilder-details > summary {
+	cursor: pointer;
+}
+
+.byebyebuilder-details > summary > * {
+	display: inline;
+}
+
+.byebyebuilder-details[open] > summary {
+	margin-bottom: 16px;
+}
+
+.byebyebuilder-details > * + *:not(summary) {
+	margin-top: 16px;
+}
+
+/* Table cells wrap instead of running into the next column. */
+.byebyebuilder-wrap .dataviews-view-table tbody .dataviews-view-table__cell-content-wrapper {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+/*
+ * Result words (an exception to layout only): mapped green, degraded orange, html bold,
+ * placeholder italic, so the results read at a glance. Dark mode colors in
+ * dark/style.css.
+ */
+.byebyebuilder-result.is-mapped {
+	color: #007017;
+}
+
+.byebyebuilder-result.is-degraded {
+	color: #b35900;
+}
+
+.byebyebuilder-result.is-html {
+	font-weight: 600;
+}
+
+.byebyebuilder-result.is-placeholder {
+	font-style: italic;
+}
+
+/* One entry per line (display conditions, templates). */
+.byebyebuilder-lines {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+/* Welcome buttons: “Just do it!” left of Continue. */
+.byebyebuilder-welcome__actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 12px 96px;
+}
+
+.byebyebuilder-welcome__progress {
+	width: min(480px, 100%);
+}
+
+.byebyebuilder-welcome__progress > :first-child {
+	width: 100%;
+	max-width: none;
+	/* The welcome text is centered, which would start the bar in the middle. */
+	text-align: left;
+}
+
+.byebyebuilder-welcome .components-notice {
+	max-width: 640px;
+	text-align: left;
+}

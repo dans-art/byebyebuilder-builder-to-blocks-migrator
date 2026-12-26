@@ -1,6 +1,6 @@
 <?php
 /**
- * Custom tables and the schema version option (§13).
+ * Custom tables and the schema version option.
  *
  * @package ByeByeBuilder
  */

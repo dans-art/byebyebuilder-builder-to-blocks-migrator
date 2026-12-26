@@ -1,6 +1,6 @@
 <?php
 /**
- * WP-CLI commands (§12).
+ * WP-CLI commands.
  *
  * @package ByeByeBuilder
  */
@@ -35,6 +35,8 @@ final class Command {
 		WP_CLI::add_command( 'byebyebuilder', self::class );
 		WP_CLI::add_command( 'bbb', self::class );
 		WriteCommands::register();
+		CleanupCommands::register();
+		RemovalCommands::register();
 	}
 
 	/**
@@ -246,7 +248,7 @@ final class Command {
 	}
 
 	/**
-	 * Shows, exports or clears the change log (D57).
+	 * Shows, exports or clears the change log.
 	 *
 	 * ## OPTIONS
 	 *
@@ -362,7 +364,17 @@ final class Command {
 		$globals = (array) ( $report['globals'] ?? array() );
 		if ( array() !== $globals ) {
 			WP_CLI::line( "\nGlobal items:" );
-			Utils\format_items( 'table', $globals, array( 'id', 'title', 'post_type', 'kind', 'becomes', 'referenced', 'nodes', 'error' ) );
+			$rows = array_map(
+				static fn( array $item ): array => array_merge(
+					$item,
+					array(
+						'templates' => implode( ', ', (array) ( $item['templates'] ?? array() ) ),
+						'lost'      => implode( '; ', (array) ( $item['lost'] ?? array() ) ),
+					)
+				),
+				$globals
+			);
+			Utils\format_items( 'table', $rows, array( 'id', 'title', 'post_type', 'kind', 'becomes', 'templates', 'lost', 'referenced', 'nodes', 'error' ) );
 		}
 		$code = (array) ( $report['custom_code'] ?? array() );
 		if ( array() !== $code ) {
@@ -410,7 +422,7 @@ final class Command {
 	}
 
 	/**
-	 * CLI runs need a user with manage_options (§12).
+	 * CLI runs need a user with manage_options.
 	 */
 	private function require_user(): void {
 		$can_manage = current_user_can( 'manage_options' );

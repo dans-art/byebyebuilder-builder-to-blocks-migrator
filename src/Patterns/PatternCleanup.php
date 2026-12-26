@@ -1,6 +1,6 @@
 <?php
 /**
- * Removes patterns a restored run created (D11 created objects).
+ * Removes patterns a restored run created.
  *
  * @package ByeByeBuilder
  */

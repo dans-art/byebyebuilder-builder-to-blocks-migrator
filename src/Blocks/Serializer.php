@@ -12,7 +12,7 @@ namespace ByeByeBuilder\Blocks;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * PHP serializer (D6). Pipeline step 5 (serialize) and 6 (validate).
+ * PHP serializer. Pipeline step 5 (serialize) and 6 (validate).
  */
 final class Serializer {
 

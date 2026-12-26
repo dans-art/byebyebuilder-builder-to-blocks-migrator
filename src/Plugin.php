@@ -27,7 +27,9 @@ final class Plugin {
 		register_activation_hook( $plugin_file, array( Schema::class, 'install' ) );
 		add_action( 'plugins_loaded', array( Schema::class, 'maybe_upgrade' ) );
 		Jobs\JobRunner::register();
+		Express\ExpressRun::register();
 		Rest\Controller::register();
+		Source\Avada\AvadaRuntime::register();
 		if ( is_admin() ) {
 			Admin\Page::register( $plugin_file );
 		}

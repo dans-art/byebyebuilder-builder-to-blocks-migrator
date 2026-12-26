@@ -12,12 +12,12 @@ namespace ByeByeBuilder\IR;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * IR node (§3).
+ * IR node.
  */
 final class Node {
 
 	/**
-	 * Normalized IR types; one per row of the §6 mapping table.
+	 * Normalized IR types; one per row of the element mapping.
 	 */
 	public const TYPES = array(
 		'container',
@@ -47,6 +47,7 @@ final class Node {
 		'global',
 		'theme_element',
 		'form',
+		'slider',
 		'dynamic',
 		'unknown',
 	);
@@ -80,6 +81,21 @@ final class Node {
 		public readonly array $raw = array(),
 		public readonly string $path = '',
 	) {}
+
+	/**
+	 * The same node as a part of another document, so it is no longer a
+	 * section of its own page.
+	 *
+	 * @param string $prefix Path it stands in.
+	 */
+	public function inside( string $prefix ): self {
+		$children = array_map( static fn( Node $child ): Node => $child->inside( $prefix ), $this->children );
+		$copy     = new self( $this->type, $this->source, $this->props, $this->styles, $this->visibility, $children, $this->raw, $prefix . '/' . $this->path );
+		foreach ( $this->notes as $note ) {
+			$copy->add_note( $note );
+		}
+		return $copy;
+	}
 
 	/**
 	 * Adds a report note.

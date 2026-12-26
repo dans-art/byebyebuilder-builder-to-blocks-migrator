@@ -1,6 +1,6 @@
 <?php
 /**
- * Ordered mappers per IR type (§3, filterable).
+ * Ordered mappers per IR type (filterable).
  *
  * @package ByeByeBuilder
  */

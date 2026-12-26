@@ -64,7 +64,7 @@ final class Button extends BlockMarkup {
 			array( 'wp-block-button__link' ),
 			Supports::color_classes( $attrs ),
 			Supports::border_classes( $attrs ),
-			$on_link ? array_merge( $size_classes, $custom_size ) : array(),
+			$on_link ? array_merge( Supports::font_family_classes( $attrs ), $size_classes, $custom_size ) : array(),
 			array( 'wp-element-button' )
 		);
 		$url           = (string) ( $attrs['url'] ?? '' );

@@ -1,6 +1,6 @@
 <?php
 /**
- * Restore refused: the post was edited after conversion (D11).
+ * Restore refused: the post was edited after conversion.
  *
  * @package ByeByeBuilder
  */

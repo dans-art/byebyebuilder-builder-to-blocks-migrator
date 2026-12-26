@@ -1,6 +1,6 @@
 <?php
 /**
- * Map → Fallback → Serialize → Validate for one document (§3 pipeline, steps 3–6).
+ * Map → Fallback → Serialize → Validate for one document.
  *
  * @package ByeByeBuilder
  */
@@ -21,6 +21,9 @@ use ByeByeBuilder\Map\MapperRegistry;
 use ByeByeBuilder\Map\MapPlan;
 use ByeByeBuilder\Map\NodeReport;
 use ByeByeBuilder\Source\SourceAdapter;
+use ByeByeBuilder\Source\TermCards;
+use ByeByeBuilder\Theme\Menus;
+use ByeByeBuilder\Types\BuilderTypes;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -59,6 +62,20 @@ final class Converter {
 	private readonly Factory $factory;
 
 	/**
+	 * Source template ID → template part (slug, area) for templates that became theme parts.
+	 *
+	 * @var array<int, array{slug: string, area: string}>
+	 */
+	private array $parts = array();
+
+	/**
+	 * Colors of the site's headings (null = not read yet).
+	 *
+	 * @var array<string, string>|null
+	 */
+	private ?array $heading_colors = null;
+
+	/**
 	 * Creates the converter.
 	 *
 	 * @param MapperRegistry     $registry    Mappers.
@@ -66,7 +83,8 @@ final class Converter {
 	 * @param StyleMapper        $styles      Style mapper (target theme presets, CSS mode).
 	 * @param SourceAdapter|null $adapter     Adapter that renders fallbacks.
 	 * @param array<int, int>    $patterns    Source template ID → wp_block ID.
-	 * @param bool               $migrate_css Migrate page custom CSS (D48).
+	 * @param bool               $migrate_css Migrate page custom CSS.
+	 * @param Menus|null         $menus       Classic menu → wp_navigation service (null: nothing is created).
 	 */
 	public function __construct(
 		private readonly MapperRegistry $registry,
@@ -75,6 +93,7 @@ final class Converter {
 		private readonly ?SourceAdapter $adapter = null,
 		private readonly array $patterns = array(),
 		private readonly bool $migrate_css = true,
+		private readonly ?Menus $menus = null,
 	) {
 		$this->factory = new Factory( $caps );
 	}
@@ -87,13 +106,25 @@ final class Converter {
 	 * @param bool               $migrate_css  Migrate custom CSS.
 	 * @param array<int, int>    $patterns     Source template ID → wp_block ID.
 	 * @param string|null        $target_wp    Target WordPress version (tests, dry runs).
+	 * @param Menus|null         $menus        Classic menu → wp_navigation service (null: nothing is created).
 	 */
-	public static function create( ?SourceAdapter $adapter, string $target_theme = '', bool $migrate_css = true, array $patterns = array(), ?string $target_wp = null ): self {
+	public static function create( ?SourceAdapter $adapter, string $target_theme = '', bool $migrate_css = true, array $patterns = array(), ?string $target_wp = null, ?Menus $menus = null ): self {
 		$caps    = Capabilities::for_site( $target_wp );
 		$theme   = '' !== $target_theme ? $target_theme : get_stylesheet();
-		$styles  = new StyleMapper( $caps, ThemePresets::for_theme( $theme ), $migrate_css );
+		$styles  = new StyleMapper( $caps, ThemePresets::for_theme( $theme ), $migrate_css, null !== $adapter ? $adapter->breakpoints() : array() );
 		$mappers = MapperRegistry::create();
-		return new self( $mappers, $caps, $styles, $adapter, $patterns, $migrate_css );
+		return new self( $mappers, $caps, $styles, $adapter, $patterns, $migrate_css, $menus );
+	}
+
+	/**
+	 * Template parts the theme conversion creates, so references to their
+	 * source templates become template-part blocks.
+	 *
+	 * @param array<int, array{slug: string, area: string}> $parts Source template ID → slug and area.
+	 */
+	public function with_parts( array $parts ): self {
+		$this->parts = $parts;
+		return $this;
 	}
 
 	/**
@@ -113,12 +144,27 @@ final class Converter {
 			\Closure::fromCallable( array( $this, 'node' ) ),
 			\Closure::fromCallable( array( $this, 'render_fallback' ) ),
 			$this->patterns,
-			$post
+			$post,
+			\Closure::fromCallable( array( $this, 'document_nodes' ) ),
+			$this->menus,
+			$this->parts,
+			$this->heading_colors()
 		);
 		$blocks     = array();
 		foreach ( $document->nodes as $node ) {
 			$blocks = array_merge( $blocks, $this->node( $node ) );
 		}
+		/**
+		 * Filters all blocks of a converted document, before the page CSS is
+		 * applied, e.g. to add a block at the end of the page.
+		 *
+		 * @param Block[]    $blocks   Blocks.
+		 * @param Document   $document Document.
+		 * @param \WP_Post   $post     Post.
+		 * @param MapContext $ctx      Context.
+		 */
+		$blocks = array_values( array_filter( (array) apply_filters( 'byebyebuilder_document_blocks', $blocks, $document, $post, $this->ctx ), static fn( $block ): bool => $block instanceof Block ) );
+		$blocks = EventsCalendar::wrap( $blocks, $post );
 		$result = new ConversionResult();
 		$blocks = $this->page_css( $blocks, (string) ( $document->page_settings['custom_css'] ?? '' ), $result );
 		$markup = Serializer::serialize( $blocks );
@@ -131,6 +177,51 @@ final class Converter {
 		$this->ctx        = null;
 		$this->post       = null;
 		return $result;
+	}
+
+	/**
+	 * Colors of the site's headings, where they differ from the color of its texts.
+	 *
+	 * @return array<string, string> Element (heading, or h1–h6 when they differ) → color.
+	 */
+	private function heading_colors(): array {
+		if ( null !== $this->heading_colors ) {
+			return $this->heading_colors;
+		}
+		$styles = null !== $this->adapter ? $this->adapter->site_styles() : array();
+		$text   = (string) ( $styles['body']['color.text'] ?? '' );
+		$colors = array();
+		foreach ( array( 'h1', 'h2', 'h3', 'h4', 'h5', 'h6' ) as $level ) {
+			$color = (string) ( $styles[ $level ]['color.text'] ?? '' );
+			if ( '' !== $color && $text !== $color ) {
+				$colors[ $level ] = $color;
+			}
+		}
+		$is_one               = 6 === count( $colors ) && 1 === count( array_unique( $colors ) );
+		$this->heading_colors = $is_one ? array( 'heading' => $colors['h1'] ) : $colors;
+		return $this->heading_colors;
+	}
+
+	/**
+	 * Nodes of another document of the same builder (loop items, post cards).
+	 *
+	 * @param int           $post_id Document post ID.
+	 * @param \WP_Term|null $term    Term the card shows instead of a post.
+	 * @return array<int, Node>|null
+	 */
+	public function document_nodes( int $post_id, ?\WP_Term $term = null ): ?array {
+		$post = get_post( $post_id );
+		if ( null === $this->adapter || ! $post instanceof \WP_Post ) {
+			return null;
+		}
+		try {
+			if ( null !== $term ) {
+				return $this->adapter instanceof TermCards ? $this->adapter->parse_for_term( $post, $term )->nodes : null;
+			}
+			return $this->adapter->parse( $post )->nodes;
+		} catch ( \Throwable $error ) {
+			return null;
+		}
 	}
 
 	/**
@@ -237,7 +328,7 @@ final class Converter {
 	}
 
 	/**
-	 * Builder-rendered HTML in core/html (D9), sanitised (§14). Visibility and
+	 * Builder-rendered HTML in core/html, sanitised. Visibility and
 	 * custom CSS go onto a wrapper group.
 	 *
 	 * @param Node $node Node.
@@ -254,7 +345,7 @@ final class Converter {
 		} else {
 			$ctx->note( 'builder not active, element could not be rendered' );
 		}
-		$html = HtmlSanitizer::clean( $html );
+		$html = BuilderTypes::update_links( HtmlSanitizer::clean( $html ) );
 		/**
 		 * Filters fallback HTML before it is wrapped in core/html.
 		 *
@@ -286,7 +377,7 @@ final class Converter {
 	}
 
 	/**
-	 * Page custom CSS onto the outermost group (D48); wraps the content in one
+	 * Page custom CSS onto the outermost group; wraps the content in one
 	 * group if it does not have a single one.
 	 *
 	 * @param array<int, Block> $blocks Blocks.
@@ -300,18 +391,24 @@ final class Converter {
 			return $blocks;
 		}
 		$has_feature = $this->caps->has_feature( 'block_custom_css' );
-		$is_safe     = ! (bool) preg_match( '#</style|expression\s*\(|javascript:#i', $css );
+		$is_safe     = BlockCss::is_safe( $css );
 		$can_migrate = $this->migrate_css && $has_feature && $is_safe;
 		if ( ! $can_migrate ) {
 			$result->page_css_reported = $css;
 			return $blocks;
 		}
-		$rewritten = (string) preg_replace( '/\bselector\b/', '&', $css );
+		$block_css = BlockCss::convert( $css, true );
+		$rewritten = $block_css['css'];
+		if ( '' !== $block_css['rest'] ) {
+			$result->page_css_reported = $block_css['rest'];
+		}
+		if ( '' === $rewritten ) {
+			return $blocks;
+		}
 		$is_single = 1 === count( $blocks ) && 'core/group' === $blocks[0]->name;
 		if ( $is_single ) {
 			$attrs                 = $blocks[0]->input;
-			$existing              = trim( (string) ( $attrs['style']['css'] ?? '' ) );
-			$attrs['style']['css'] = trim( $existing . "\n" . $rewritten );
+			$attrs['style']['css'] = BlockCss::merge( (string) ( $attrs['style']['css'] ?? '' ), $rewritten );
 			return array( $this->factory->make( 'core/group', $attrs, $blocks[0]->inner_blocks ) );
 		}
 		$attrs = array(

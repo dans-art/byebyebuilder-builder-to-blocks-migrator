@@ -6,3 +6,9 @@
 /.cache/
 /.phpunit.result.cache
 /.phpunit.cache/
+/dist/
+
+# Internal documents and machine-specific tools, kept out of the public repository
+/ByeByeBuilder – Technical Specification.md
+/TODO.md
+/tools/visual/
