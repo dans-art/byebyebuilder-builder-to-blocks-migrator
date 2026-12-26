@@ -1067,7 +1067,7 @@ final class CoreBuilders {
 					// A container pads itself: its percentages are of the row already.
 					'outer_padding' => true,
 					'row_px'        => str_ends_with( (string) ( $node->props['content_size'] ?? '' ), 'px' ) ? (float) $node->props['content_size'] : self::ROW,
-				) + $width + $gaps + array_intersect_key( $child->props, array_flip( array( 'className', 'anchor' ) ) ),
+				) + $width + $gaps + array_intersect_key( $child->props, array_flip( array( 'className', 'anchor', 'z_index' ) ) ),
 				$styles,
 				$child->visibility,
 				$content,
@@ -1897,6 +1897,33 @@ final class CoreBuilders {
 	}
 
 	/**
+	 * The featured image behind a column's content: a cover as high as the
+	 * column, with the column's rounded corners and its overlay.
+	 *
+	 * @param Node                 $node  Column.
+	 * @param array<string, mixed> $attrs The column's attributes.
+	 * @param MapContext           $ctx   Context.
+	 */
+	private static function column_cover( Node $node, array $attrs, MapContext $ctx ): Block {
+		$base   = $node->styles->get( 'base' );
+		$cover  = array(
+			'useFeaturedImage' => true,
+			'dimRatio'         => 0,
+			'isDark'           => false,
+			'minHeight'        => 100,
+			'minHeightUnit'    => '%',
+			'layout'           => array( 'type' => 'default' ),
+			'style'            => array( 'color' => array( 'text' => 'inherit' ) ),
+		);
+		$cover  = array_merge( $cover, self::cover_overlay( (string) ( $base['background.gradient'] ?? '' ) ) );
+		$radius = $attrs['style']['border']['radius'] ?? null;
+		if ( null !== $radius ) {
+			$cover['style']['border']['radius'] = $radius;
+		}
+		return $ctx->make( 'core/cover', $cover, $ctx->children( $node ) );
+	}
+
+	/**
 	 * A lone full-width column, converted as a plain container.
 	 *
 	 * @param Node $column Column node.
@@ -1950,7 +1977,19 @@ final class CoreBuilders {
 		if ( isset( $attrs['width'] ) ) {
 			$attrs['width'] = self::width_inside( (string) $attrs['width'], $node, $pads_wrapper ? $width / 100 : 1.0 );
 		}
-		$attrs = self::picture_height( $node, $attrs, $ctx );
+		$attrs   = self::picture_height( $node, $attrs, $ctx );
+		$z_index = (string) ( $node->props['z_index'] ?? '' );
+		$stacks  = '' !== $z_index && $ctx->caps->has_feature( 'block_custom_css' );
+		if ( $stacks ) {
+			// Above the next column where it reaches into it.
+			$attrs['style']['css'] = trim( (string) ( $attrs['style']['css'] ?? '' ) . ' & { z-index: ' . $z_index . '; }' );
+		}
+		$has_featured = ! empty( $node->props['featured_background'] );
+		if ( $has_featured ) {
+			// The image fills the whole column: the column stretches to its row.
+			$attrs['verticalAlignment'] = 'stretch';
+			return array( $ctx->make( 'core/column', $attrs, array( self::column_cover( $node, $attrs, $ctx ) ) ) );
+		}
 		$inner = $ctx->children( $node );
 		$place = (string) ( $node->props['inner_valign'] ?? '' );
 		if ( '' !== $place && array() !== $inner ) {
@@ -2561,6 +2600,18 @@ final class CoreBuilders {
 		if ( $is_share ) {
 			$attrs = array(
 				'style'  => array( 'spacing' => array( 'padding' => array( 'top' => $height ) ) ),
+				'layout' => array( 'type' => 'default' ),
+			);
+			return array( $ctx->make( 'core/group', $ctx->styled( $node, 'core/group', $attrs ) ) );
+		}
+		// A spacer with a background (an image area): a group keeps the background, the height becomes its minimum.
+		$base           = $node->styles->get( 'base' );
+		$has_image      = '' !== (string) ( $base['background.image'] ?? '' );
+		$has_color      = '' !== (string) ( $base['color.background'] ?? '' );
+		$has_background = $has_image || $has_color;
+		if ( $has_background ) {
+			$attrs = array(
+				'style'  => array( 'dimensions' => array( 'minHeight' => '' !== $height ? $height : '50px' ) ),
 				'layout' => array( 'type' => 'default' ),
 			);
 			return array( $ctx->make( 'core/group', $ctx->styled( $node, 'core/group', $attrs ) ) );

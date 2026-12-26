@@ -115,7 +115,11 @@ final class CoreMappers {
 	private const QUERY_ARGS_SUPPORTED = array(
 		'number_posts',
 		'cat_slug',
+		'exclude_cats',
+		'cat_taxonomy',
 		'tag_slug',
+		'exclude_tags',
+		'tag_taxonomy',
 		'offset',
 		'orderby',
 		'order',

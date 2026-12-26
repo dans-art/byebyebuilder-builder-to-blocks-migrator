@@ -245,7 +245,12 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 
 		$parser   = new ShortcodeParser( \Closure::fromCallable( array( AvadaElements::class, 'is_builder_tag' ) ) );
 		$bar      = new AvadaTitleBar( $post, $this->options() );
-		$content  = $this->resolve_inline_styles( BuilderTypes::update_links( $post->post_content ) );
+		$content  = AvadaInlineTags::convert(
+			BuilderTypes::update_links( $post->post_content ),
+			fn( string $color ): string => $this->options()->resolve( $color ),
+			$this->options()->value( 'primary_color' )
+		);
+		$content  = $this->resolve_inline_styles( $content );
 		$tree     = $this->page_frame( $parser->parse( $content ), $post );
 		$tree     = $bar->is_shown() ? array_merge( $parser->parse( $bar->shortcodes() ), $tree ) : $tree;
 		$slider   = $is_section ? '' : AvadaPageSlider::shortcodes( $post );
@@ -1020,12 +1025,15 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 			case 'breadcrumbs':
 				return array( 'align' => (string) ( $atts['alignment'] ?? '' ) );
 			case 'post_grid':
-				return $this->blog_props( $atts );
+				return 'fusion_portfolio' === $tag ? self::portfolio_props( $atts ) : $this->blog_props( $atts );
 			case 'theme_element':
 				return AvadaTheme::props( $tag, $atts, $this->options(), $this->subject );
 			case 'raw_html':
 				if ( 'fusion_openstreetmap' === $tag ) {
 					return AvadaMaps::openstreetmap( $atts, $children );
+				}
+				if ( 'fusion_map' === $tag ) {
+					return AvadaMaps::google( $atts, $this->options() );
 				}
 				return array( 'html' => self::maybe_base64( $inner ) );
 			case 'global':
@@ -1446,6 +1454,34 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 			'image'   => 'no' !== ( $atts['thumbnail'] ?? 'yes' ),
 			'title'   => 'no' !== ( $atts['title'] ?? 'yes' ),
 			'excerpt' => ! in_array( $excerpt, array( 'hide', 'no' ), true ),
+		);
+	}
+
+	/**
+	 * Portfolio element: portfolio items with their own categories and columns.
+	 *
+	 * @param array<string, string> $atts Attributes.
+	 * @return array<string, mixed>
+	 */
+	private static function portfolio_props( array $atts ): array {
+		$query       = array_intersect_key( $atts, array_flip( array( 'number_posts', 'cat_slug', 'exclude_cats', 'tag_slug', 'exclude_tags', 'offset', 'orderby', 'order' ) ) );
+		$query       = array_filter( $query, static fn( string $value ): bool => '' !== $value && '0' !== $value );
+		$text        = (string) ( $atts['content_length'] ?? 'excerpt' );
+		$no_words    = 'excerpt' === $text && '0' === trim( (string) ( $atts['excerpt_length'] ?? '' ) );
+		$shows_title = in_array( (string) ( $atts['portfolio_title_display'] ?? 'all' ), array( 'all', 'title' ), true );
+		$is_grid     = in_array( (string) ( $atts['layout'] ?? 'grid' ), array( 'grid', 'masonry' ), true );
+		$columns     = $is_grid ? max( 1, (int) ( $atts['columns'] ?? 3 ) ) : 1;
+		return array(
+			'query'   => $query + array(
+				'post_type'    => 'avada_portfolio',
+				'cat_taxonomy' => 'portfolio_category',
+				'tag_taxonomy' => 'portfolio_tags',
+			),
+			'columns' => $columns,
+			'layout'  => (string) ( $atts['layout'] ?? '' ),
+			'image'   => true,
+			'title'   => $shows_title,
+			'excerpt' => 'no_text' !== $text && ! $no_words,
 		);
 	}
 

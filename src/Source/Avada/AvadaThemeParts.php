@@ -102,7 +102,22 @@ final class AvadaThemeParts {
 		}
 		$ordered = array_intersect_key( array_flip( $order ), $posts );
 		$posts   = array_replace( $ordered, $posts );
-		return array_map( static fn( \WP_Post $post ): array => self::decode( $post->post_content ), array_reverse( array_values( $posts ) ) );
+		return array_map( static fn( \WP_Post $post ): array => self::with_children_listed( self::decode( $post->post_content ) ), array_reverse( array_values( $posts ) ) );
+	}
+
+	/**
+	 * A layout whose "children of" conditions name the pages below today.
+	 *
+	 * @param array<string, mixed> $layout Decoded layout.
+	 * @return array<string, mixed>
+	 */
+	private static function with_children_listed( array $layout ): array {
+		$listed = array();
+		foreach ( (array) ( $layout['conditions'] ?? array() ) as $key => $condition ) {
+			$listed += self::without_children_of( (string) $key, is_array( $condition ) ? $condition : array() );
+		}
+		$layout['conditions'] = $listed;
+		return $layout;
 	}
 
 	/**
@@ -170,14 +185,7 @@ final class AvadaThemeParts {
 			return $cache[ $section_id ];
 		}
 		$types = array();
-		foreach ( get_posts(
-			array(
-				'post_type'      => 'fusion_tb_layout',
-				'post_status'    => 'publish',
-				'posts_per_page' => -1,
-			)
-		) as $layout ) {
-			$data     = self::decode( $layout->post_content );
+		foreach ( self::layouts() as $data ) {
 			$sections = array_map( 'intval', (array) ( $data['template_terms'] ?? array() ) );
 			if ( ! in_array( $section_id, $sections, true ) ) {
 				continue;
@@ -202,14 +210,7 @@ final class AvadaThemeParts {
 		static $cache = null;
 		if ( null === $cache ) {
 			$cache = array();
-			foreach ( get_posts(
-				array(
-					'post_type'      => 'fusion_tb_layout',
-					'post_status'    => 'publish',
-					'posts_per_page' => -1,
-				)
-			) as $layout ) {
-				$data        = self::decode( $layout->post_content );
+			foreach ( self::layouts() as $data ) {
 				$has_content = (int) ( $data['template_terms']['content'] ?? 0 ) > 0;
 				foreach ( $has_content ? (array) ( $data['conditions'] ?? array() ) : array() as $key => $condition ) {
 					$value    = (string) ( $condition['singular'] ?? $key );
@@ -246,6 +247,39 @@ final class AvadaThemeParts {
 			$out[] = self::condition( (string) $key, is_array( $condition ) ? $condition : array() );
 		}
 		return $out;
+	}
+
+	/**
+	 * "Children of a page" has no template in WordPress: it becomes the pages
+	 * below it today (Avada counts all descendants), each as a specific page.
+	 * Other conditions stay as they are.
+	 *
+	 * @param string               $key       Condition key (e.g. children_of_page|1004).
+	 * @param array<string, mixed> $condition Condition data.
+	 * @return array<string, array<string, mixed>>
+	 */
+	private static function without_children_of( string $key, array $condition ): array {
+		$value       = (string) ( $condition['singular'] ?? $key );
+		$is_children = 'singular' === ( $condition['type'] ?? '' ) && 1 === preg_match( '/^children_of_([a-z0-9_-]+)\|(\d+)$/', $value, $found );
+		if ( ! $is_children || ! is_post_type_hierarchical( $found[1] ) ) {
+			return array( $key => $condition );
+		}
+		$expanded = array();
+		$pages    = get_pages(
+			array(
+				'post_type'   => $found[1],
+				'child_of'    => (int) $found[2],
+				'post_status' => 'publish',
+			)
+		);
+		foreach ( is_array( $pages ) ? $pages : array() as $page ) {
+			$specific              = 'specific_' . $found[1] . '|' . $page->ID;
+			$expanded[ $specific ] = array(
+				'singular' => $specific,
+				'label'    => (string) ( $condition['label'] ?? $key ) . ': ' . $page->post_title,
+			) + $condition;
+		}
+		return array() !== $expanded ? $expanded : array( $key => $condition );
 	}
 
 	/**

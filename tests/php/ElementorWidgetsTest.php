@@ -9,6 +9,7 @@
 declare(strict_types=1);
 
 use ByeByeBuilder\Convert\ConversionResult;
+use ByeByeBuilder\Blocks\Serializer;
 use ByeByeBuilder\Convert\Converter;
 use ByeByeBuilder\IR\Document;
 use ByeByeBuilder\IR\Node;
@@ -103,6 +104,82 @@ final class ElementorWidgetsTest extends TestCase {
 		$this->assertNotFalse( $title );
 		$this->assertLessThan( $title, $number, 'number above the title' );
 		$this->assertStringContainsString( '"fontSize":"69px"', $result->markup );
+	}
+
+	public function test_star_rating_is_a_paragraph_of_stars(): void {
+		$result = self::convert(
+			array(
+				self::widget(
+					's1',
+					'star-rating',
+					array(
+						'rating'               => 3,
+						'icon_size'            => array(
+							'unit' => 'px',
+							'size' => 23,
+						),
+						'stars_color'          => '#123456',
+						'stars_unmarked_color' => '#dddddd',
+					)
+				),
+			)
+		);
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertStringContainsString( '<!-- wp:paragraph', $result->markup );
+		// The unmarked stars get the editor's text color (a mark).
+		$this->assertMatchesRegularExpression( '#aria-label="Rated 3 out of 5"[^>]*>&\#9733;&\#9733;&\#9733;<mark class="has-inline-color" style="[^"]*color:\#dddddd">&\#9733;&\#9733;</mark>#', $result->markup );
+		$this->assertStringContainsString( '"fontSize":"23px"', $result->markup );
+		$this->assertStringNotContainsString( 'elementor-', $result->markup );
+	}
+
+	public function test_image_with_a_negative_margin_overlaps_the_next_box(): void {
+		$result = self::convert(
+			array(
+				self::container(
+					'row',
+					array( 'flex_direction' => 'row' ),
+					array(
+						self::widget(
+							'pic',
+							'image',
+							array(
+								'image'    => array(
+									'url' => 'https://example.com/a.jpg',
+									'id'  => '',
+								),
+								'width'    => array(
+									'unit' => 'px',
+									'size' => 680,
+								),
+								'_margin'  => array(
+									'unit'  => 'px',
+									'top'   => '0',
+									'right' => '-400',
+									'left'  => '0',
+								),
+								'_z_index' => 1,
+							)
+						),
+						self::container(
+							'box',
+							array(
+								'width'                 => array(
+									'unit' => '%',
+									'size' => 70,
+								),
+								'background_background' => 'classic',
+								'background_color'      => '#cccccc',
+							),
+							array( self::widget( 't', 'text-editor', array( 'editor' => '<p>Text</p>' ) ) )
+						),
+					)
+				),
+			)
+		);
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertStringContainsString( '<!-- wp:column {"width":"280px"', $result->markup );
+		$this->assertStringContainsString( 'z-index: 1;', $result->markup );
+		$this->assertStringContainsString( '"right":"-400px"', $result->markup );
 	}
 
 	public function test_progress_bar_is_a_track_with_a_bar_as_wide_as_the_percentage(): void {
@@ -270,5 +347,69 @@ final class ElementorWidgetsTest extends TestCase {
 		$this->assertNotContains( 'spacing.padding.top', $yielded );
 		$this->assertContains( 'spacing.padding.bottom', $yielded );
 		$this->assertContains( 'spacing.padding.left', $yielded );
+	}
+
+	/**
+	 * A slideshow background keeps its first slide as a still background image.
+	 */
+	public function test_slideshow_background_keeps_the_first_slide(): void {
+		$element = self::container(
+			'c1',
+			array(
+				'background_background'                    => 'slideshow',
+				'background_slideshow_gallery'             => array(
+					array( 'url' => 'https://example.com/one.jpg' ),
+					array( 'url' => 'https://example.com/two.jpg' ),
+				),
+				'background_slideshow_background_size'     => 'cover',
+				'background_slideshow_background_position' => 'center center',
+			),
+			array( self::widget( 'h1', 'heading', array( 'title' => 'Hero' ) ) )
+		);
+		$html    = ( new Serializer() )->serialize( self::convert( array( $element ) )->blocks );
+		$this->assertStringContainsString( 'one.jpg', $html );
+		$this->assertStringNotContainsString( 'two.jpg', $html );
+		$this->assertStringContainsString( '"backgroundSize":"cover"', $html );
+	}
+
+	/**
+	 * A spacer with a background image is a box of its height that keeps the image.
+	 */
+	public function test_spacer_with_a_background_keeps_it(): void {
+		$spacer = self::widget(
+			's1',
+			'spacer',
+			array(
+				'space'                  => array(
+					'unit' => 'px',
+					'size' => 300,
+				),
+				'_background_background' => 'classic',
+				'_background_image'      => array( 'url' => 'https://example.com/area.jpg' ),
+			)
+		);
+		$html   = ( new Serializer() )->serialize( self::convert( array( self::container( 'c1', array(), array( $spacer ) ) ) )->blocks );
+		$this->assertStringContainsString( 'area.jpg', $html );
+		$this->assertStringContainsString( '"minHeight":"300px"', $html );
+		$this->assertStringNotContainsString( 'wp:spacer', $html );
+	}
+
+	/**
+	 * An image width in viewport units stays as it is.
+	 */
+	public function test_image_keeps_a_viewport_width(): void {
+		$image = self::widget(
+			'i1',
+			'image',
+			array(
+				'image' => array( 'url' => 'https://example.com/pic.jpg' ),
+				'width' => array(
+					'unit' => 'vw',
+					'size' => 15,
+				),
+			)
+		);
+		$html  = ( new Serializer() )->serialize( self::convert( array( self::container( 'c1', array(), array( $image ) ) ) )->blocks );
+		$this->assertStringContainsString( 'width:15vw', $html );
 	}
 }

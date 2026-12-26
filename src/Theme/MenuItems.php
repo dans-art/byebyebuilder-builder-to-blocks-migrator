@@ -60,24 +60,31 @@ final class MenuItems {
 	 * @return array<int, array<string, mixed>>
 	 */
 	private static function replace( array $blocks ): array {
-		foreach ( $blocks as $index => $block ) {
+		$replaced = array();
+		foreach ( $blocks as $block ) {
 			$class     = (string) ( $block['attrs']['className'] ?? '' );
 			$is_marked = 1 === preg_match( '/\s*' . self::MARK . '(\w+)/', $class, $found );
 			if ( ! $is_marked ) {
-				$blocks[ $index ]['innerBlocks'] = self::replace( (array) $block['innerBlocks'] );
+				$block['innerBlocks'] = self::replace( (array) $block['innerBlocks'] );
+				$replaced[]           = $block;
 				continue;
 			}
-			$block['attrs']['className'] = str_replace( $found[0], '', $class );
-			$other                       = self::other_block( $found[1], (array) $block['attrs'] );
-			$blocks[ $index ]            = null !== $other ? $other : $block;
+			$block['attrs']['className'] = trim( str_replace( $found[0], '', $class ) );
+			// A menu button: its links stand in the menu, which opens as an overlay.
+			if ( 'menu_button' === $found[1] ) {
+				array_push( $replaced, ...self::replace( (array) $block['innerBlocks'] ) );
+				continue;
+			}
+			$other      = self::other_block( $found[1], (array) $block['attrs'] );
+			$replaced[] = null !== $other ? $other : $block;
 		}
-		return $blocks;
+		return $replaced;
 	}
 
 	/**
 	 * The block for an item, or null when the site has none.
 	 *
-	 * @param string               $role  cart, account, search or button.
+	 * @param string               $role  cart, account, search or button (menu_button is unwrapped before).
 	 * @param array<string, mixed> $attrs Attributes of the link.
 	 * @return array<string, mixed>|null
 	 */

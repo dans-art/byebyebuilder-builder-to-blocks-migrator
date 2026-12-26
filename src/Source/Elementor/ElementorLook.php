@@ -26,6 +26,16 @@ final class ElementorLook {
 	private const COMPOSITE = array( 'icon-box', 'image-box', 'testimonial', 'accordion', 'nested-accordion', 'toggle', 'divider', 'social-icons', 'flip-box', 'call-to-action', 'price-list', 'testimonial-carousel', 'posts', 'archive-posts', 'search-form', 'post-navigation', 'post-info' );
 
 	/**
+	 * Widgets with fonts for several parts, and the group of the part the
+	 * block shows (a menu's links, not its dropdown), or '' where the block
+	 * has a look of its own (the Mini-Cart's icon and bubble).
+	 */
+	private const MAIN_TYPOGRAPHY = array(
+		'nav-menu'              => 'menu_typography',
+		'woocommerce-menu-cart' => '',
+	);
+
+	/**
 	 * Line around accordion items.
 	 */
 	private const LINE = '#d5d8dc';
@@ -38,6 +48,19 @@ final class ElementorLook {
 	 * @return array<string, mixed>
 	 */
 	public static function own_settings( string $widget, array $settings ): array {
+		$has_parts = isset( self::MAIN_TYPOGRAPHY[ $widget ] );
+		if ( $has_parts ) {
+			$main     = self::MAIN_TYPOGRAPHY[ $widget ];
+			$settings = array_filter(
+				$settings,
+				static function ( string $key ) use ( $main ): bool {
+					$is_font    = str_contains( $key, 'typography_' );
+					$is_of_main = '' !== $main && str_starts_with( $key, $main . '_' );
+					return ! $is_font || $is_of_main;
+				},
+				ARRAY_FILTER_USE_KEY
+			);
+		}
 		if ( 'icon-list' === $widget ) {
 			unset( $settings['icon_color'], $settings['divider_color'] );
 			foreach ( array( '', '_tablet', '_mobile' ) as $device ) {

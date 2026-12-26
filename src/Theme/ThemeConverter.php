@@ -15,9 +15,11 @@ use ByeByeBuilder\Blocks\Serializer;
 use ByeByeBuilder\Capabilities\Capabilities;
 use ByeByeBuilder\Convert\Converter;
 use ByeByeBuilder\Data\Items;
+use ByeByeBuilder\IR\Document;
 use ByeByeBuilder\Log\Logger;
 use ByeByeBuilder\Source\PlainTemplates;
 use ByeByeBuilder\Source\SourceAdapter;
+use ByeByeBuilder\Source\VirtualParts;
 use ByeByeBuilder\Write\Writer;
 
 defined( 'ABSPATH' ) || exit;
@@ -154,7 +156,7 @@ final class ThemeConverter {
 				'slug'   => $slug,
 				'title'  => $part->title,
 				'area'   => $planned['area'],
-				'source' => $part->id,
+				'source' => max( 0, $part->id ),
 				'markup' => $this->without_hooked_blocks( 'wp_template_part', (string) $slug, $markup, (string) $planned['area'] ),
 				'errors' => array_merge( $this->errors[ $part->id ] ?? array(), Serializer::round_trip_errors( $markup, $blocks ) ),
 			);
@@ -173,7 +175,7 @@ final class ThemeConverter {
 				$hidden = array_values( array_unique( array_merge( $hidden, array( 'core/post-title', 'core/post-featured-image' ) ) ) );
 			}
 			$built              = $builder->build( $template, $this->converted, $hidden, $this->content_padding( $slug, $template ), self::owns_frame( $plan ), $this->plain( $slug, $template ) );
-			$source             = self::source( $template, $plan );
+			$source             = max( 0, self::source( $template, $plan ) );
 			$templates[ $slug ] = array(
 				'slug'   => $slug,
 				'title'  => self::title( $slug ),
@@ -320,33 +322,47 @@ final class ThemeConverter {
 		if ( isset( $this->converted[ $part->id ] ) ) {
 			return $this->converted[ $part->id ];
 		}
-		$blocks     = array();
 		$adapter    = $this->adapters[ $part->builder ] ?? null;
-		$post       = get_post( $part->id );
-		$has_source = null !== $adapter && $post instanceof \WP_Post;
+		$is_virtual = $part->id < 0 && $adapter instanceof VirtualParts;
+		$document   = $is_virtual ? $adapter->part_document( $part ) : null;
+		$post       = $is_virtual ? self::unsaved_section() : get_post( $part->id );
+		$has_source = null !== $adapter && $post instanceof \WP_Post && ( ! $is_virtual || null !== $document );
 		if ( ! $has_source ) {
 			$this->errors[ $part->id ]    = array( 'source not found' );
 			$this->converted[ $part->id ] = array();
 			return array();
 		}
-		$this->converted[ $part->id ] = $this->convert_post( $adapter, $post, $part->id );
+		$this->converted[ $part->id ] = $this->convert_post( $adapter, $post, $part->id, $document );
 		return $this->converted[ $part->id ];
+	}
+
+	/**
+	 * Post that stands in for a part without a post of its own.
+	 */
+	private static function unsaved_section(): \WP_Post {
+		$section = new \stdClass();
+
+		$section->ID           = 0;
+		$section->post_type    = 'wp_template_part';
+		$section->post_content = '';
+		return new \WP_Post( $section );
 	}
 
 	/**
 	 * Converts a section of a template.
 	 *
-	 * @param SourceAdapter $adapter Builder.
-	 * @param \WP_Post      $post    Section.
-	 * @param int           $id      ID its errors are kept under.
+	 * @param SourceAdapter $adapter  Builder.
+	 * @param \WP_Post      $post     Section.
+	 * @param int           $id       ID its errors are kept under.
+	 * @param Document|null $document Content, when it is not read from the post.
 	 * @return array<int, Block>
 	 */
-	private function convert_post( SourceAdapter $adapter, \WP_Post $post, int $id ): array {
+	private function convert_post( SourceAdapter $adapter, \WP_Post $post, int $id, ?Document $document = null ): array {
 		$blocks = array();
 		try {
 			$this->menus ??= new Menus( $this->run_id, $this->run_id > 0 && ! $this->dry_run );
 			$converter     = Converter::create( $adapter, $this->theme->stylesheet, $this->migrate_css, $this->patterns, $this->target_wp, $this->menus )->with_parts( $this->part_map );
-			$result        = $converter->convert( $adapter->parse( $post ), $post );
+			$result        = $converter->convert( $document ?? $adapter->parse( $post ), $post );
 			$blocks        = $result->blocks;
 			if ( ! $result->is_valid() ) {
 				$this->errors[ $id ] = $result->errors;

@@ -256,6 +256,11 @@ final class ElementorDefaults {
 	) {}
 
 	/**
+	 * Widgets Elementor centers unless set (its widget CSS: text-align: center).
+	 */
+	private const CENTERED = array( 'theme-site-logo' );
+
+	/**
 	 * Settings with the widget's defaults filled in.
 	 *
 	 * @param string               $widget   Widget type.
@@ -282,6 +287,10 @@ final class ElementorDefaults {
 		$is_title = in_array( $widget, self::TITLES, true );
 		if ( $is_title ) {
 			$settings = $this->title_line_height( $settings );
+		}
+		$is_centered = in_array( $widget, self::CENTERED, true );
+		if ( $is_centered && ! self::is_set( $settings, 'align' ) ) {
+			$settings['align'] = 'center';
 		}
 		return $is_button ? $this->button_size( $settings ) : $settings;
 	}

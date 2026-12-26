@@ -528,7 +528,7 @@ final class ThemeBuilders {
 		if ( '' !== $justify ) {
 			$attrs['layout']['justifyContent'] = $justify;
 		}
-		$attrs = $ctx->styled( $node, 'core/group', $attrs );
+		$attrs = CoreBuilders::with_link_color( $node, $ctx->styled( $node, 'core/group', $attrs ) );
 		return array( $ctx->make( 'core/group', $attrs, $blocks ) );
 	}
 

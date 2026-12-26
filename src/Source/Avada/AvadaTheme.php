@@ -77,6 +77,10 @@ final class AvadaTheme {
 				'kind' => 'omit',
 				'note' => 'sharing buttons left out, WordPress has no block for them',
 			),
+			'fusion_scroll_progress'                            => array(
+				'kind' => 'omit',
+				'note' => 'reading progress bar left out, it needs the theme\'s script',
+			),
 			default                                             => array( 'kind' => 'simple' ),
 		};
 		return $props + array( 'widget' => $tag );
@@ -105,12 +109,15 @@ final class AvadaTheme {
 	 * @return array<string, mixed>
 	 */
 	private static function menu( array $atts ): array {
-		$is_open = 'always-expanded' === ( $atts['mobile_nav_mode'] ?? '' ) || 'never' === ( $atts['breakpoint'] ?? '' );
+		$menu            = (string) ( $atts['menu'] ?? '' );
+		$is_open         = 'always-expanded' === ( $atts['mobile_nav_mode'] ?? '' ) || 'never' === ( $atts['breakpoint'] ?? '' );
+		$has_menu_button = AvadaMenuItems::has_menu_button( $menu );
+		$overlay         = $is_open ? 'never' : 'mobile';
 		return array(
 			'kind'         => 'menu',
-			'menu'         => (string) ( $atts['menu'] ?? '' ),
+			'menu'         => $menu,
 			'orientation'  => 'column' === ( $atts['direction'] ?? 'row' ) ? 'vertical' : 'horizontal',
-			'overlay'      => $is_open ? 'never' : 'mobile',
+			'overlay'      => $has_menu_button ? 'always' : $overlay,
 			'button_place' => self::JUSTIFY[ (string) ( $atts['mobile_nav_button_align_hor'] ?? 'flex-start' ) ] ?? '',
 			'justify'      => self::JUSTIFY[ (string) ( $atts['justify_content'] ?? '' ) ] ?? '',
 			'gap'          => self::menu_gap( $atts ),
@@ -382,8 +389,18 @@ final class AvadaTheme {
 		// A sign between the details becomes a thin line.
 		$has_line = '' !== trim( wp_strip_all_tags( (string) ( $atts['separator'] ?? '' ) ) );
 		$line     = $has_line ? $options->resolve( (string) ( $atts['text_color'] ?? '' ) ) : '';
+		$justify  = array(
+			'flex-start'    => 'left',
+			'left'          => 'left',
+			'center'        => 'center',
+			'flex-end'      => 'right',
+			'right'         => 'right',
+			'space-between' => 'space-between',
+		);
 		return array(
 			'kind'        => 'meta',
+			'link_color'  => $options->resolve( (string) ( $atts['link_color'] ?? '' ) ),
+			'justify'     => $justify[ (string) ( $atts['alignment'] ?? '' ) ] ?? '',
 			'divider'     => $line,
 			'item_gap'    => '' !== $line ? '10px' : '',
 			'prefixes'    => array_map( static fn( string $item ): string => 'author' === $item && isset( $atts['author_label'] ) ? (string) $atts['author_label'] : '', $items ),

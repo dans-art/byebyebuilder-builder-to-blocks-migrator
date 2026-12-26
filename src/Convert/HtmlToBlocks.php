@@ -23,6 +23,11 @@ defined( 'ABSPATH' ) || exit;
 final class HtmlToBlocks {
 
 	/**
+	 * Class of a span that a builder's drop cap becomes before the text is read.
+	 */
+	public const DROP_CAP = 'bbb-drop-cap';
+
+	/**
 	 * Inline elements that stay inside rich text.
 	 */
 	private const INLINE = array( 'A', 'ABBR', 'B', 'BDI', 'BDO', 'BIG', 'BR', 'CITE', 'CODE', 'DATA', 'DEL', 'DFN', 'EM', 'FONT', 'I', 'IMG', 'INS', 'KBD', 'MARK', 'Q', 'S', 'SAMP', 'SMALL', 'SPAN', 'STRIKE', 'STRONG', 'SUB', 'SUP', 'TIME', 'U', 'VAR' );
@@ -168,8 +173,11 @@ final class HtmlToBlocks {
 	 * @return array<int, Block>
 	 */
 	private function inline_block( string $html, array $attrs ): array {
-		$content  = trim( $html );
-		$is_empty = '' === trim( str_replace( array( '&nbsp;', "\xc2\xa0" ), '', wp_strip_all_tags( $content ) ) ) && ! str_contains( $content, '<img' );
+		$content = trim( $html );
+		// A builder's drop cap is core's drop cap when it starts the paragraph (text_attrs drops the marker).
+		$starts_with_drop_cap = str_starts_with( $content, '<span class="' . self::DROP_CAP . '">' );
+		$paragraph_attrs      = $starts_with_drop_cap ? array( 'dropCap' => true ) : array();
+		$is_empty             = '' === trim( str_replace( array( '&nbsp;', "\xc2\xa0" ), '', wp_strip_all_tags( $content ) ) ) && ! str_contains( $content, '<img' );
 		if ( $is_empty ) {
 			return array();
 		}
@@ -185,7 +193,7 @@ final class HtmlToBlocks {
 		if ( null !== $floating ) {
 			return array_merge( array( $this->factory->make( 'core/image', $floating[0] ) ), $this->inline_block( $floating[1], $attrs ) );
 		}
-		return array( $this->factory->make( 'core/paragraph', self::text_attrs( $content, array(), $attrs ) ) );
+		return array( $this->factory->make( 'core/paragraph', self::text_attrs( $content, $paragraph_attrs, $attrs ) ) );
 	}
 
 	/**
@@ -547,6 +555,7 @@ final class HtmlToBlocks {
 	 * @return array<string, mixed>
 	 */
 	private static function text_attrs( string $content, array $attrs, array $html ): array {
+		$content = (string) preg_replace( '#<span class="' . self::DROP_CAP . '">(.*?)</span>#s', '$1', $content );
 		$styles  = (string) ( $html['style'] ?? '' );
 		$is_span = 1 === preg_match( '#^<span\b([^>]*)>((?:(?!</?span\b).)*)</span>$#is', $content, $parts );
 		$own     = $is_span && 1 === preg_match( '/style=(["\'])(.*?)\1/is', $parts[1], $found ) ? $found[2] : '';

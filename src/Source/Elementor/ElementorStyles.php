@@ -154,7 +154,9 @@ final class ElementorStyles {
 				default   => 'base',
 			};
 			$scalar = self::scalar( $value );
-			if ( '' !== $scalar ) {
+			// A negative line height is not valid CSS: browsers drop it.
+			$is_invalid = 'line_height' === $parts[1] && str_starts_with( $scalar, '-' );
+			if ( '' !== $scalar && ! $is_invalid ) {
 				$styles->set( $state, self::TYPOGRAPHY[ $parts[1] ], $scalar );
 			}
 		}
@@ -186,6 +188,9 @@ final class ElementorStyles {
 			}
 			if ( 'video' === $kind ) {
 				self::background_video( $settings, $prefix, $styles );
+			}
+			if ( 'slideshow' === $kind ) {
+				self::background_slideshow( $settings, $prefix, $styles );
 			}
 			// The hover background group: its kind, then a color or a gradient like the normal one.
 			$hover_kind  = (string) ( $settings[ $prefix . '_hover_background' ] ?? '' );
@@ -237,6 +242,33 @@ final class ElementorStyles {
 		}
 		if ( '' !== $link ) {
 			$styles->add_effect( 'background_video', 'background video' );
+		}
+	}
+
+	/**
+	 * Background slideshow: the first slide becomes a still background image
+	 * with the slideshow's size and position; the slideshow itself is reported.
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @param string               $prefix   background or _background.
+	 * @param StyleSet             $styles   Target.
+	 */
+	private static function background_slideshow( array $settings, string $prefix, StyleSet $styles ): void {
+		$gallery = (array) ( $settings[ $prefix . '_slideshow_gallery' ] ?? array() );
+		$first   = (array) ( array() !== $gallery ? reset( $gallery ) : array() );
+		$image   = (string) ( $first['url'] ?? '' );
+		if ( '' === $image ) {
+			return;
+		}
+		$styles->set( 'base', 'background.image', $image );
+		$slides = array(
+			$prefix . '_position' => $settings[ $prefix . '_slideshow_background_position' ] ?? 'center center',
+			$prefix . '_size'     => $settings[ $prefix . '_slideshow_background_size' ] ?? 'cover',
+		);
+		self::background_image( $slides, $prefix, $styles );
+		$has_more_slides = count( $gallery ) > 1;
+		if ( $has_more_slides ) {
+			$styles->add_effect( 'background_slideshow', 'background slideshow' );
 		}
 	}
 
