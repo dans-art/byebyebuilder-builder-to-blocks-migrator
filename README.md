@@ -11,7 +11,7 @@ After converting, your posts and pages are edited in the block editor, work with
 - **Wizard** under *ByeByeBuilder* in the admin menu: status check, mode, target theme, content & preview, write mode, run, review.
 - **Preview before saving**: every page is converted in memory first, showing per page what becomes which block and what stays HTML.
 - **Three modes**: convert only, complete removal, or clean up what an already removed builder left behind.
-- **Just do it!**: one click converts everything and removes the builder.
+- **Just do it!**: one click converts everything and removes the builder. Use it at your own risk!
 - **Safe by design**: a byte-for-byte snapshot of every page, optional draft copies, a full log, and a confirmed list before anything is deleted.
 - **Theme matching**: global colors and fonts are mapped to the block theme's presets; headers, footers and theme builder layouts become block theme templates; saved templates become synced patterns.
 - **Responsive settings** and "hide on device" are carried over where the running WordPress supports them.
