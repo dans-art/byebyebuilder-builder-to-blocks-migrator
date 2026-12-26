@@ -61,13 +61,13 @@ final class AvadaTheme {
 			'fusion_tb_project_details'                         => array(
 				'kind'       => 'meta',
 				'items'      => array_merge( array( 'terms:post_tag', 'terms:category' ), 'no' !== ( $atts['author'] ?? 'yes' ) ? array( 'author' ) : array() ),
-				'prefixes'   => array( __( 'Skills Needed:', 'byebyebuilder' ) . ' ', __( 'Categories:', 'byebyebuilder' ) . ' ', __( 'By:', 'byebyebuilder' ) ),
+				'prefixes'   => array( __( 'Skills Needed:', 'byebyebuilder-builder-to-blocks-migrator' ) . ' ', __( 'Categories:', 'byebyebuilder-builder-to-blocks-migrator' ) . ' ', __( 'By:', 'byebyebuilder-builder-to-blocks-migrator' ) ),
 				'stacked'    => true,
 				'term_lines' => true,
 			),
 			'fusion_search'                                     => array(
 				'kind'        => 'search',
-				'placeholder' => (string) ( $atts['placeholder'] ?? __( 'Search...', 'byebyebuilder' ) ),
+				'placeholder' => (string) ( $atts['placeholder'] ?? __( 'Search...', 'byebyebuilder-builder-to-blocks-migrator' ) ),
 				'button_text' => '',
 				'icon_button' => true,
 			),
@@ -147,8 +147,8 @@ final class AvadaTheme {
 		$is_text = 'text' === ( $atts['layout'] ?? 'text' );
 		return array(
 			'kind'       => 'post_nav',
-			'prev_label' => __( 'Previous', 'byebyebuilder' ),
-			'next_label' => __( 'Next', 'byebyebuilder' ),
+			'prev_label' => __( 'Previous', 'byebyebuilder-builder-to-blocks-migrator' ),
+			'next_label' => __( 'Next', 'byebyebuilder-builder-to-blocks-migrator' ),
 			'title'      => ! $is_text,
 			'arrow'      => $is_text ? 'chevron' : '',
 		);
@@ -166,7 +166,7 @@ final class AvadaTheme {
 		$setting = static fn( string $key ): string => '' !== (string) ( $atts[ $key ] ?? '' ) ? (string) $atts[ $key ] : $options->value( $key );
 		$columns = max( 1, (int) $setting( 'related_posts_columns' ) );
 		$is_work = 'avada_portfolio' === $subject;
-		$title   = $is_work ? __( 'Related Projects', 'byebyebuilder' ) : __( 'Related Posts', 'byebyebuilder' );
+		$title   = $is_work ? __( 'Related Projects', 'byebyebuilder-builder-to-blocks-migrator' ) : __( 'Related Posts', 'byebyebuilder-builder-to-blocks-migrator' );
 		return array(
 			'kind'        => 'related',
 			'title'       => 'no' !== ( $atts['heading_enable'] ?? 'yes' ) ? $title : '',

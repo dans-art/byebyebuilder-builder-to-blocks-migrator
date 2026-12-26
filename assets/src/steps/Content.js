@@ -75,10 +75,16 @@ export default function Content( { status, selection, setSelection } ) {
 			description: builder.installed
 				? sprintf(
 						/* translators: %s: version. */
-						__( 'Version %s installed', 'byebyebuilder' ),
+						__(
+							'Version %s installed',
+							'byebyebuilder-builder-to-blocks-migrator'
+						),
 						builder.version
 					)
-				: __( 'Not installed', 'byebyebuilder' ),
+				: __(
+						'Not installed',
+						'byebyebuilder-builder-to-blocks-migrator'
+					),
 			disabled: ! builder.installed,
 		} )
 	);
@@ -87,14 +93,20 @@ export default function Content( { status, selection, setSelection } ) {
 			<HStack spacing={ 8 } alignment="top" justify="flex-start" wrap>
 				<Checkboxes
 					id="byebyebuilder-post-types"
-					label={ __( 'Post types', 'byebyebuilder' ) }
+					label={ __(
+						'Post types',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
 					options={ status.post_types }
 					selected={ selection.post_type }
 					onChange={ update( 'post_type' ) }
 				/>
 				<Checkboxes
 					id="byebyebuilder-statuses"
-					label={ __( 'Statuses', 'byebyebuilder' ) }
+					label={ __(
+						'Statuses',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
 					options={ status.post_statuses }
 					selected={ selection.status }
 					onChange={ update( 'status' ) }
@@ -105,7 +117,10 @@ export default function Content( { status, selection, setSelection } ) {
 					__nextHasNoMarginBottom
 					__next40pxDefaultSize
 					type="date"
-					label={ __( 'Published from', 'byebyebuilder' ) }
+					label={ __(
+						'Published from',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
 					value={ selection.date_after }
 					onChange={ update( 'date_after' ) }
 				/>
@@ -113,13 +128,19 @@ export default function Content( { status, selection, setSelection } ) {
 					__nextHasNoMarginBottom
 					__next40pxDefaultSize
 					type="date"
-					label={ __( 'Published until', 'byebyebuilder' ) }
+					label={ __(
+						'Published until',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
 					value={ selection.date_before }
 					onChange={ update( 'date_before' ) }
 				/>
 			</HStack>
 			<RadioControl
-				label={ __( 'Builder to convert', 'byebyebuilder' ) }
+				label={ __(
+					'Builder to convert',
+					'byebyebuilder-builder-to-blocks-migrator'
+				) }
 				selected={ selection.builder }
 				options={ builders }
 				onChange={ ( value ) => {

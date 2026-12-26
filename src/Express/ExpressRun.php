@@ -110,14 +110,14 @@ final class ExpressRun {
 	 */
 	public static function start( bool $backup ) {
 		if ( ! $backup ) {
-			return new \WP_Error( 'byebyebuilder_backup', __( 'Confirm that you have a current backup.', 'byebyebuilder' ), array( 'status' => 400 ) );
+			return new \WP_Error( 'byebyebuilder_backup', __( 'Confirm that you have a current backup.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 400 ) );
 		}
 		if ( ! self::is_available() ) {
-			return new \WP_Error( 'byebyebuilder_express', __( 'No active page builder was found, or background runs are not available.', 'byebyebuilder' ), array( 'status' => 400 ) );
+			return new \WP_Error( 'byebyebuilder_express', __( 'No active page builder was found, or background runs are not available.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 400 ) );
 		}
 		$busy = Runs::active( ConvertRun::LOCKING_TYPES );
 		if ( null !== $busy || null !== self::running() ) {
-			return new \WP_Error( 'byebyebuilder_busy', __( 'Another run is still in progress. Wait for it to finish.', 'byebyebuilder' ), array( 'status' => 409 ) );
+			return new \WP_Error( 'byebyebuilder_busy', __( 'Another run is still in progress. Wait for it to finish.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 409 ) );
 		}
 		$run_id = Runs::start(
 			self::TYPE,
@@ -294,7 +294,7 @@ final class ExpressRun {
 			}
 			if ( 'done' !== $status ) {
 				$error = (string) ( $current['counts']['error'] ?? '' );
-				self::fail( $run_id, $counts, '' !== $error ? $error : __( 'A step of the removal did not finish.', 'byebyebuilder' ) );
+				self::fail( $run_id, $counts, '' !== $error ? $error : __( 'A step of the removal did not finish.', 'byebyebuilder-builder-to-blocks-migrator' ) );
 				return;
 			}
 			$phase = self::following( $phase );

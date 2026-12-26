@@ -81,7 +81,7 @@ final class AvadaTitleBar {
 			'background_position'   => 'center center',
 			'padding_left'          => '30px',
 			'padding_right'         => '30px',
-			'admin_label'           => __( 'Page title', 'byebyebuilder' ),
+			'admin_label'           => __( 'Page title', 'byebyebuilder-builder-to-blocks-migrator' ),
 		);
 		$column = array(
 			'type'          => '1_1',

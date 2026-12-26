@@ -84,7 +84,7 @@ final class AvadaPlainTemplate {
 		$out     .= 'above' === $place ? $title . $image : $image . $title;
 		$out     .= self::tag( 'fusion_tb_content' ) . ( $is_below ? '' : $this->meta() );
 		if ( $this->options->is_on( 'author_info' ) ) {
-			$out .= $this->heading( __( 'About the Author', 'byebyebuilder' ), $has_bar ? '3' : '2' );
+			$out .= $this->heading( __( 'About the Author', 'byebyebuilder-builder-to-blocks-migrator' ), $has_bar ? '3' : '2' );
 			$out .= self::tag( 'fusion_tb_author', array( 'margin_top' => '15px' ) );
 		}
 		return $out . ( $this->options->is_on( 'blog_comments' ) ? $this->comments() : '' );
@@ -144,7 +144,7 @@ final class AvadaPlainTemplate {
 				'meta'                   => implode( ',', $shown ),
 				'separator'              => '|',
 				'display_element_labels' => 'no',
-				'author_label'           => __( 'By', 'byebyebuilder' ),
+				'author_label'           => __( 'By', 'byebyebuilder-builder-to-blocks-migrator' ),
 				'margin_top'             => '20px',
 			)
 		) : '';

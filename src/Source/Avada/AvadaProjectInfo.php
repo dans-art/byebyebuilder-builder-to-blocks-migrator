@@ -42,8 +42,8 @@ final class AvadaProjectInfo {
 		}
 		$options = (array) get_post_meta( $post->ID, '_fusion', true );
 		$labels  = array(
-			'project_url' => __( 'Project URL:', 'byebyebuilder' ),
-			'copy_url'    => __( 'Copyright:', 'byebyebuilder' ),
+			'project_url' => __( 'Project URL:', 'byebyebuilder-builder-to-blocks-migrator' ),
+			'copy_url'    => __( 'Copyright:', 'byebyebuilder-builder-to-blocks-migrator' ),
 		);
 		$target  = $opens_tab ? ' target="_blank" rel="noopener noreferrer"' : '';
 		$lines   = '';
@@ -67,7 +67,7 @@ final class AvadaProjectInfo {
 		if ( '' === $lines ) {
 			return '';
 		}
-		return '[fusion_builder_container type="flex" admin_label="' . esc_attr__( 'Project details', 'byebyebuilder' ) . '"][fusion_builder_row][fusion_builder_column type="1_1"][fusion_text]'
+		return '[fusion_builder_container type="flex" admin_label="' . esc_attr__( 'Project details', 'byebyebuilder-builder-to-blocks-migrator' ) . '"][fusion_builder_row][fusion_builder_column type="1_1"][fusion_text]'
 			. $lines
 			. '[/fusion_text][/fusion_builder_column][/fusion_builder_row][/fusion_builder_container]';
 	}

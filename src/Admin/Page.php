@@ -69,8 +69,8 @@ final class Page {
 	 */
 	public static function menu(): void {
 		$hook = add_menu_page(
-			__( 'ByeByeBuilder', 'byebyebuilder' ),
-			__( 'ByeByeBuilder', 'byebyebuilder' ),
+			__( 'ByeByeBuilder', 'byebyebuilder-builder-to-blocks-migrator' ),
+			__( 'ByeByeBuilder', 'byebyebuilder-builder-to-blocks-migrator' ),
 			'manage_options',
 			self::SLUG,
 			array( self::class, 'render' ),
@@ -103,10 +103,10 @@ final class Page {
 		if ( $show_welcome ) {
 			self::welcome();
 		} else {
-			echo '<p>' . esc_html__( 'Loading…', 'byebyebuilder' ) . '</p>';
+			echo '<p>' . esc_html__( 'Loading…', 'byebyebuilder-builder-to-blocks-migrator' ) . '</p>';
 		}
 		echo '</div>';
-		echo '<noscript><div class="notice notice-error"><p>' . esc_html__( 'The ByeByeBuilder wizard needs JavaScript.', 'byebyebuilder' ) . '</p></div></noscript>';
+		echo '<noscript><div class="notice notice-error"><p>' . esc_html__( 'The ByeByeBuilder wizard needs JavaScript.', 'byebyebuilder-builder-to-blocks-migrator' ) . '</p></div></noscript>';
 		echo '</div>';
 	}
 
@@ -136,7 +136,7 @@ final class Page {
 	 */
 	private static function logo( bool $tagline = false ): string {
 		$urls  = self::logo_urls( $tagline );
-		$alt   = esc_attr__( 'ByeByeBuilder', 'byebyebuilder' );
+		$alt   = esc_attr__( 'ByeByeBuilder', 'byebyebuilder-builder-to-blocks-migrator' );
 		$sizes = $tagline ? array( 'width="1462" height="266"', 'width="1487" height="266"' ) : array( 'width="1462" height="180"', 'width="1462" height="180"' );
 		$light = '<img class="byebyebuilder-logo-light" src="' . esc_url( $urls['light'] ) . '" alt="' . $alt . '" ' . $sizes[0] . '>';
 		$dark  = '<img class="byebyebuilder-logo-dark" src="' . esc_url( $urls['dark'] ) . '" alt="' . $alt . '" ' . $sizes[1] . '>';
@@ -163,12 +163,12 @@ final class Page {
 	private static function welcome(): void {
 		echo '<div class="byebyebuilder-welcome">';
 		echo self::logo( true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in logo().
-		echo '<h2 class="byebyebuilder-welcome__title">' . esc_html__( 'Let’s make a change', 'byebyebuilder' ) . '</h2>';
+		echo '<h2 class="byebyebuilder-welcome__title">' . esc_html__( 'Let’s make a change', 'byebyebuilder-builder-to-blocks-migrator' ) . '</h2>';
 		echo '<div class="byebyebuilder-welcome__actions">';
 		if ( ExpressRun::is_available() ) {
-			echo '<button type="button" class="components-button is-primary is-destructive is-next-40px-default-size" disabled title="' . esc_attr__( 'This converts everything and removes the builder completely.', 'byebyebuilder' ) . '">' . esc_html__( 'Just do it!', 'byebyebuilder' ) . '</button>';
+			echo '<button type="button" class="components-button is-primary is-destructive is-next-40px-default-size" disabled title="' . esc_attr__( 'This converts everything and removes the builder completely.', 'byebyebuilder-builder-to-blocks-migrator' ) . '">' . esc_html__( 'Just do it!', 'byebyebuilder-builder-to-blocks-migrator' ) . '</button>';
 		}
-		echo '<button type="button" class="components-button is-primary is-next-40px-default-size" disabled>' . esc_html__( 'Continue', 'byebyebuilder' ) . '</button>';
+		echo '<button type="button" class="components-button is-primary is-next-40px-default-size" disabled>' . esc_html__( 'Continue', 'byebyebuilder-builder-to-blocks-migrator' ) . '</button>';
 		echo '</div>';
 		echo '</div>';
 	}
@@ -188,7 +188,7 @@ final class Page {
 		$asset     = $dir . 'index.asset.php';
 		$has_build = is_readable( $asset );
 		if ( ! $has_build ) {
-			wp_admin_notice( esc_html__( 'The wizard is not built. Run npm run build in the plugin folder.', 'byebyebuilder' ), array( 'type' => 'error' ) );
+			wp_admin_notice( esc_html__( 'The wizard is not built. Run npm run build in the plugin folder.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'type' => 'error' ) );
 			return;
 		}
 		$info = (array) require $asset;
@@ -201,7 +201,7 @@ final class Page {
 		 */
 		$dependencies = (array) apply_filters( 'byebyebuilder_wizard_script_dependencies', (array) ( $info['dependencies'] ?? array() ) );
 		wp_enqueue_script( self::HANDLE, $url . 'index.js', $dependencies, (string) ( $info['version'] ?? '' ), true );
-		wp_set_script_translations( self::HANDLE, 'byebyebuilder' );
+		wp_set_script_translations( self::HANDLE, 'byebyebuilder-builder-to-blocks-migrator' );
 		$styles = array( 'wp-components' );
 		if ( is_readable( $dir . 'style-index.css' ) ) {
 			wp_enqueue_style( self::HANDLE, $url . 'style-index.css', $styles, (string) ( $info['version'] ?? '' ) );
@@ -237,7 +237,7 @@ final class Page {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return $links;
 		}
-		$link = sprintf( '<a href="%s">%s</a>', esc_url( self::url() ), esc_html__( 'Convert to blocks', 'byebyebuilder' ) );
+		$link = sprintf( '<a href="%s">%s</a>', esc_url( self::url() ), esc_html__( 'Convert to blocks', 'byebyebuilder-builder-to-blocks-migrator' ) );
 		array_unshift( $links, $link );
 		return $links;
 	}
@@ -267,7 +267,7 @@ final class Page {
 		$url     = add_query_arg( 'run', (int) $run['id'], self::url() );
 		$message = sprintf(
 			/* translators: 1: run ID, 2: link to the review step. */
-			__( 'ByeByeBuilder run %1$d finished. <a href="%2$s">Review the converted posts</a>. Clear your page cache and CDN cache so visitors see the converted pages.', 'byebyebuilder' ),
+			__( 'ByeByeBuilder run %1$d finished. <a href="%2$s">Review the converted posts</a>. Clear your page cache and CDN cache so visitors see the converted pages.', 'byebyebuilder-builder-to-blocks-migrator' ),
 			(int) $run['id'],
 			esc_url( $url )
 		);

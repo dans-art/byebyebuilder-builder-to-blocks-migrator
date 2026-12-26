@@ -17,9 +17,12 @@ import StepCard from '../components/StepCard.js';
 export const MODES = [ 'cleanup', 'convert', 'removal' ];
 
 export const MODE_LABELS = {
-	cleanup: __( 'Cleanup', 'byebyebuilder' ),
-	convert: __( 'Convert only', 'byebyebuilder' ),
-	removal: __( 'Complete removal', 'byebyebuilder' ),
+	cleanup: __( 'Cleanup', 'byebyebuilder-builder-to-blocks-migrator' ),
+	convert: __( 'Convert only', 'byebyebuilder-builder-to-blocks-migrator' ),
+	removal: __(
+		'Complete removal',
+		'byebyebuilder-builder-to-blocks-migrator'
+	),
 };
 
 /**
@@ -32,7 +35,8 @@ const builderNames = ( status ) =>
 	Object.values( status.builders || {} )
 		.filter( ( builder ) => builder.installed )
 		.map( ( builder ) => builder.label )
-		.join( ' / ' ) || __( 'the page builder', 'byebyebuilder' );
+		.join( ' / ' ) ||
+	__( 'the page builder', 'byebyebuilder-builder-to-blocks-migrator' );
 
 /**
  * Why Cleanup cannot run yet ('' when it can).
@@ -54,7 +58,7 @@ const cleanupBlocker = ( status ) => {
 		/* translators: %s: plugin and theme names. */
 		__(
 			'This option is not available while the builder and its theme are active. Deactivate %s first.',
-			'byebyebuilder'
+			'byebyebuilder-builder-to-blocks-migrator'
 		),
 		active.join( ', ' )
 	);
@@ -74,14 +78,17 @@ const itemLabel = ( item ) => {
 				/* translators: %s: theme name. */
 				__(
 					'%s (no other theme installed to switch to)',
-					'byebyebuilder'
+					'byebyebuilder-builder-to-blocks-migrator'
 				),
 				item.label
 			);
 		}
 		return sprintf(
 			/* translators: 1: builder theme, 2: theme that replaces it. */
-			__( '%1$s → switches to %2$s', 'byebyebuilder' ),
+			__(
+				'%1$s → switches to %2$s',
+				'byebyebuilder-builder-to-blocks-migrator'
+			),
 			item.label,
 			item.switch_to
 		);
@@ -89,7 +96,10 @@ const itemLabel = ( item ) => {
 	if ( item.reason === 'dependent' ) {
 		return sprintf(
 			/* translators: %s: plugin name. */
-			__( '%s (needs the builder)', 'byebyebuilder' ),
+			__(
+				'%s (needs the builder)',
+				'byebyebuilder-builder-to-blocks-migrator'
+			),
 			item.label
 		);
 	}
@@ -163,7 +173,7 @@ function Deactivate( { blocker, status, onStatusChange } ) {
 							<p>
 								{ __(
 									'Switching the theme changes how the whole site looks. Until you run the cleanup, the old theme’s settings stay saved and you can switch back under Appearance → Themes. The cleanup deletes them.',
-									'byebyebuilder'
+									'byebyebuilder-builder-to-blocks-migrator'
 								) }
 							</p>
 						) }
@@ -176,7 +186,10 @@ function Deactivate( { blocker, status, onStatusChange } ) {
 								disabled={ ! canRun }
 								accessibleWhenDisabled
 							>
-								{ __( 'Deactivate selected', 'byebyebuilder' ) }
+								{ __(
+									'Deactivate selected',
+									'byebyebuilder-builder-to-blocks-migrator'
+								) }
 							</Button>
 						</div>
 					</>
@@ -199,16 +212,26 @@ function Description( { mode, status } ) {
 					<p>
 						{ __(
 							'This removes the leftovers of the page builder:',
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						) }
 					</p>
 					<ul>
-						<li>{ __( 'Options', 'byebyebuilder' ) }</li>
-						<li>{ __( 'Custom post types', 'byebyebuilder' ) }</li>
+						<li>
+							{ __(
+								'Options',
+								'byebyebuilder-builder-to-blocks-migrator'
+							) }
+						</li>
+						<li>
+							{ __(
+								'Custom post types',
+								'byebyebuilder-builder-to-blocks-migrator'
+							) }
+						</li>
 						<li>
 							{ __(
 								'Custom tables made by the plugin',
-								'byebyebuilder'
+								'byebyebuilder-builder-to-blocks-migrator'
 							) }
 						</li>
 					</ul>
@@ -221,7 +244,7 @@ function Description( { mode, status } ) {
 						/* translators: %s: builder names. */
 						__(
 							'This converts the selected pages and posts into native blocks, changes the theme, and removes %s completely.',
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						),
 						builderNames( status )
 					) }
@@ -232,7 +255,7 @@ function Description( { mode, status } ) {
 				<Notice status="success" isDismissible={ false }>
 					{ __(
 						'This converts the selected pages and posts into native blocks. Nothing else changes.',
-						'byebyebuilder'
+						'byebyebuilder-builder-to-blocks-migrator'
 					) }
 				</Notice>
 			);
@@ -259,7 +282,10 @@ export default function Mode( {
 				className="byebyebuilder-mode-range"
 				__nextHasNoMarginBottom
 				__next40pxDefaultSize
-				label={ __( 'What should happen?', 'byebyebuilder' ) }
+				label={ __(
+					'What should happen?',
+					'byebyebuilder-builder-to-blocks-migrator'
+				) }
 				min={ 0 }
 				max={ MODES.length - 1 }
 				step={ 1 }

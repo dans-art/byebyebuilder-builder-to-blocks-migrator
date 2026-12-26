@@ -10,7 +10,7 @@ import Table from '../components/Table.js';
 const BUILDER_FIELDS = [
 	{
 		id: 'icon',
-		label: __( 'Icon', 'byebyebuilder' ),
+		label: __( 'Icon', 'byebyebuilder-builder-to-blocks-migrator' ),
 		enableSorting: false,
 		render: ( { item } ) =>
 			item.icon ? (
@@ -27,20 +27,26 @@ const BUILDER_FIELDS = [
 	},
 	{
 		id: 'label',
-		label: __( 'Builder', 'byebyebuilder' ),
+		label: __( 'Builder', 'byebyebuilder-builder-to-blocks-migrator' ),
 		enableHiding: false,
 	},
 	{
 		id: 'version',
-		label: __( 'Version', 'byebyebuilder' ),
+		label: __( 'Version', 'byebyebuilder-builder-to-blocks-migrator' ),
 		getValue: ( { item } ) => {
 			if ( ! item.installed ) {
-				return __( 'Not installed', 'byebyebuilder' );
+				return __(
+					'Not installed',
+					'byebyebuilder-builder-to-blocks-migrator'
+				);
 			}
 			return item.supported === false
 				? sprintf(
 						/* translators: 1: installed version, 2: minimum version. */
-						__( '%1$s (needs %2$s)', 'byebyebuilder' ),
+						__(
+							'%1$s (needs %2$s)',
+							'byebyebuilder-builder-to-blocks-migrator'
+						),
 						item.version,
 						item.min_version
 					)
@@ -49,18 +55,24 @@ const BUILDER_FIELDS = [
 	},
 	{
 		id: 'active',
-		label: __( 'Active', 'byebyebuilder' ),
+		label: __( 'Active', 'byebyebuilder-builder-to-blocks-migrator' ),
 		getValue: ( { item } ) =>
 			item.active
-				? __( 'Yes', 'byebyebuilder' )
-				: __( 'No', 'byebyebuilder' ),
+				? __( 'Yes', 'byebyebuilder-builder-to-blocks-migrator' )
+				: __( 'No', 'byebyebuilder-builder-to-blocks-migrator' ),
 		render: ( { item } ) => (
 			<Icon
 				icon={ item.active ? check : closeSmall }
 				aria-label={
 					item.active
-						? __( 'Active', 'byebyebuilder' )
-						: __( 'Not active', 'byebyebuilder' )
+						? __(
+								'Active',
+								'byebyebuilder-builder-to-blocks-migrator'
+							)
+						: __(
+								'Not active',
+								'byebyebuilder-builder-to-blocks-migrator'
+							)
 				}
 			/>
 		),
@@ -84,8 +96,8 @@ export default function Environment( { status, onBack, onNext } ) {
 	);
 	const kindLabel = ( kind ) =>
 		kind === 'block'
-			? __( 'Block', 'byebyebuilder' )
-			: __( 'Feature', 'byebyebuilder' );
+			? __( 'Block', 'byebyebuilder-builder-to-blocks-migrator' )
+			: __( 'Feature', 'byebyebuilder-builder-to-blocks-migrator' );
 	return (
 		<StepCard onBack={ onBack } onNext={ onNext }>
 			<Table
@@ -106,7 +118,7 @@ export default function Environment( { status, onBack, onNext } ) {
 							/* translators: %s: WordPress version. */
 							__(
 								'WordPress %s does not have all of the newest blocks. Update WordPress to use these blocks and features in the conversion:',
-								'byebyebuilder'
+								'byebyebuilder-builder-to-blocks-migrator'
 							),
 							status.wordpress
 						) }
@@ -118,7 +130,7 @@ export default function Environment( { status, onBack, onNext } ) {
 									/* translators: 1: Block or Feature, 2: name, 3: WordPress version. */
 									__(
 										'%1$s: %2$s (WordPress %3$s)',
-										'byebyebuilder'
+										'byebyebuilder-builder-to-blocks-migrator'
 									),
 									kindLabel( capability.kind ),
 									capability.name,
@@ -129,7 +141,10 @@ export default function Environment( { status, onBack, onNext } ) {
 					</ul>
 					{ settings.updatesUrl && (
 						<ExternalLink href={ settings.updatesUrl }>
-							{ __( 'WordPress updates', 'byebyebuilder' ) }
+							{ __(
+								'WordPress updates',
+								'byebyebuilder-builder-to-blocks-migrator'
+							) }
 						</ExternalLink>
 					) }
 				</Notice>
@@ -138,7 +153,7 @@ export default function Environment( { status, onBack, onNext } ) {
 				<Notice status="warning" isDismissible={ false }>
 					{ __(
 						'No page builder is active. Elements that need the builder to render cannot be converted until it is active again.',
-						'byebyebuilder'
+						'byebyebuilder-builder-to-blocks-migrator'
 					) }
 				</Notice>
 			) }
@@ -146,7 +161,7 @@ export default function Environment( { status, onBack, onNext } ) {
 				<Notice status="warning" isDismissible={ false }>
 					{ __(
 						'Your account cannot post unfiltered HTML. Builder output that falls back to HTML is filtered, so iframes and embeds in it are removed.',
-						'byebyebuilder'
+						'byebyebuilder-builder-to-blocks-migrator'
 					) }
 				</Notice>
 			) }
@@ -154,21 +169,24 @@ export default function Environment( { status, onBack, onNext } ) {
 				<Notice status="error" isDismissible={ false }>
 					{ __(
 						'Action Scheduler is missing, so conversions cannot run in the background. Reinstall the plugin.',
-						'byebyebuilder'
+						'byebyebuilder-builder-to-blocks-migrator'
 					) }
 				</Notice>
 			) }
 			{ showProLimit && (
 				<Notice status="warning" isDismissible={ false }>
 					{ elementor.pro_active
-						? __( 'Elementor Pro is active.', 'byebyebuilder' )
+						? __(
+								'Elementor Pro is active.',
+								'byebyebuilder-builder-to-blocks-migrator'
+							)
 						: __(
 								'Elementor Pro is installed. Pages made while it was active may still contain its elements.',
-								'byebyebuilder'
+								'byebyebuilder-builder-to-blocks-migrator'
 							) }{ ' ' }
 					{ __(
 						'The free ByeByeBuilder converts free Elementor elements only: Elementor Pro widgets stay HTML, and Theme Builder templates, popups and Pro custom CSS are not converted. ByeByeBuilder Pro converts them too.',
-						'byebyebuilder'
+						'byebyebuilder-builder-to-blocks-migrator'
 					) }
 					{ settings.proUrl && (
 						<>
@@ -176,7 +194,7 @@ export default function Environment( { status, onBack, onNext } ) {
 							<ExternalLink href={ settings.proUrl }>
 								{ __(
 									'Get ByeByeBuilder Pro',
-									'byebyebuilder'
+									'byebyebuilder-builder-to-blocks-migrator'
 								) }
 							</ExternalLink>
 						</>
@@ -189,7 +207,7 @@ export default function Environment( { status, onBack, onNext } ) {
 						/* translators: %s: plugin names. */
 						__(
 							'Multilingual plugin active: %s. See the preview for what this means for translations.',
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						),
 						status.multilingual.join( ', ' )
 					) }
@@ -200,7 +218,7 @@ export default function Environment( { status, onBack, onNext } ) {
 					/* translators: 1: WordPress version, 2: block markup version, 3: PHP version. */
 					__(
 						'WordPress %1$s (block markup for %2$s) · PHP %3$s',
-						'byebyebuilder'
+						'byebyebuilder-builder-to-blocks-migrator'
 					),
 					status.wordpress,
 					status.target_version,

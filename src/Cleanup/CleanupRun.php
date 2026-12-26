@@ -82,18 +82,18 @@ final class CleanupRun implements SteppedRun {
 		$checks_passed = array() === $failed_checks;
 
 		if ( ! $backup ) {
-			return new \WP_Error( 'byebyebuilder_backup', __( 'Confirm that you have a current backup.', 'byebyebuilder' ), array( 'status' => 400 ) );
+			return new \WP_Error( 'byebyebuilder_backup', __( 'Confirm that you have a current backup.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 400 ) );
 		}
 		if ( ! $is_confirmed ) {
 			/* translators: %s: site host name. */
-			return new \WP_Error( 'byebyebuilder_confirm', sprintf( __( 'Type %s to confirm.', 'byebyebuilder' ), $host ), array( 'status' => 400 ) );
+			return new \WP_Error( 'byebyebuilder_confirm', sprintf( __( 'Type %s to confirm.', 'byebyebuilder-builder-to-blocks-migrator' ), $host ), array( 'status' => 400 ) );
 		}
 		if ( ! $checks_passed ) {
 			$messages = implode( ' ', array_column( $failed_checks, 'message' ) );
 			return new \WP_Error( 'byebyebuilder_preflight', $messages, array( 'status' => 409 ) );
 		}
 		if ( ! $has_rows ) {
-			return new \WP_Error( 'byebyebuilder_nothing', __( 'There is nothing to delete.', 'byebyebuilder' ), array( 'status' => 400 ) );
+			return new \WP_Error( 'byebyebuilder_nothing', __( 'There is nothing to delete.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 400 ) );
 		}
 
 		$rows = self::ordered( $plan['rows'] );

@@ -20,17 +20,35 @@ import StepCard from '../components/StepCard.js';
 import Table from '../components/Table.js';
 
 export const CATEGORY_LABELS = {
-	meta: __( 'Post meta', 'byebyebuilder' ),
-	options: __( 'Options & transients', 'byebyebuilder' ),
-	cron: __( 'Scheduled tasks', 'byebyebuilder' ),
-	posttypes: __( 'Builder post types', 'byebyebuilder' ),
-	taxonomies: __( 'Taxonomies', 'byebyebuilder' ),
-	tables: __( 'Database tables', 'byebyebuilder' ),
-	files: __( 'Files in uploads', 'byebyebuilder' ),
-	usermeta: __( 'User preferences', 'byebyebuilder' ),
-	content: __( 'Portfolio / FAQ content (opt-in)', 'byebyebuilder' ),
-	revisions: __( 'Old revisions (opt-in)', 'byebyebuilder' ),
-	snapshots: __( 'ByeByeBuilder snapshots', 'byebyebuilder' ),
+	meta: __( 'Post meta', 'byebyebuilder-builder-to-blocks-migrator' ),
+	options: __(
+		'Options & transients',
+		'byebyebuilder-builder-to-blocks-migrator'
+	),
+	cron: __( 'Scheduled tasks', 'byebyebuilder-builder-to-blocks-migrator' ),
+	posttypes: __(
+		'Builder post types',
+		'byebyebuilder-builder-to-blocks-migrator'
+	),
+	taxonomies: __( 'Taxonomies', 'byebyebuilder-builder-to-blocks-migrator' ),
+	tables: __( 'Database tables', 'byebyebuilder-builder-to-blocks-migrator' ),
+	files: __( 'Files in uploads', 'byebyebuilder-builder-to-blocks-migrator' ),
+	usermeta: __(
+		'User preferences',
+		'byebyebuilder-builder-to-blocks-migrator'
+	),
+	content: __(
+		'Portfolio / FAQ content (opt-in)',
+		'byebyebuilder-builder-to-blocks-migrator'
+	),
+	revisions: __(
+		'Old revisions (opt-in)',
+		'byebyebuilder-builder-to-blocks-migrator'
+	),
+	snapshots: __(
+		'ByeByeBuilder snapshots',
+		'byebyebuilder-builder-to-blocks-migrator'
+	),
 };
 
 const formatSize = ( bytes ) => {
@@ -60,13 +78,13 @@ const ROW_COLUMN_WIDTHS = {
 const ROW_FIELDS = [
 	{
 		id: 'name',
-		label: __( 'Item', 'byebyebuilder' ),
+		label: __( 'Item', 'byebyebuilder-builder-to-blocks-migrator' ),
 		enableGlobalSearch: true,
 		enableHiding: false,
 	},
 	{
 		id: 'category',
-		label: __( 'Category', 'byebyebuilder' ),
+		label: __( 'Category', 'byebyebuilder-builder-to-blocks-migrator' ),
 		elements: Object.entries( CATEGORY_LABELS ).map(
 			( [ value, label ] ) => ( { value, label } )
 		),
@@ -74,11 +92,18 @@ const ROW_FIELDS = [
 		render: ( { item } ) =>
 			CATEGORY_LABELS[ item.category ] || item.category,
 	},
-	{ id: 'builder', label: __( 'Builder', 'byebyebuilder' ) },
-	{ id: 'count', label: __( 'Count', 'byebyebuilder' ), type: 'integer' },
+	{
+		id: 'builder',
+		label: __( 'Builder', 'byebyebuilder-builder-to-blocks-migrator' ),
+	},
+	{
+		id: 'count',
+		label: __( 'Count', 'byebyebuilder-builder-to-blocks-migrator' ),
+		type: 'integer',
+	},
 	{
 		id: 'size',
-		label: __( 'Size', 'byebyebuilder' ),
+		label: __( 'Size', 'byebyebuilder-builder-to-blocks-migrator' ),
 		type: 'integer',
 		render: ( { item } ) => formatSize( item.size ),
 	},
@@ -94,7 +119,7 @@ const categoryLabel = ( line ) => {
 	const parts = [
 		sprintf(
 			/* translators: %s: number of items. */
-			__( '%s items', 'byebyebuilder' ),
+			__( '%s items', 'byebyebuilder-builder-to-blocks-migrator' ),
 			line.items.toLocaleString()
 		),
 	];
@@ -102,7 +127,7 @@ const categoryLabel = ( line ) => {
 		parts.push(
 			sprintf(
 				/* translators: %s: number of rows, posts or files. */
-				__( '%s rows', 'byebyebuilder' ),
+				__( '%s rows', 'byebyebuilder-builder-to-blocks-migrator' ),
 				line.count.toLocaleString()
 			)
 		);
@@ -165,15 +190,23 @@ function NothingLeft( { summary } ) {
 	return (
 		<VStack spacing={ 4 }>
 			<Notice status="success" isDismissible={ false }>
-				{ __( 'Congrats, everything is removed.', 'byebyebuilder' ) }
+				{ __(
+					'Congrats, everything is removed.',
+					'byebyebuilder-builder-to-blocks-migrator'
+				) }
 			</Notice>
-			<Heading level={ 3 }>{ __( 'Checked', 'byebyebuilder' ) }</Heading>
+			<Heading level={ 3 }>
+				{ __( 'Checked', 'byebyebuilder-builder-to-blocks-migrator' ) }
+			</Heading>
 			<ul className="byebyebuilder-checklist">
 				{ summary.map( ( line ) => (
 					<li key={ line.category }>
 						{ sprintf(
 							/* translators: %s: cleanup category. */
-							__( '%s – nothing left', 'byebyebuilder' ),
+							__(
+								'%s – nothing left',
+								'byebyebuilder-builder-to-blocks-migrator'
+							),
 							CATEGORY_LABELS[ line.category ] || line.category
 						) }
 					</li>
@@ -182,11 +215,14 @@ function NothingLeft( { summary } ) {
 			<p>
 				{ __(
 					'ByeByeBuilder is not needed any more. You can deactivate and delete it; the converted pages keep working.',
-					'byebyebuilder'
+					'byebyebuilder-builder-to-blocks-migrator'
 				) }{ ' ' }
 				{ settings.pluginsUrl && (
 					<ExternalLink href={ settings.pluginsUrl }>
-						{ __( 'Plugins', 'byebyebuilder' ) }
+						{ __(
+							'Plugins',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
 					</ExternalLink>
 				) }
 			</p>
@@ -295,7 +331,10 @@ export default function CleanupPreview( { status, onBack, onStarted } ) {
 		<StepCard
 			onBack={ onBack }
 			onNext={ nothingLeft ? undefined : start }
-			nextLabel={ __( 'Delete permanently', 'byebyebuilder' ) }
+			nextLabel={ __(
+				'Delete permanently',
+				'byebyebuilder-builder-to-blocks-migrator'
+			) }
 			nextDisabled={ ! canStart }
 			nextBusy={ starting }
 			footerNote={
@@ -305,7 +344,7 @@ export default function CleanupPreview( { status, onBack, onStarted } ) {
 							<p>
 								{ __(
 									'This cannot be undone. Only the items listed above are deleted. Afterwards the builder pages and the builder theme’s settings can no longer be restored.',
-									'byebyebuilder'
+									'byebyebuilder-builder-to-blocks-migrator'
 								) }
 							</p>
 							<CheckboxControl
@@ -313,7 +352,7 @@ export default function CleanupPreview( { status, onBack, onStarted } ) {
 								__nextHasNoMarginBottom
 								label={ __(
 									'I have a current backup of the database and the uploads folder.',
-									'byebyebuilder'
+									'byebyebuilder-builder-to-blocks-migrator'
 								) }
 								checked={ backup }
 								onChange={ setBackup }
@@ -323,7 +362,10 @@ export default function CleanupPreview( { status, onBack, onStarted } ) {
 								__next40pxDefaultSize
 								label={ sprintf(
 									/* translators: %s: site host name. */
-									__( 'Type %s to confirm', 'byebyebuilder' ),
+									__(
+										'Type %s to confirm',
+										'byebyebuilder-builder-to-blocks-migrator'
+									),
 									host
 								) }
 								value={ confirm }
@@ -344,7 +386,10 @@ export default function CleanupPreview( { status, onBack, onStarted } ) {
 				<HStack justify="flex-start">
 					<Spinner />
 					<span>
-						{ __( 'Running pre-flight checks…', 'byebyebuilder' ) }
+						{ __(
+							'Running pre-flight checks…',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
 					</span>
 				</HStack>
 			) }
@@ -364,7 +409,7 @@ export default function CleanupPreview( { status, onBack, onStarted } ) {
 						<Notice status="success" isDismissible={ false }>
 							{ __(
 								'All pre-flight checks passed.',
-								'byebyebuilder'
+								'byebyebuilder-builder-to-blocks-migrator'
 							) }
 						</Notice>
 					) }
@@ -374,14 +419,17 @@ export default function CleanupPreview( { status, onBack, onStarted } ) {
 							__nextHasNoMarginBottom
 							label={ __(
 								'I have moved my custom code.',
-								'byebyebuilder'
+								'byebyebuilder-builder-to-blocks-migrator'
 							) }
 							checked={ customCodeMoved }
 							onChange={ setCustomCodeMoved }
 						/>
 					) }
 					<Heading level={ 3 }>
-						{ __( 'What should be deleted?', 'byebyebuilder' ) }
+						{ __(
+							'What should be deleted?',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
 					</Heading>
 					<VStack spacing={ 2 }>
 						{ summary
@@ -408,7 +456,7 @@ export default function CleanupPreview( { status, onBack, onStarted } ) {
 								/* translators: %s: table names. */
 								__(
 									'These tables hold form submissions and are deleted with them: %s. Export the submissions first if you need them.',
-									'byebyebuilder'
+									'byebyebuilder-builder-to-blocks-migrator'
 								),
 								forms.join( ', ' )
 							) }
@@ -422,7 +470,7 @@ export default function CleanupPreview( { status, onBack, onStarted } ) {
 									'%d item will be deleted',
 									'%d items will be deleted',
 									rows.length,
-									'byebyebuilder'
+									'byebyebuilder-builder-to-blocks-migrator'
 								),
 								rows.length
 							) }
@@ -433,7 +481,10 @@ export default function CleanupPreview( { status, onBack, onStarted } ) {
 							disabled={ ! hasRows }
 							accessibleWhenDisabled
 						>
-							{ __( 'Download CSV', 'byebyebuilder' ) }
+							{ __(
+								'Download CSV',
+								'byebyebuilder-builder-to-blocks-migrator'
+							) }
 						</Button>
 					</HStack>
 					<Table

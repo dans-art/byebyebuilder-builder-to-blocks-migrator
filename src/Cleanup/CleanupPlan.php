@@ -236,7 +236,7 @@ final class CleanupPlan {
 			'id'      => 'builder_inactive',
 			'ok'      => array() === $active,
 			/* translators: %s: plugin and theme names. */
-			'message' => array() === $active ? __( 'The builder and its theme are inactive.', 'byebyebuilder' ) : sprintf( __( 'Deactivate %s first. An active builder recreates some of its data on the next page load.', 'byebyebuilder' ), implode( ', ', $active ) ),
+			'message' => array() === $active ? __( 'The builder and its theme are inactive.', 'byebyebuilder-builder-to-blocks-migrator' ) : sprintf( __( 'Deactivate %s first. An active builder recreates some of its data on the next page load.', 'byebyebuilder-builder-to-blocks-migrator' ), implode( ', ', $active ) ),
 		);
 
 		$running  = Runs::active( ConvertRun::LOCKING_TYPES );
@@ -244,7 +244,7 @@ final class CleanupPlan {
 			'id'      => 'no_running_job',
 			'ok'      => null === $running,
 			/* translators: %d: run ID. */
-			'message' => null === $running ? __( 'No other run is in progress.', 'byebyebuilder' ) : sprintf( __( 'Run %d is still in progress. Wait for it to finish.', 'byebyebuilder' ), (int) $running['id'] ),
+			'message' => null === $running ? __( 'No other run is in progress.', 'byebyebuilder-builder-to-blocks-migrator' ) : sprintf( __( 'Run %d is still in progress. Wait for it to finish.', 'byebyebuilder-builder-to-blocks-migrator' ), (int) $running['id'] ),
 		);
 
 		$landing  = $this->count_posts( 'e-landing-page' );
@@ -252,7 +252,7 @@ final class CleanupPlan {
 			'id'      => 'landing_pages',
 			'ok'      => 0 === $landing,
 			/* translators: %d: number of landing pages. */
-			'message' => 0 === $landing ? __( 'No unconverted Elementor landing pages.', 'byebyebuilder' ) : sprintf( __( '%d Elementor landing pages are not converted yet. Convert or freeze them first; they are never deleted.', 'byebyebuilder' ), $landing ),
+			'message' => 0 === $landing ? __( 'No unconverted Elementor landing pages.', 'byebyebuilder-builder-to-blocks-migrator' ) : sprintf( __( '%d Elementor landing pages are not converted yet. Convert or freeze them first; they are never deleted.', 'byebyebuilder-builder-to-blocks-migrator' ), $landing ),
 		);
 
 		$missing  = $this->missing_patterns();
@@ -260,7 +260,7 @@ final class CleanupPlan {
 			'id'      => 'patterns',
 			'ok'      => 0 === $missing,
 			/* translators: %d: number of patterns. */
-			'message' => 0 === $missing ? __( 'Every pattern made from a builder template exists.', 'byebyebuilder' ) : sprintf( __( '%d patterns made from builder templates are missing. Restore or rebuild them first.', 'byebyebuilder' ), $missing ),
+			'message' => 0 === $missing ? __( 'Every pattern made from a builder template exists.', 'byebyebuilder-builder-to-blocks-migrator' ) : sprintf( __( '%d patterns made from builder templates are missing. Restore or rebuild them first.', 'byebyebuilder-builder-to-blocks-migrator' ), $missing ),
 		);
 
 		$snippets       = $this->count_posts( 'elementor_snippet' );
@@ -271,7 +271,7 @@ final class CleanupPlan {
 			'id'      => 'custom_code',
 			'ok'      => $custom_code_ok,
 			/* translators: %d: number of snippets. */
-			'message' => $custom_code_ok ? __( 'No Elementor Custom Code to move, or it was moved.', 'byebyebuilder' ) : sprintf( __( '%d Elementor Custom Code snippets will be deleted. Copy them from the scan export, then confirm that you moved your custom code.', 'byebyebuilder' ), $snippets ),
+			'message' => $custom_code_ok ? __( 'No Elementor Custom Code to move, or it was moved.', 'byebyebuilder-builder-to-blocks-migrator' ) : sprintf( __( '%d Elementor Custom Code snippets will be deleted. Copy them from the scan export, then confirm that you moved your custom code.', 'byebyebuilder-builder-to-blocks-migrator' ), $snippets ),
 		);
 
 		return $checks;

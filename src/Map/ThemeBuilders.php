@@ -561,9 +561,9 @@ final class ThemeBuilders {
 			return $taxonomy->label . ': ';
 		}
 		return match ( $item ) {
-			'author'   => __( 'By', 'byebyebuilder' ),
-			'date'     => __( 'Published On:', 'byebyebuilder' ),
-			'modified' => __( 'Last Updated:', 'byebyebuilder' ),
+			'author'   => __( 'By', 'byebyebuilder-builder-to-blocks-migrator' ),
+			'date'     => __( 'Published On:', 'byebyebuilder-builder-to-blocks-migrator' ),
+			'modified' => __( 'Last Updated:', 'byebyebuilder-builder-to-blocks-migrator' ),
 			default    => '',
 		};
 	}
@@ -798,8 +798,8 @@ final class ThemeBuilders {
 	private static function search( Node $node, MapContext $ctx ): array {
 		$button      = trim( (string) ( $node->props['button_text'] ?? '' ) );
 		$attrs       = array(
-			'label'      => __( 'Search', 'byebyebuilder' ),
-			'buttonText' => '' !== $button ? $button : __( 'Search', 'byebyebuilder' ),
+			'label'      => __( 'Search', 'byebyebuilder-builder-to-blocks-migrator' ),
+			'buttonText' => '' !== $button ? $button : __( 'Search', 'byebyebuilder-builder-to-blocks-migrator' ),
 		);
 		$placeholder = trim( (string) ( $node->props['placeholder'] ?? '' ) );
 		if ( '' !== $placeholder ) {
@@ -869,8 +869,8 @@ final class ThemeBuilders {
 			'core/post-title'  => array( 'level' => 1 ),
 			'core/query-title' => array( 'type' => 'archive' ),
 			'core/search'      => array(
-				'label'      => __( 'Search', 'byebyebuilder' ),
-				'buttonText' => __( 'Search', 'byebyebuilder' ),
+				'label'      => __( 'Search', 'byebyebuilder-builder-to-blocks-migrator' ),
+				'buttonText' => __( 'Search', 'byebyebuilder-builder-to-blocks-migrator' ),
 			),
 			default            => array(),
 		};

@@ -30,11 +30,26 @@ const POLL_DELAY = 1000;
 const WORK_DELAY = 300;
 
 const PHASE_LABELS = {
-	scan: __( 'Checking your content…', 'byebyebuilder' ),
-	convert: __( 'Converting your pages…', 'byebyebuilder' ),
-	freeze: __( 'Keeping pages that could not be converted…', 'byebyebuilder' ),
-	finalise: __( 'Switching to the new theme…', 'byebyebuilder' ),
-	cleanup: __( 'Removing the builder’s data…', 'byebyebuilder' ),
+	scan: __(
+		'Checking your content…',
+		'byebyebuilder-builder-to-blocks-migrator'
+	),
+	convert: __(
+		'Converting your pages…',
+		'byebyebuilder-builder-to-blocks-migrator'
+	),
+	freeze: __(
+		'Keeping pages that could not be converted…',
+		'byebyebuilder-builder-to-blocks-migrator'
+	),
+	finalise: __(
+		'Switching to the new theme…',
+		'byebyebuilder-builder-to-blocks-migrator'
+	),
+	cleanup: __(
+		'Removing the builder’s data…',
+		'byebyebuilder-builder-to-blocks-migrator'
+	),
 };
 
 /**
@@ -55,7 +70,10 @@ function workLabel( state ) {
 	if ( phase === 'scan' ) {
 		return sprintf(
 			/* translators: 1: page number, 2: number of pages. */
-			__( 'Checking page %1$d of %2$d…', 'byebyebuilder' ),
+			__(
+				'Checking page %1$d of %2$d…',
+				'byebyebuilder-builder-to-blocks-migrator'
+			),
 			number,
 			total
 		);
@@ -63,7 +81,10 @@ function workLabel( state ) {
 	if ( phase === 'convert' ) {
 		return sprintf(
 			/* translators: 1: page number, 2: number of pages, 3: page title. */
-			__( 'Converting page %1$d of %2$d: %3$s', 'byebyebuilder' ),
+			__(
+				'Converting page %1$d of %2$d: %3$s',
+				'byebyebuilder-builder-to-blocks-migrator'
+			),
 			number,
 			total,
 			current
@@ -74,7 +95,7 @@ function workLabel( state ) {
 			/* translators: 1: page number, 2: number of pages, 3: page title. */
 			__(
 				'Keeping page %1$d of %2$d that could not be converted: %3$s',
-				'byebyebuilder'
+				'byebyebuilder-builder-to-blocks-migrator'
 			),
 			number,
 			total,
@@ -83,10 +104,16 @@ function workLabel( state ) {
 	}
 	if ( phase === 'finalise' ) {
 		return current === 'check'
-			? __( 'Checking the site with the new theme…', 'byebyebuilder' )
+			? __(
+					'Checking the site with the new theme…',
+					'byebyebuilder-builder-to-blocks-migrator'
+				)
 			: sprintf(
 					/* translators: %s: theme name. */
-					__( 'Switching to %s…', 'byebyebuilder' ),
+					__(
+						'Switching to %s…',
+						'byebyebuilder-builder-to-blocks-migrator'
+					),
 					state.theme
 				);
 	}
@@ -94,7 +121,7 @@ function workLabel( state ) {
 		/* translators: 1: kind of data, 2: item number, 3: number of items. */
 		__(
 			'Removing the builder’s data: %1$s (%2$d of %3$d)',
-			'byebyebuilder'
+			'byebyebuilder-builder-to-blocks-migrator'
 		),
 		CATEGORY_LABELS[ current ] || current,
 		number,
@@ -115,7 +142,10 @@ function ConfirmExpress( { onStart, onClose, busy } ) {
 	const [ backup, setBackup ] = useState( false );
 	return (
 		<Modal
-			title={ __( 'Just do it!', 'byebyebuilder' ) }
+			title={ __(
+				'Just do it!',
+				'byebyebuilder-builder-to-blocks-migrator'
+			) }
 			onRequestClose={ onClose }
 			size="medium"
 		>
@@ -123,7 +153,7 @@ function ConfirmExpress( { onStart, onClose, busy } ) {
 				<p>
 					{ __(
 						'This converts all your builder pages to blocks, switches to the recommended theme, turns the builder off and deletes all of its data, including the original builder content. Only your backup can bring it back.',
-						'byebyebuilder'
+						'byebyebuilder-builder-to-blocks-migrator'
 					) }
 				</p>
 				<CheckboxControl
@@ -131,7 +161,7 @@ function ConfirmExpress( { onStart, onClose, busy } ) {
 					__nextHasNoMarginBottom
 					label={ __(
 						'I have a current backup of the database and the uploads folder.',
-						'byebyebuilder'
+						'byebyebuilder-builder-to-blocks-migrator'
 					) }
 					checked={ backup }
 					onChange={ setBackup }
@@ -142,7 +172,10 @@ function ConfirmExpress( { onStart, onClose, busy } ) {
 						variant="tertiary"
 						onClick={ onClose }
 					>
-						{ __( 'Cancel', 'byebyebuilder' ) }
+						{ __(
+							'Cancel',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
 					</Button>
 					<Button
 						__next40pxDefaultSize
@@ -153,7 +186,10 @@ function ConfirmExpress( { onStart, onClose, busy } ) {
 						isBusy={ busy }
 						accessibleWhenDisabled
 					>
-						{ __( 'Start', 'byebyebuilder' ) }
+						{ __(
+							'Start',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
 					</Button>
 				</HStack>
 			</VStack>
@@ -248,21 +284,30 @@ export default function Welcome( { onNext } ) {
 					<img
 						className="byebyebuilder-logo-light"
 						src={ settings.logoUrls.light }
-						alt={ __( 'ByeByeBuilder', 'byebyebuilder' ) }
+						alt={ __(
+							'ByeByeBuilder',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
 						width="1462"
 						height="266"
 					/>
 					<img
 						className="byebyebuilder-logo-dark"
 						src={ settings.logoUrls.dark }
-						alt={ __( 'ByeByeBuilder', 'byebyebuilder' ) }
+						alt={ __(
+							'ByeByeBuilder',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
 						width="1487"
 						height="266"
 					/>
 				</>
 			) }
 			<h2 className="byebyebuilder-welcome__title">
-				{ __( 'Let’s make a change', 'byebyebuilder' ) }
+				{ __(
+					'Let’s make a change',
+					'byebyebuilder-builder-to-blocks-migrator'
+				) }
 			</h2>
 			{ isRunning && (
 				<div className="byebyebuilder-welcome__progress">
@@ -279,7 +324,7 @@ export default function Welcome( { onNext } ) {
 						/* translators: %s: theme name. */
 						__(
 							'Done! Your site now uses %s and the builder is gone. Clear your page cache and CDN cache so visitors see the new pages.',
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						),
 						state.theme
 					) }
@@ -291,7 +336,7 @@ export default function Welcome( { onNext } ) {
 						/* translators: %s: reason. */
 						__(
 							'Stopped: %s Continue in the wizard to finish the removal step by step.',
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						),
 						state.message
 					) }
@@ -311,11 +356,14 @@ export default function Welcome( { onNext } ) {
 							isDestructive
 							title={ __(
 								'This converts everything and removes the builder completely.',
-								'byebyebuilder'
+								'byebyebuilder-builder-to-blocks-migrator'
 							) }
 							onClick={ () => setConfirming( true ) }
 						>
-							{ __( 'Just do it!', 'byebyebuilder' ) }
+							{ __(
+								'Just do it!',
+								'byebyebuilder-builder-to-blocks-migrator'
+							) }
 						</Button>
 					) }
 					<Button
@@ -323,7 +371,10 @@ export default function Welcome( { onNext } ) {
 						variant="primary"
 						onClick={ onNext }
 					>
-						{ __( 'Continue', 'byebyebuilder' ) }
+						{ __(
+							'Continue',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
 					</Button>
 				</div>
 			) }

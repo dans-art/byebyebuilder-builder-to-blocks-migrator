@@ -216,7 +216,7 @@ final class PatternConverter {
 	 * @return array<int, string>
 	 */
 	private function categories( \WP_Post $post, bool $popup ): array {
-		$names = $popup ? array( __( 'Popups', 'byebyebuilder' ) ) : array();
+		$names = $popup ? array( __( 'Popups', 'byebyebuilder-builder-to-blocks-migrator' ) ) : array();
 		foreach ( self::CATEGORY_TAXONOMIES as $taxonomy ) {
 			if ( ! taxonomy_exists( $taxonomy ) ) {
 				continue;

@@ -8,7 +8,7 @@
  * Author:            Dan's Art
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
- * Text Domain:       byebyebuilder
+ * Text Domain:       byebyebuilder-builder-to-blocks-migrator
  *
  * @package ByeByeBuilder
  */

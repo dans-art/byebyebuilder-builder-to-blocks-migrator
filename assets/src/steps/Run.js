@@ -36,12 +36,12 @@ const LOG_COLUMN_WIDTHS = {
 const LOG_FIELDS = [
 	{
 		id: 'created_at',
-		label: __( 'Time (UTC)', 'byebyebuilder' ),
+		label: __( 'Time (UTC)', 'byebyebuilder-builder-to-blocks-migrator' ),
 		enableHiding: false,
 	},
 	{
 		id: 'level',
-		label: __( 'Level', 'byebyebuilder' ),
+		label: __( 'Level', 'byebyebuilder-builder-to-blocks-migrator' ),
 		elements: [ 'info', 'warning', 'error', 'debug' ].map( ( value ) => ( {
 			value,
 			label: value,
@@ -50,25 +50,25 @@ const LOG_FIELDS = [
 	},
 	{
 		id: 'action',
-		label: __( 'Action', 'byebyebuilder' ),
+		label: __( 'Action', 'byebyebuilder-builder-to-blocks-migrator' ),
 		enableGlobalSearch: true,
 	},
 	{
 		id: 'object',
-		label: __( 'Object', 'byebyebuilder' ),
+		label: __( 'Object', 'byebyebuilder-builder-to-blocks-migrator' ),
 		getValue: ( { item } ) =>
 			item.object_type ? `${ item.object_type } ${ item.object_id }` : '',
 	},
 	{
 		id: 'details',
-		label: __( 'Details', 'byebyebuilder' ),
+		label: __( 'Details', 'byebyebuilder-builder-to-blocks-migrator' ),
 		enableGlobalSearch: true,
 	},
 ];
 
 export const CACHE_NOTICE = __(
 	'Clear your page cache and CDN cache so visitors see the converted pages.',
-	'byebyebuilder'
+	'byebyebuilder-builder-to-blocks-migrator'
 );
 
 export const postCounts = ( counts ) => counts.posts || {};
@@ -81,9 +81,15 @@ export const postCounts = ( counts ) => counts.posts || {};
  */
 const runEnding = ( status ) => {
 	const endings = {
-		done: __( 'Finished', 'byebyebuilder' ),
-		failed: __( 'Stopped by an error', 'byebyebuilder' ),
-		cancelled: __( 'Cancelled', 'byebyebuilder' ),
+		done: __( 'Finished', 'byebyebuilder-builder-to-blocks-migrator' ),
+		failed: __(
+			'Stopped by an error',
+			'byebyebuilder-builder-to-blocks-migrator'
+		),
+		cancelled: __(
+			'Cancelled',
+			'byebyebuilder-builder-to-blocks-migrator'
+		),
 	};
 	return endings[ status ] || status;
 };
@@ -97,11 +103,20 @@ const runEnding = ( status ) => {
  */
 const countLabel = ( key, value ) => {
 	const labels = {
-		converted: __( 'converted', 'byebyebuilder' ),
-		partial: __( 'partly converted', 'byebyebuilder' ),
-		failed: __( 'failed', 'byebyebuilder' ),
-		skipped: __( 'skipped', 'byebyebuilder' ),
-		dry_run: __( 'checked without saving', 'byebyebuilder' ),
+		converted: __(
+			'converted',
+			'byebyebuilder-builder-to-blocks-migrator'
+		),
+		partial: __(
+			'partly converted',
+			'byebyebuilder-builder-to-blocks-migrator'
+		),
+		failed: __( 'failed', 'byebyebuilder-builder-to-blocks-migrator' ),
+		skipped: __( 'skipped', 'byebyebuilder-builder-to-blocks-migrator' ),
+		dry_run: __(
+			'checked without saving',
+			'byebyebuilder-builder-to-blocks-migrator'
+		),
 	};
 	const label = labels[ key ] || key.replace( /_/g, ' ' );
 	return `${ value } ${ label }`;
@@ -113,20 +128,32 @@ const countLabel = ( key, value ) => {
 const STAGES = [
 	{
 		id: 'fonts',
-		label: __( 'Add fonts to the Font Library', 'byebyebuilder' ),
+		label: __(
+			'Add fonts to the Font Library',
+			'byebyebuilder-builder-to-blocks-migrator'
+		),
 	},
 	{
 		id: 'patterns',
-		label: __( 'Convert saved templates to patterns', 'byebyebuilder' ),
+		label: __(
+			'Convert saved templates to patterns',
+			'byebyebuilder-builder-to-blocks-migrator'
+		),
 	},
 	{
 		id: 'theme',
 		label: __(
 			'Build header, footer, templates and navigation',
-			'byebyebuilder'
+			'byebyebuilder-builder-to-blocks-migrator'
 		),
 	},
-	{ id: 'posts', label: __( 'Convert content', 'byebyebuilder' ) },
+	{
+		id: 'posts',
+		label: __(
+			'Convert content',
+			'byebyebuilder-builder-to-blocks-migrator'
+		),
+	},
 ];
 
 /**
@@ -150,21 +177,27 @@ const CLEANUP_ORDER = [
  * Stages of the Complete removal runs.
  */
 const FREEZE_STAGES = [
-	{ id: 'posts', label: __( 'Freeze content to HTML', 'byebyebuilder' ) },
+	{
+		id: 'posts',
+		label: __(
+			'Freeze content to HTML',
+			'byebyebuilder-builder-to-blocks-migrator'
+		),
+	},
 ];
 const FINALISE_STAGES = [
 	{
 		id: 'switch',
 		label: __(
 			'Activate the theme and deactivate the builder',
-			'byebyebuilder'
+			'byebyebuilder-builder-to-blocks-migrator'
 		),
 	},
 	{
 		id: 'check',
 		label: __(
 			'Check pages for leftover builder shortcodes',
-			'byebyebuilder'
+			'byebyebuilder-builder-to-blocks-migrator'
 		),
 	},
 ];
@@ -232,7 +265,10 @@ const stageCount = ( run, stage ) => {
 			? ''
 			: sprintf(
 					/* translators: %s: number of deleted rows, posts or files. */
-					__( '%s deleted', 'byebyebuilder' ),
+					__(
+						'%s deleted',
+						'byebyebuilder-builder-to-blocks-migrator'
+					),
 					deleted.toLocaleString()
 				);
 	}
@@ -240,7 +276,10 @@ const stageCount = ( run, stage ) => {
 	return showsPosts
 		? sprintf(
 				/* translators: 1: posts done, 2: total posts. */
-				__( '%1$s of %2$s posts', 'byebyebuilder' ),
+				__(
+					'%1$s of %2$s posts',
+					'byebyebuilder-builder-to-blocks-migrator'
+				),
 				run.done.toLocaleString(),
 				run.total.toLocaleString()
 			)
@@ -270,7 +309,7 @@ function Checklist( { run } ) {
 							{ stage.label }
 							{ count && ` · ${ count }` }
 							{ state === 'waiting' &&
-								` – ${ __( 'waiting', 'byebyebuilder' ) }` }
+								` – ${ __( 'waiting', 'byebyebuilder-builder-to-blocks-migrator' ) }` }
 						</span>
 					</HStack>
 				);
@@ -301,7 +340,10 @@ function FinaliseSummary( { run } ) {
 						<li>
 							{ sprintf(
 								/* translators: %s: theme stylesheet. */
-								__( 'Theme activated: %s', 'byebyebuilder' ),
+								__(
+									'Theme activated: %s',
+									'byebyebuilder-builder-to-blocks-migrator'
+								),
 								counts.theme
 							) }
 						</li>
@@ -310,7 +352,10 @@ function FinaliseSummary( { run } ) {
 						<li>
 							{ sprintf(
 								/* translators: %s: plugin names. */
-								__( 'Deactivated: %s', 'byebyebuilder' ),
+								__(
+									'Deactivated: %s',
+									'byebyebuilder-builder-to-blocks-migrator'
+								),
 								deactivated.join( ', ' )
 							) }
 						</li>
@@ -325,7 +370,7 @@ function FinaliseSummary( { run } ) {
 					<p>
 						{ __(
 							'These pages still show builder shortcodes as plain text. Freeze or edit them before deleting the builder data:',
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						) }
 					</p>
 					<ul>
@@ -340,7 +385,7 @@ function FinaliseSummary( { run } ) {
 				<Notice status="success" isDismissible={ false }>
 					{ __(
 						'Self-check: no page shows builder shortcodes as plain text.',
-						'byebyebuilder'
+						'byebyebuilder-builder-to-blocks-migrator'
 					) }
 				</Notice>
 			) }
@@ -434,16 +479,17 @@ export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 		isFinished && isCleanupRun && run.status === 'done' && problems === 0;
 	const finishAction = isCleanupRun ? onRestart : onDone;
 	const finishLabel = isCleanupRun
-		? __( 'Back to the start', 'byebyebuilder' )
-		: doneLabel || __( 'To the review', 'byebyebuilder' );
+		? __( 'Back to the start', 'byebyebuilder-builder-to-blocks-migrator' )
+		: doneLabel ||
+			__( 'To the review', 'byebyebuilder-builder-to-blocks-migrator' );
 	const failedIntro = isFreezeRun
 		? __(
 				'These posts could not be frozen (see the log):',
-				'byebyebuilder'
+				'byebyebuilder-builder-to-blocks-migrator'
 			)
 		: __(
 				'These items could not be deleted (see the log):',
-				'byebyebuilder'
+				'byebyebuilder-builder-to-blocks-migrator'
 			);
 	const settings = window.byebyebuilderSettings || {};
 	return (
@@ -458,7 +504,10 @@ export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 						isDestructive
 						onClick={ () => setConfirmCancel( true ) }
 					>
-						{ __( 'Cancel run', 'byebyebuilder' ) }
+						{ __(
+							'Cancel run',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
 					</Button>
 				)
 			}
@@ -479,7 +528,7 @@ export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 				<p>
 					{ __(
 						'The run continues in the background. You can close this tab and come back later.',
-						'byebyebuilder'
+						'byebyebuilder-builder-to-blocks-migrator'
 					) }
 				</p>
 			) }
@@ -500,7 +549,10 @@ export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 					>
 						{ sprintf(
 							/* translators: 1: how the run ended, 2: counts, e.g. "6 converted, 8 partly converted". */
-							__( '%1$s: %2$s.', 'byebyebuilder' ),
+							__(
+								'%1$s: %2$s.',
+								'byebyebuilder-builder-to-blocks-migrator'
+							),
 							runEnding( run.status ),
 							Object.entries(
 								isCleanup( run )
@@ -511,7 +563,10 @@ export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 									countLabel( key, value )
 								)
 								.join( ', ' ) ||
-								__( 'nothing converted', 'byebyebuilder' )
+								__(
+									'nothing converted',
+									'byebyebuilder-builder-to-blocks-migrator'
+								)
 						) }
 					</Notice>
 					{ failedRows.length > 0 && (
@@ -531,11 +586,14 @@ export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 						<p>
 							{ __(
 								'ByeByeBuilder is not needed any more. You can deactivate and delete it; the converted pages keep working.',
-								'byebyebuilder'
+								'byebyebuilder-builder-to-blocks-migrator'
 							) }{ ' ' }
 							{ settings.pluginsUrl && (
 								<ExternalLink href={ settings.pluginsUrl }>
-									{ __( 'Plugins', 'byebyebuilder' ) }
+									{ __(
+										'Plugins',
+										'byebyebuilder-builder-to-blocks-migrator'
+									) }
 								</ExternalLink>
 							) }
 						</p>
@@ -544,7 +602,10 @@ export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 			) }
 			{ data && (
 				<PanelBody
-					title={ __( 'Log', 'byebyebuilder' ) }
+					title={ __(
+						'Log',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
 					initialOpen={ false }
 				>
 					<Table
@@ -562,7 +623,10 @@ export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 			) }
 			{ confirmCancel && (
 				<Modal
-					title={ __( 'Cancel this run?', 'byebyebuilder' ) }
+					title={ __(
+						'Cancel this run?',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
 					onRequestClose={ () => setConfirmCancel( false ) }
 					size="small"
 				>
@@ -571,11 +635,11 @@ export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 							{ run && isCleanup( run )
 								? __(
 										'Items deleted so far stay deleted. The remaining items are kept.',
-										'byebyebuilder'
+										'byebyebuilder-builder-to-blocks-migrator'
 									)
 								: __(
 										'Posts converted so far stay converted. You can restore them from the review step.',
-										'byebyebuilder'
+										'byebyebuilder-builder-to-blocks-migrator'
 									) }
 						</p>
 						<HStack justify="flex-end">
@@ -583,14 +647,20 @@ export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 								variant="tertiary"
 								onClick={ () => setConfirmCancel( false ) }
 							>
-								{ __( 'Keep running', 'byebyebuilder' ) }
+								{ __(
+									'Keep running',
+									'byebyebuilder-builder-to-blocks-migrator'
+								) }
 							</Button>
 							<Button
 								variant="primary"
 								isDestructive
 								onClick={ cancel }
 							>
-								{ __( 'Cancel run', 'byebyebuilder' ) }
+								{ __(
+									'Cancel run',
+									'byebyebuilder-builder-to-blocks-migrator'
+								) }
 							</Button>
 						</HStack>
 					</VStack>

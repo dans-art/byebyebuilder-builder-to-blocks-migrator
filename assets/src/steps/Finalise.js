@@ -79,8 +79,14 @@ export default function Finalise( { theme, onBack, onStarted, onSkip } ) {
 			onNext={ nothingToDo ? onSkip : start }
 			nextLabel={
 				nothingToDo
-					? __( 'Continue', 'byebyebuilder' )
-					: __( 'Switch theme and deactivate', 'byebyebuilder' )
+					? __(
+							'Continue',
+							'byebyebuilder-builder-to-blocks-migrator'
+						)
+					: __(
+							'Switch theme and deactivate',
+							'byebyebuilder-builder-to-blocks-migrator'
+						)
 			}
 			nextDisabled={ ! hasPlan || ( ! nothingToDo && ! hasWork ) }
 			nextBusy={ starting }
@@ -93,14 +99,19 @@ export default function Finalise( { theme, onBack, onStarted, onSkip } ) {
 			{ ! hasPlan && ! error && (
 				<HStack justify="flex-start">
 					<Spinner />
-					<span>{ __( 'Loading…', 'byebyebuilder' ) }</span>
+					<span>
+						{ __(
+							'Loading…',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
+					</span>
 				</HStack>
 			) }
 			{ nothingToDo && (
 				<Notice status="success" isDismissible={ false }>
 					{ __(
 						'The new theme is active and the builder plugins are off already.',
-						'byebyebuilder'
+						'byebyebuilder-builder-to-blocks-migrator'
 					) }
 				</Notice>
 			) }
@@ -112,7 +123,7 @@ export default function Finalise( { theme, onBack, onStarted, onSkip } ) {
 									/* translators: %s: theme name */
 									__(
 										'Activates the theme %s, chosen in the “New theme” step.',
-										'byebyebuilder'
+										'byebyebuilder-builder-to-blocks-migrator'
 									),
 									chosenName
 								)
@@ -120,7 +131,7 @@ export default function Finalise( { theme, onBack, onStarted, onSkip } ) {
 									/* translators: %s: theme name */
 									__(
 										'The theme %s is active already.',
-										'byebyebuilder'
+										'byebyebuilder-builder-to-blocks-migrator'
 									),
 									chosenName
 								) }
@@ -130,7 +141,7 @@ export default function Finalise( { theme, onBack, onStarted, onSkip } ) {
 							<Heading level={ 3 }>
 								{ __(
 									'Plugins to deactivate',
-									'byebyebuilder'
+									'byebyebuilder-builder-to-blocks-migrator'
 								) }
 							</Heading>
 							<VStack spacing={ 2 }>
@@ -143,7 +154,7 @@ export default function Finalise( { theme, onBack, onStarted, onSkip } ) {
 											item.reason === 'dependent'
 												? `${ item.label } (${ __(
 														'needs the builder',
-														'byebyebuilder'
+														'byebyebuilder-builder-to-blocks-migrator'
 													) })`
 												: item.label
 										}

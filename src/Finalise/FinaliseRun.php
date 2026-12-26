@@ -78,10 +78,10 @@ final class FinaliseRun implements SteppedRun {
 			'target_theme'  => self::target_theme(),
 			'plugins'       => $plugins,
 			'warnings'      => array(
-				__( 'The builder theme becomes inactive, and so does its child theme. Customizer and theme-option settings do not carry over.', 'byebyebuilder' ),
-				__( 'Classic widget areas may not appear in a block theme.', 'byebyebuilder' ),
-				__( 'Classic menus may need to be assigned again. Block themes fall back to them through the Navigation block.', 'byebyebuilder' ),
-				__( 'Until the cleanup runs, you can switch back under Appearance → Themes.', 'byebyebuilder' ),
+				__( 'The builder theme becomes inactive, and so does its child theme. Customizer and theme-option settings do not carry over.', 'byebyebuilder-builder-to-blocks-migrator' ),
+				__( 'Classic widget areas may not appear in a block theme.', 'byebyebuilder-builder-to-blocks-migrator' ),
+				__( 'Classic menus may need to be assigned again. Block themes fall back to them through the Navigation block.', 'byebyebuilder-builder-to-blocks-migrator' ),
+				__( 'Until the cleanup runs, you can switch back under Appearance → Themes.', 'byebyebuilder-builder-to-blocks-migrator' ),
 			),
 		);
 	}
@@ -107,13 +107,13 @@ final class FinaliseRun implements SteppedRun {
 		$theme = wp_get_theme( $stylesheet );
 		if ( ! $theme->exists() ) {
 			/* translators: %s: theme stylesheet. */
-			return sprintf( __( 'Theme "%s" is not installed.', 'byebyebuilder' ), $stylesheet );
+			return sprintf( __( 'Theme "%s" is not installed.', 'byebyebuilder-builder-to-blocks-migrator' ), $stylesheet );
 		}
 		$template   = strtolower( (string) $theme->get_template() );
 		$is_builder = in_array( $template, Environment::LINKED_THEMES, true );
 		if ( $is_builder ) {
 			/* translators: %s: theme name. */
-			return sprintf( __( '%s is made for a page builder. Choose another theme.', 'byebyebuilder' ), (string) $theme->get( 'Name' ) );
+			return sprintf( __( '%s is made for a page builder. Choose another theme.', 'byebyebuilder-builder-to-blocks-migrator' ), (string) $theme->get( 'Name' ) );
 		}
 		return null;
 	}
@@ -133,20 +133,20 @@ final class FinaliseRun implements SteppedRun {
 				return new \WP_Error( 'byebyebuilder_theme', $error, array( 'status' => 400 ) );
 			}
 			if ( ! current_user_can( 'switch_themes' ) ) {
-				return new \WP_Error( 'byebyebuilder_forbidden', __( 'You are not allowed to switch themes.', 'byebyebuilder' ), array( 'status' => 403 ) );
+				return new \WP_Error( 'byebyebuilder_forbidden', __( 'You are not allowed to switch themes.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 403 ) );
 			}
 		}
 		$has_plugins = array() !== $plugins;
 		if ( $has_plugins && ! current_user_can( 'activate_plugins' ) ) {
-			return new \WP_Error( 'byebyebuilder_forbidden', __( 'You are not allowed to deactivate plugins.', 'byebyebuilder' ), array( 'status' => 403 ) );
+			return new \WP_Error( 'byebyebuilder_forbidden', __( 'You are not allowed to deactivate plugins.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 403 ) );
 		}
 		if ( ! $switches && ! $has_plugins ) {
-			return new \WP_Error( 'byebyebuilder_nothing', __( 'Choose a theme to switch to or plugins to deactivate.', 'byebyebuilder' ), array( 'status' => 400 ) );
+			return new \WP_Error( 'byebyebuilder_nothing', __( 'Choose a theme to switch to or plugins to deactivate.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 400 ) );
 		}
 		$running = Runs::active( ConvertRun::LOCKING_TYPES );
 		if ( null !== $running ) {
 			/* translators: %d: run ID. */
-			return new \WP_Error( 'byebyebuilder_busy', sprintf( __( 'Run %d is still in progress. Wait for it to finish.', 'byebyebuilder' ), (int) $running['id'] ), array( 'status' => 409 ) );
+			return new \WP_Error( 'byebyebuilder_busy', sprintf( __( 'Run %d is still in progress. Wait for it to finish.', 'byebyebuilder-builder-to-blocks-migrator' ), (int) $running['id'] ), array( 'status' => 409 ) );
 		}
 		return Runs::start(
 			self::TYPE,

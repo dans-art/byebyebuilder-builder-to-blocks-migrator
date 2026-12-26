@@ -95,7 +95,7 @@ final class MenuItems {
 		$markup = match ( $role ) {
 			'cart'    => '<!-- wp:woocommerce/mini-cart /-->',
 			'account' => '<!-- wp:woocommerce/customer-account {"displayStyle":"icon_only"} /-->',
-			'search'  => '<!-- wp:search {"label":' . wp_json_encode( __( 'Search', 'byebyebuilder' ) ) . ',"showLabel":false,"buttonPosition":"button-only","buttonUseIcon":true} /-->',
+			'search'  => '<!-- wp:search {"label":' . wp_json_encode( __( 'Search', 'byebyebuilder-builder-to-blocks-migrator' ) ) . ',"showLabel":false,"buttonPosition":"button-only","buttonUseIcon":true} /-->',
 			default   => sprintf(
 				'<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="%1$s">%2$s</a></div><!-- /wp:button --></div><!-- /wp:buttons -->',
 				esc_url( (string) ( $attrs['url'] ?? '' ) ),

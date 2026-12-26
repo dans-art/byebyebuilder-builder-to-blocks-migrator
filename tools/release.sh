@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the WordPress.org package: dist/byebyebuilder.zip.
+# Builds the WordPress.org package: dist/byebyebuilder-builder-to-blocks-migrator.zip (folder = WordPress.org slug).
 # Dev tooling only, never shipped.
 #
 #   tools/release.sh
@@ -9,7 +9,7 @@
 set -euo pipefail
 
 PLUGIN_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-SLUG="byebyebuilder"
+SLUG="byebyebuilder-builder-to-blocks-migrator"
 DIST="$PLUGIN_DIR/dist"
 STAGE="$DIST/$SLUG"
 

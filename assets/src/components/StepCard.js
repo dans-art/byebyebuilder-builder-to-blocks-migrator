@@ -47,7 +47,10 @@ export default function StepCard( {
 								variant="secondary"
 								onClick={ onBack }
 							>
-								{ __( 'Back', 'byebyebuilder' ) }
+								{ __(
+									'Back',
+									'byebyebuilder-builder-to-blocks-migrator'
+								) }
 							</Button>
 						) }
 					</div>
@@ -63,7 +66,10 @@ export default function StepCard( {
 								accessibleWhenDisabled
 							>
 								{ nextLabel ||
-									__( 'Continue', 'byebyebuilder' ) }
+									__(
+										'Continue',
+										'byebyebuilder-builder-to-blocks-migrator'
+									) }
 							</Button>
 						) }
 					</HStack>

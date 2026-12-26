@@ -108,7 +108,7 @@ final class Deactivation {
 			$is_network_active = is_multisite() && is_plugin_active_for_network( $file );
 			if ( $is_network_active ) {
 				/* translators: %s: plugin name. */
-				$errors[] = sprintf( __( '%s is network-activated. Deactivate it in Network Admin → Plugins.', 'byebyebuilder' ), (string) $item['label'] );
+				$errors[] = sprintf( __( '%s is network-activated. Deactivate it in Network Admin → Plugins.', 'byebyebuilder-builder-to-blocks-migrator' ), (string) $item['label'] );
 				continue;
 			}
 			$files[] = $file;
@@ -118,7 +118,7 @@ final class Deactivation {
 		$has_plugins    = array() !== $files;
 		$can_deactivate = current_user_can( 'activate_plugins' );
 		if ( $has_plugins && ! $can_deactivate ) {
-			$errors[] = __( 'You are not allowed to deactivate plugins.', 'byebyebuilder' );
+			$errors[] = __( 'You are not allowed to deactivate plugins.', 'byebyebuilder-builder-to-blocks-migrator' );
 			$done     = array();
 		}
 		if ( $has_plugins && $can_deactivate ) {
@@ -207,11 +207,11 @@ final class Deactivation {
 	 */
 	private static function switch_theme(): string {
 		if ( ! current_user_can( 'switch_themes' ) ) {
-			return __( 'You are not allowed to switch themes.', 'byebyebuilder' );
+			return __( 'You are not allowed to switch themes.', 'byebyebuilder-builder-to-blocks-migrator' );
 		}
 		$target = self::switch_target();
 		if ( '' === $target ) {
-			return __( 'No other theme is installed to switch to. Install a block theme first.', 'byebyebuilder' );
+			return __( 'No other theme is installed to switch to. Install a block theme first.', 'byebyebuilder-builder-to-blocks-migrator' );
 		}
 		$previous = get_stylesheet();
 		switch_theme( $target );

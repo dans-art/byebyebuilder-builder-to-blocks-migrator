@@ -77,7 +77,7 @@ final class AvadaMaps {
 			),
 			'https://www.openstreetmap.org/export/embed.html'
 		);
-		$title = '' !== $first['title'] ? $first['title'] : __( 'Map', 'byebyebuilder' );
+		$title = '' !== $first['title'] ? $first['title'] : __( 'Map', 'byebyebuilder-builder-to-blocks-migrator' );
 		$html  = sprintf(
 			'<iframe class="bbb-map" title="%1$s" src="%2$s" style="border:0;width:100%%;height:%3$s" loading="lazy"></iframe>',
 			esc_attr( $title ),

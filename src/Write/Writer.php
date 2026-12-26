@@ -478,7 +478,7 @@ final class Writer {
 					'post_type'      => '' !== BuilderTypes::target( $post->post_type ) ? BuilderTypes::target( $post->post_type ) : $post->post_type,
 					'post_status'    => 'draft',
 					/* translators: %s: original title. */
-					'post_title'     => sprintf( __( '%s (Blocks)', 'byebyebuilder' ), $post->post_title ),
+					'post_title'     => sprintf( __( '%s (Blocks)', 'byebyebuilder-builder-to-blocks-migrator' ), $post->post_title ),
 					'post_content'   => $markup,
 					'post_excerpt'   => $post->post_excerpt,
 					'post_parent'    => $post->post_parent,

@@ -81,7 +81,7 @@ final class PlainTemplate {
 				'core/post-terms',
 				array(
 					'term'   => 'post_tag',
-					'prefix' => __( 'Tagged ', 'byebyebuilder' ),
+					'prefix' => __( 'Tagged ', 'byebyebuilder-builder-to-blocks-migrator' ),
 				)
 			);
 		}

@@ -280,7 +280,7 @@ final class PostCards {
 	 * @param MapContext           $ctx  Context.
 	 */
 	private static function more( Node $node, array $more, MapContext $ctx ): Block {
-		$attrs = array( 'content' => (string) ( $more['label'] ?? __( 'Read more', 'byebyebuilder' ) ) );
+		$attrs = array( 'content' => (string) ( $more['label'] ?? __( 'Read more', 'byebyebuilder-builder-to-blocks-migrator' ) ) );
 		return $ctx->make( 'core/read-more', CoreBuilders::part_styles( $node, 'core/read-more', (array) ( $more['style'] ?? array() ), $attrs, $ctx ) );
 	}
 

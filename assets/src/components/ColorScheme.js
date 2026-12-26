@@ -61,7 +61,10 @@ export default function ColorSchemeToggle() {
 		<div className="byebyebuilder-color-scheme">
 			<ToggleControl
 				__nextHasNoMarginBottom
-				label={ __( 'Dark mode', 'byebyebuilder' ) }
+				label={ __(
+					'Dark mode',
+					'byebyebuilder-builder-to-blocks-migrator'
+				) }
 				checked={ isDark }
 				onChange={ change }
 			/>

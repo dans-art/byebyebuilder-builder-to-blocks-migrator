@@ -18,6 +18,11 @@ module.exports = [
 	{
 		files: [ 'assets/src/**/*.js' ],
 		rules: {
+			// The WordPress.org slug.
+			'@wordpress/i18n-text-domain': [
+				'error',
+				{ allowedTextDomain: 'byebyebuilder-builder-to-blocks-migrator' },
+			],
 			'@wordpress/no-unsafe-wp-apis': [
 				'error',
 				{

@@ -75,9 +75,9 @@ final class PlanSummary {
 	 * @param Condition $condition Condition.
 	 */
 	private static function condition( Condition $condition ): string {
-		$target       = $condition->is_site() ? __( 'whole site', 'byebyebuilder' ) : (string) $condition->slug;
+		$target       = $condition->is_site() ? __( 'whole site', 'byebyebuilder-builder-to-blocks-migrator' ) : (string) $condition->slug;
 		$says_exclude = str_starts_with( $condition->label, 'exclude' );
-		$label        = $condition->is_include || $says_exclude ? $condition->label : sprintf( /* translators: %s: condition. */ __( 'except %s', 'byebyebuilder' ), $condition->label );
+		$label        = $condition->is_include || $says_exclude ? $condition->label : sprintf( /* translators: %s: condition. */ __( 'except %s', 'byebyebuilder-builder-to-blocks-migrator' ), $condition->label );
 		return $label . ' → ' . $target;
 	}
 }

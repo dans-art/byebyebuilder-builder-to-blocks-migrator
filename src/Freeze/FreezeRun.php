@@ -82,7 +82,7 @@ final class FreezeRun implements SteppedRun {
 	 */
 	public static function start( array $post_ids, bool $backup ) {
 		if ( ! $backup ) {
-			return new \WP_Error( 'byebyebuilder_backup', __( 'Confirm that you have a current backup.', 'byebyebuilder' ), array( 'status' => 400 ) );
+			return new \WP_Error( 'byebyebuilder_backup', __( 'Confirm that you have a current backup.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 400 ) );
 		}
 		$plan          = ( new self() )->plan( $post_ids );
 		$failed_checks = array_filter( $plan['checks'], static fn( array $check ): bool => ! $check['ok'] );
@@ -90,7 +90,7 @@ final class FreezeRun implements SteppedRun {
 			return new \WP_Error( 'byebyebuilder_preflight', implode( ' ', array_column( $failed_checks, 'message' ) ), array( 'status' => 409 ) );
 		}
 		if ( array() === $plan['targets'] ) {
-			return new \WP_Error( 'byebyebuilder_nothing', __( 'There is nothing to freeze.', 'byebyebuilder' ), array( 'status' => 400 ) );
+			return new \WP_Error( 'byebyebuilder_nothing', __( 'There is nothing to freeze.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 400 ) );
 		}
 		return Runs::start(
 			self::TYPE,
@@ -345,7 +345,7 @@ final class FreezeRun implements SteppedRun {
 			'id'      => 'no_running_job',
 			'ok'      => null === $running,
 			/* translators: %d: run ID. */
-			'message' => null === $running ? __( 'No other run is in progress.', 'byebyebuilder' ) : sprintf( __( 'Run %d is still in progress. Wait for it to finish.', 'byebyebuilder' ), (int) ( $running['id'] ?? 0 ) ),
+			'message' => null === $running ? __( 'No other run is in progress.', 'byebyebuilder-builder-to-blocks-migrator' ) : sprintf( __( 'Run %d is still in progress. Wait for it to finish.', 'byebyebuilder-builder-to-blocks-migrator' ), (int) ( $running['id'] ?? 0 ) ),
 		);
 
 		$inactive = array();
@@ -359,7 +359,7 @@ final class FreezeRun implements SteppedRun {
 			'id'      => 'builder_active',
 			'ok'      => array() === $inactive,
 			/* translators: %s: builder names. */
-			'message' => array() === $inactive ? __( 'The builders that render these posts are active.', 'byebyebuilder' ) : sprintf( __( 'Activate %s first: freezing needs the builder to render the pages.', 'byebyebuilder' ), implode( ', ', $inactive ) ),
+			'message' => array() === $inactive ? __( 'The builders that render these posts are active.', 'byebyebuilder-builder-to-blocks-migrator' ) : sprintf( __( 'Activate %s first: freezing needs the builder to render the pages.', 'byebyebuilder-builder-to-blocks-migrator' ), implode( ', ', $inactive ) ),
 		);
 		return $checks;
 	}

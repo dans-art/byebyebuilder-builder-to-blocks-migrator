@@ -29,10 +29,13 @@ const DONE = [ 'converted', 'copied', 'applied' ];
  * Parts of the site styles carried over, as sent by the server.
  */
 const SITE_STYLE_PARTS = {
-	page: __( 'page background and text', 'byebyebuilder' ),
-	links: __( 'links', 'byebyebuilder' ),
-	buttons: __( 'buttons', 'byebyebuilder' ),
-	headings: __( 'headings', 'byebyebuilder' ),
+	page: __(
+		'page background and text',
+		'byebyebuilder-builder-to-blocks-migrator'
+	),
+	links: __( 'links', 'byebyebuilder-builder-to-blocks-migrator' ),
+	buttons: __( 'buttons', 'byebyebuilder-builder-to-blocks-migrator' ),
+	headings: __( 'headings', 'byebyebuilder-builder-to-blocks-migrator' ),
 };
 
 /**
@@ -53,7 +56,10 @@ const summaryLines = ( items, created, typeNames ) => {
 	const lines = Object.entries( perType ).map( ( [ type, count ] ) =>
 		sprintf(
 			/* translators: 1: post type name, 2: number of posts. */
-			__( '%1$s: %2$d converted', 'byebyebuilder' ),
+			__(
+				'%1$s: %2$d converted',
+				'byebyebuilder-builder-to-blocks-migrator'
+			),
 			typeNames[ type ] || type,
 			count
 		)
@@ -63,13 +69,19 @@ const summaryLines = ( items, created, typeNames ) => {
 			case 'navigation':
 				return sprintf(
 					/* translators: %s: menu name. */
-					__( 'Menu “%s” rebuilt', 'byebyebuilder' ),
+					__(
+						'Menu “%s” rebuilt',
+						'byebyebuilder-builder-to-blocks-migrator'
+					),
 					item.title
 				);
 			case 'template_part':
 				return sprintf(
 					/* translators: %s: template part name, e.g. Header. */
-					__( '“%s” converted', 'byebyebuilder' ),
+					__(
+						'“%s” converted',
+						'byebyebuilder-builder-to-blocks-migrator'
+					),
 					item.title
 				);
 			case 'global_styles':
@@ -77,7 +89,7 @@ const summaryLines = ( items, created, typeNames ) => {
 					/* translators: %s: breakpoints, e.g. 640px / 1024px. */
 					__(
 						'Breakpoints (mobile / tablet) set to %s',
-						'byebyebuilder'
+						'byebyebuilder-builder-to-blocks-migrator'
 					),
 					item.title
 				);
@@ -86,7 +98,7 @@ const summaryLines = ( items, created, typeNames ) => {
 					/* translators: %s: list of style parts, e.g. "page, links, buttons". */
 					__(
 						'Site styles of the builder added to the theme: %s',
-						'byebyebuilder'
+						'byebyebuilder-builder-to-blocks-migrator'
 					),
 					item.title
 						.split( ', ' )
@@ -98,14 +110,17 @@ const summaryLines = ( items, created, typeNames ) => {
 					/* translators: %s: category, e.g. Portfolio. */
 					__(
 						'“%s” items are now posts in a category of that name',
-						'byebyebuilder'
+						'byebyebuilder-builder-to-blocks-migrator'
 					),
 					item.title
 				);
 			case 'font':
 				return sprintf(
 					/* translators: %s: font name. */
-					__( 'Font “%s” added to the theme', 'byebyebuilder' ),
+					__(
+						'Font “%s” added to the theme',
+						'byebyebuilder-builder-to-blocks-migrator'
+					),
 					item.title
 				);
 			case 'theme_css':
@@ -113,14 +128,17 @@ const summaryLines = ( items, created, typeNames ) => {
 					/* translators: %s: name of the previous theme. */
 					__(
 						'CSS of %s for the converted content added to the theme',
-						'byebyebuilder'
+						'byebyebuilder-builder-to-blocks-migrator'
 					),
 					item.title
 				);
 			case 'template':
 				return sprintf(
 					/* translators: %s: template name. */
-					__( 'Template “%s” created', 'byebyebuilder' ),
+					__(
+						'Template “%s” created',
+						'byebyebuilder-builder-to-blocks-migrator'
+					),
 					item.title
 				);
 		}
@@ -145,7 +163,7 @@ const summaryLines = ( items, created, typeNames ) => {
 					'%d pattern created',
 					'%d patterns created',
 					patterns,
-					'byebyebuilder'
+					'byebyebuilder-builder-to-blocks-migrator'
 				),
 				patterns
 			)
@@ -171,7 +189,7 @@ function Summary( { data, items, typeNames } ) {
 					{ isClean
 						? __(
 								'The conversion was successful.',
-								'byebyebuilder'
+								'byebyebuilder-builder-to-blocks-migrator'
 							)
 						: sprintf(
 								/* translators: %d: number of posts with problems. */
@@ -179,7 +197,7 @@ function Summary( { data, items, typeNames } ) {
 									'The conversion finished; %d post was skipped or failed (see the list below).',
 									'The conversion finished; %d posts were skipped or failed (see the list below).',
 									problems,
-									'byebyebuilder'
+									'byebyebuilder-builder-to-blocks-migrator'
 								),
 								problems
 							) }
@@ -198,7 +216,7 @@ function Summary( { data, items, typeNames } ) {
 						/* translators: %s: theme name. */
 						__(
 							'The posts were converted for %s, which is not active yet. The links below show them with that theme (only you see this preview).',
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						),
 						data.preview_name || data.preview_theme
 					) }
@@ -209,13 +227,16 @@ function Summary( { data, items, typeNames } ) {
 }
 
 const STATUS_LABELS = {
-	converted: __( 'Converted', 'byebyebuilder' ),
-	copied: __( 'Copy created', 'byebyebuilder' ),
-	applied: __( 'Applied to original', 'byebyebuilder' ),
-	restored: __( 'Restored', 'byebyebuilder' ),
-	failed: __( 'Failed', 'byebyebuilder' ),
-	skipped: __( 'Skipped', 'byebyebuilder' ),
-	converting: __( 'Converting', 'byebyebuilder' ),
+	converted: __( 'Converted', 'byebyebuilder-builder-to-blocks-migrator' ),
+	copied: __( 'Copy created', 'byebyebuilder-builder-to-blocks-migrator' ),
+	applied: __(
+		'Applied to original',
+		'byebyebuilder-builder-to-blocks-migrator'
+	),
+	restored: __( 'Restored', 'byebyebuilder-builder-to-blocks-migrator' ),
+	failed: __( 'Failed', 'byebyebuilder-builder-to-blocks-migrator' ),
+	skipped: __( 'Skipped', 'byebyebuilder-builder-to-blocks-migrator' ),
+	converting: __( 'Converting', 'byebyebuilder-builder-to-blocks-migrator' ),
 };
 
 const isRestorable = ( item ) =>
@@ -240,14 +261,17 @@ const COLUMN_WIDTHS = {
 const FIELDS = [
 	{
 		id: 'title',
-		label: __( 'Title', 'byebyebuilder' ),
+		label: __( 'Title', 'byebyebuilder-builder-to-blocks-migrator' ),
 		enableGlobalSearch: true,
 		enableHiding: false,
 	},
-	{ id: 'post_type', label: __( 'Type', 'byebyebuilder' ) },
+	{
+		id: 'post_type',
+		label: __( 'Type', 'byebyebuilder-builder-to-blocks-migrator' ),
+	},
 	{
 		id: 'status',
-		label: __( 'Status', 'byebyebuilder' ),
+		label: __( 'Status', 'byebyebuilder-builder-to-blocks-migrator' ),
 		elements: Object.entries( STATUS_LABELS ).map(
 			( [ value, label ] ) => ( {
 				value,
@@ -258,12 +282,12 @@ const FIELDS = [
 	},
 	{
 		id: 'elements',
-		label: __( 'Elements', 'byebyebuilder' ),
+		label: __( 'Elements', 'byebyebuilder-builder-to-blocks-migrator' ),
 		getValue: ( { item } ) => countsLine( item.counts ),
 	},
 	{
 		id: 'notes',
-		label: __( 'Notes', 'byebyebuilder' ),
+		label: __( 'Notes', 'byebyebuilder-builder-to-blocks-migrator' ),
 		enableGlobalSearch: true,
 		getValue: ( { item } ) =>
 			[ item.error, ...( item.notes || [] ) ]
@@ -285,7 +309,7 @@ function Original( { item, onClose } ) {
 			title={ sprintf(
 				/* translators: %s: post title. */ __(
 					'Original of “%s”',
-					'byebyebuilder'
+					'byebyebuilder-builder-to-blocks-migrator'
 				),
 				item.title
 			) }
@@ -301,7 +325,10 @@ function Original( { item, onClose } ) {
 				{ ! data && ! error && <Spinner /> }
 				{ data && data.content === null && (
 					<Notice status="info" isDismissible={ false }>
-						{ __( 'This snapshot was purged.', 'byebyebuilder' ) }
+						{ __(
+							'This snapshot was purged.',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
 					</Notice>
 				) }
 				{ data && data.content !== null && (
@@ -310,7 +337,7 @@ function Original( { item, onClose } ) {
 						label={ sprintf(
 							/* translators: %s: date. */ __(
 								'Builder content as saved on %s UTC',
-								'byebyebuilder'
+								'byebyebuilder-builder-to-blocks-migrator'
 							),
 							data.modified
 						) }
@@ -332,7 +359,10 @@ function Confirm( { title, children, label, onConfirm, onClose } ) {
 				{ children }
 				<HStack justify="flex-end">
 					<Button variant="tertiary" onClick={ onClose }>
-						{ __( 'Cancel', 'byebyebuilder' ) }
+						{ __(
+							'Cancel',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
 					</Button>
 					<Button
 						variant="primary"
@@ -416,7 +446,7 @@ export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 		() => [
 			{
 				id: 'view',
-				label: __( 'View', 'byebyebuilder' ),
+				label: __( 'View', 'byebyebuilder-builder-to-blocks-migrator' ),
 				isPrimary: true,
 				isEligible: ( item ) =>
 					Boolean( item.view_url ) && item.status !== 'restored',
@@ -425,7 +455,7 @@ export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 			},
 			{
 				id: 'edit',
-				label: __( 'Edit', 'byebyebuilder' ),
+				label: __( 'Edit', 'byebyebuilder-builder-to-blocks-migrator' ),
 				isEligible: ( item ) =>
 					Boolean( item.edit_url ) && item.status !== 'restored',
 				callback: ( items ) =>
@@ -433,7 +463,10 @@ export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 			},
 			{
 				id: 'original',
-				label: __( 'Original', 'byebyebuilder' ),
+				label: __(
+					'Original',
+					'byebyebuilder-builder-to-blocks-migrator'
+				),
 				isEligible: ( item ) =>
 					Boolean( item.original_url ) || item.has_snapshot,
 				callback: ( items ) => {
@@ -447,46 +480,64 @@ export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 			},
 			{
 				id: 'apply',
-				label: __( 'Apply to original', 'byebyebuilder' ),
+				label: __(
+					'Apply to original',
+					'byebyebuilder-builder-to-blocks-migrator'
+				),
 				supportsBulk: true,
 				isEligible: isApplicable,
 				callback: ( items ) =>
 					setConfirm( {
-						title: __( 'Apply to original?', 'byebyebuilder' ),
+						title: __(
+							'Apply to original?',
+							'byebyebuilder-builder-to-blocks-migrator'
+						),
 						text: sprintf(
 							/* translators: %d: number of posts. */
 							_n(
 								'The reviewed copy replaces the content of %d original post, and the copy is moved to the trash. A snapshot of the original is kept.',
 								'The reviewed copies replace the content of %d original posts, and the copies are moved to the trash. Snapshots of the originals are kept.',
 								items.length,
-								'byebyebuilder'
+								'byebyebuilder-builder-to-blocks-migrator'
 							),
 							items.length
 						),
-						label: __( 'Apply', 'byebyebuilder' ),
+						label: __(
+							'Apply',
+							'byebyebuilder-builder-to-blocks-migrator'
+						),
 						run: () => apply( items ),
 					} ),
 			},
 			{
 				id: 'restore',
-				label: __( 'Restore', 'byebyebuilder' ),
+				label: __(
+					'Restore',
+					'byebyebuilder-builder-to-blocks-migrator'
+				),
 				isDestructive: true,
 				supportsBulk: true,
 				isEligible: isRestorable,
 				callback: ( items ) =>
 					setConfirm( {
-						title: __( 'Restore?', 'byebyebuilder' ),
+						title: __(
+							'Restore?',
+							'byebyebuilder-builder-to-blocks-migrator'
+						),
 						text: sprintf(
 							/* translators: %d: number of posts. */
 							_n(
 								'%d post gets its builder content back from the snapshot (block copies are deleted).',
 								'%d posts get their builder content back from the snapshots (block copies are deleted).',
 								items.length,
-								'byebyebuilder'
+								'byebyebuilder-builder-to-blocks-migrator'
 							),
 							items.length
 						),
-						label: __( 'Restore', 'byebyebuilder' ),
+						label: __(
+							'Restore',
+							'byebyebuilder-builder-to-blocks-migrator'
+						),
 						run: () => restore( items ),
 					} ),
 			},
@@ -503,25 +554,34 @@ export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 	const fonts = data ? data.run.counts.fonts : null;
 	const restoreRun = () =>
 		setConfirm( {
-			title: __( 'Restore the whole run?', 'byebyebuilder' ),
+			title: __(
+				'Restore the whole run?',
+				'byebyebuilder-builder-to-blocks-migrator'
+			),
 			text: sprintf(
 				/* translators: 1: number of posts, 2: number of templates, template parts and navigation menus, 3: number of patterns. */
 				__(
 					'%1$d posts get their builder content back. Up to %2$d templates, template parts and navigation menus and %3$d patterns this run created are deleted (edited ones, and ones still in use, are kept).',
-					'byebyebuilder'
+					'byebyebuilder-builder-to-blocks-migrator'
 				),
 				restorable.length,
 				created.templates,
 				created.patterns
 			),
-			label: __( 'Restore run', 'byebyebuilder' ),
+			label: __(
+				'Restore run',
+				'byebyebuilder-builder-to-blocks-migrator'
+			),
 			run: () => perform( '/restore', { run: runId } ),
 		} );
 
 	return (
 		<StepCard
 			onNext={ onNext }
-			nextLabel={ __( 'Continue: remove the builder', 'byebyebuilder' ) }
+			nextLabel={ __(
+				'Continue: remove the builder',
+				'byebyebuilder-builder-to-blocks-migrator'
+			) }
 			nextDisabled={ busy }
 			extraActions={
 				<>
@@ -534,7 +594,10 @@ export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 							disabled={ busy }
 							accessibleWhenDisabled
 						>
-							{ __( 'Restore whole run', 'byebyebuilder' ) }
+							{ __(
+								'Restore whole run',
+								'byebyebuilder-builder-to-blocks-migrator'
+							) }
 						</Button>
 					) }
 					<Button
@@ -542,7 +605,10 @@ export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 						variant="secondary"
 						onClick={ onRestart }
 					>
-						{ __( 'Start a new conversion', 'byebyebuilder' ) }
+						{ __(
+							'Start a new conversion',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
 					</Button>
 				</>
 			}
@@ -589,10 +655,19 @@ export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 				<p>
 					{ sprintf(
 						/* translators: %s: write mode. */
-						__( 'Write mode: %s', 'byebyebuilder' ),
+						__(
+							'Write mode: %s',
+							'byebyebuilder-builder-to-blocks-migrator'
+						),
 						data.run.options.mode === 'copy'
-							? __( 'second page', 'byebyebuilder' )
-							: __( 'overwrite', 'byebyebuilder' )
+							? __(
+									'second page',
+									'byebyebuilder-builder-to-blocks-migrator'
+								)
+							: __(
+									'overwrite',
+									'byebyebuilder-builder-to-blocks-migrator'
+								)
 					) }
 				</p>
 			) }
@@ -602,7 +677,7 @@ export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 						/* translators: 1: created, 2: kept, 3: failed templates and template parts. */
 						__(
 							'Theme templates and parts: %1$d created, %2$d kept, %3$d failed. Edit them in Appearance → Editor after you switch the theme.',
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						),
 						theme.created,
 						theme.skipped,
@@ -612,7 +687,12 @@ export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 			) }
 			{ fonts && fonts.notes && fonts.notes.length > 0 && (
 				<details>
-					<summary>{ __( 'Font notes', 'byebyebuilder' ) }</summary>
+					<summary>
+						{ __(
+							'Font notes',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
+					</summary>
 					<ul>
 						{ fonts.notes.map( ( note, index ) => (
 							<li key={ index }>{ note }</li>
@@ -623,7 +703,10 @@ export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 			{ theme && theme.notes && theme.notes.length > 0 && (
 				<details>
 					<summary>
-						{ __( 'Theme template notes', 'byebyebuilder' ) }
+						{ __(
+							'Theme template notes',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
 					</summary>
 					<ul>
 						{ theme.notes.map( ( note, index ) => (
@@ -662,15 +745,21 @@ export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 			) }
 			{ conflicts.length > 0 && (
 				<Confirm
-					title={ __( 'Edited after conversion', 'byebyebuilder' ) }
-					label={ __( 'Restore anyway', 'byebyebuilder' ) }
+					title={ __(
+						'Edited after conversion',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
+					label={ __(
+						'Restore anyway',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
 					onClose={ () => setConflicts( [] ) }
 					onConfirm={ () => restore( conflicts, true ) }
 				>
 					<p>
 						{ __(
 							'These posts were edited after they were converted. Restoring them loses those edits.',
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						) }
 					</p>
 					<ul>

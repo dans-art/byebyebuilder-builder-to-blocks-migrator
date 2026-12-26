@@ -63,7 +63,7 @@ final class AvadaPageSlider {
 			'padding_bottom'  => '0px',
 			'padding_left'    => '0px',
 			'padding_right'   => '0px',
-			'admin_label'     => __( 'Page slider', 'byebyebuilder' ),
+			'admin_label'     => __( 'Page slider', 'byebyebuilder-builder-to-blocks-migrator' ),
 		);
 		$attrs = '';
 		foreach ( $box as $name => $value ) {

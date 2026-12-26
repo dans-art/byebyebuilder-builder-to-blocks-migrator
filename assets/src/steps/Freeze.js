@@ -17,22 +17,34 @@ import StepCard from '../components/StepCard.js';
 import Table from '../components/Table.js';
 
 const REASON_LABELS = {
-	builder: __( 'Builder page, not converted', 'byebyebuilder' ),
-	shortcodes: __( 'Builder shortcodes in the content', 'byebyebuilder' ),
+	builder: __(
+		'Builder page, not converted',
+		'byebyebuilder-builder-to-blocks-migrator'
+	),
+	shortcodes: __(
+		'Builder shortcodes in the content',
+		'byebyebuilder-builder-to-blocks-migrator'
+	),
 };
 
 const TARGET_FIELDS = [
 	{
 		id: 'title',
-		label: __( 'Title', 'byebyebuilder' ),
+		label: __( 'Title', 'byebyebuilder-builder-to-blocks-migrator' ),
 		enableGlobalSearch: true,
 		enableHiding: false,
 	},
-	{ id: 'post_type', label: __( 'Type', 'byebyebuilder' ) },
-	{ id: 'status', label: __( 'Status', 'byebyebuilder' ) },
+	{
+		id: 'post_type',
+		label: __( 'Type', 'byebyebuilder-builder-to-blocks-migrator' ),
+	},
+	{
+		id: 'status',
+		label: __( 'Status', 'byebyebuilder-builder-to-blocks-migrator' ),
+	},
 	{
 		id: 'reason',
-		label: __( 'Why', 'byebyebuilder' ),
+		label: __( 'Why', 'byebyebuilder-builder-to-blocks-migrator' ),
 		elements: Object.entries( REASON_LABELS ).map(
 			( [ value, label ] ) => ( { value, label } )
 		),
@@ -78,14 +90,14 @@ export default function Freeze( { onBack, onStarted, onSkip } ) {
 	// Nothing to freeze: the step only confirms that and moves on.
 	const nextAction = nothingLeft ? onSkip : start;
 	const nextLabel = nothingLeft
-		? __( 'Continue', 'byebyebuilder' )
+		? __( 'Continue', 'byebyebuilder-builder-to-blocks-migrator' )
 		: sprintf(
 				/* translators: %d: number of posts. */
 				_n(
 					'Freeze %d post',
 					'Freeze %d posts',
 					targets.length,
-					'byebyebuilder'
+					'byebyebuilder-builder-to-blocks-migrator'
 				),
 				targets.length
 			);
@@ -104,7 +116,7 @@ export default function Freeze( { onBack, onStarted, onSkip } ) {
 							<p>
 								{ __(
 									'Each post is saved first, so it can be restored until the builder data is deleted.',
-									'byebyebuilder'
+									'byebyebuilder-builder-to-blocks-migrator'
 								) }
 							</p>
 							<CheckboxControl
@@ -112,7 +124,7 @@ export default function Freeze( { onBack, onStarted, onSkip } ) {
 								__nextHasNoMarginBottom
 								label={ __(
 									'I have a current backup of the database and the uploads folder.',
-									'byebyebuilder'
+									'byebyebuilder-builder-to-blocks-migrator'
 								) }
 								checked={ backup }
 								onChange={ setBackup }
@@ -133,7 +145,7 @@ export default function Freeze( { onBack, onStarted, onSkip } ) {
 					<span>
 						{ __(
 							'Looking for builder content…',
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						) }
 					</span>
 				</HStack>
@@ -147,7 +159,7 @@ export default function Freeze( { onBack, onStarted, onSkip } ) {
 				<Notice status="success" isDismissible={ false }>
 					{ __(
 						'Nothing left to freeze. Every page is converted.',
-						'byebyebuilder'
+						'byebyebuilder-builder-to-blocks-migrator'
 					) }
 				</Notice>
 			) }
@@ -156,7 +168,7 @@ export default function Freeze( { onBack, onStarted, onSkip } ) {
 					<p>
 						{ __(
 							'These widgets and settings contain builder shortcodes. They are not changed; edit them by hand:',
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						) }
 					</p>
 					<ul>
@@ -175,7 +187,7 @@ export default function Freeze( { onBack, onStarted, onSkip } ) {
 								'To freeze: %d post',
 								'To freeze: %d posts',
 								targets.length,
-								'byebyebuilder'
+								'byebyebuilder-builder-to-blocks-migrator'
 							),
 							targets.length
 						) }

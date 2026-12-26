@@ -27,12 +27,18 @@ import Table from '../components/Table.js';
 import Content, { hasSelection } from './Content.js';
 
 export const STATUS_LABELS = {
-	ready: __( 'Ready', 'byebyebuilder' ),
-	partial: __( 'Partial', 'byebyebuilder' ),
-	has_form: __( 'Has form', 'byebyebuilder' ),
-	needs_builder: __( 'Needs builder', 'byebyebuilder' ),
-	error: __( 'Error', 'byebyebuilder' ),
-	stale: __( 'Edited since the scan', 'byebyebuilder' ),
+	ready: __( 'Ready', 'byebyebuilder-builder-to-blocks-migrator' ),
+	partial: __( 'Partial', 'byebyebuilder-builder-to-blocks-migrator' ),
+	has_form: __( 'Has form', 'byebyebuilder-builder-to-blocks-migrator' ),
+	needs_builder: __(
+		'Needs builder',
+		'byebyebuilder-builder-to-blocks-migrator'
+	),
+	error: __( 'Error', 'byebyebuilder-builder-to-blocks-migrator' ),
+	stale: __(
+		'Edited since the scan',
+		'byebyebuilder-builder-to-blocks-migrator'
+	),
 };
 
 const CONVERTIBLE = [ 'ready', 'partial', 'has_form' ];
@@ -48,26 +54,26 @@ function postFields( posts ) {
 	return [
 		{
 			id: 'title',
-			label: __( 'Title', 'byebyebuilder' ),
+			label: __( 'Title', 'byebyebuilder-builder-to-blocks-migrator' ),
 			enableGlobalSearch: true,
 			enableHiding: false,
 			getValue: ( { item } ) => item.title || `#${ item.id }`,
 		},
 		{
 			id: 'post_type',
-			label: __( 'Type', 'byebyebuilder' ),
+			label: __( 'Type', 'byebyebuilder-builder-to-blocks-migrator' ),
 			elements: unique( posts, 'post_type' ),
 			filterBy: { operators: [ 'isAny' ] },
 		},
 		{
 			id: 'builder',
-			label: __( 'Builder', 'byebyebuilder' ),
+			label: __( 'Builder', 'byebyebuilder-builder-to-blocks-migrator' ),
 			getValue: ( { item } ) =>
 				`${ item.builder } ${ item.version }`.trim(),
 		},
 		{
 			id: 'status',
-			label: __( 'Status', 'byebyebuilder' ),
+			label: __( 'Status', 'byebyebuilder-builder-to-blocks-migrator' ),
 			elements: Object.entries( STATUS_LABELS ).map(
 				( [ value, label ] ) => ( {
 					value,
@@ -81,7 +87,10 @@ function postFields( posts ) {
 				if ( item.converted ) {
 					return sprintf(
 						/* translators: %s: scan status. */
-						__( '%s · already converted', 'byebyebuilder' ),
+						__(
+							'%s · already converted',
+							'byebyebuilder-builder-to-blocks-migrator'
+						),
 						label
 					);
 				}
@@ -90,22 +99,28 @@ function postFields( posts ) {
 		},
 		{
 			id: 'mapped',
-			label: __( 'Mapped', 'byebyebuilder' ),
+			label: __( 'Mapped', 'byebyebuilder-builder-to-blocks-migrator' ),
 			type: 'integer',
 		},
 		{
 			id: 'html',
-			label: __( 'HTML fallback', 'byebyebuilder' ),
+			label: __(
+				'HTML fallback',
+				'byebyebuilder-builder-to-blocks-migrator'
+			),
 			type: 'integer',
 		},
 		{
 			id: 'dropped',
-			label: __( 'Dropped settings', 'byebyebuilder' ),
+			label: __(
+				'Dropped settings',
+				'byebyebuilder-builder-to-blocks-migrator'
+			),
 			type: 'integer',
 		},
 		{
 			id: 'needs_js',
-			label: __( 'Needs JS', 'byebyebuilder' ),
+			label: __( 'Needs JS', 'byebyebuilder-builder-to-blocks-migrator' ),
 			type: 'integer',
 		},
 	];
@@ -120,15 +135,23 @@ function postFields( posts ) {
 const elementFields = ( extensions ) => [
 	{
 		id: 'element',
-		label: __( 'Element', 'byebyebuilder' ),
+		label: __( 'Element', 'byebyebuilder-builder-to-blocks-migrator' ),
 		enableGlobalSearch: true,
 		enableHiding: false,
 	},
-	{ id: 'uses', label: __( 'Uses', 'byebyebuilder' ), type: 'integer' },
-	{ id: 'posts', label: __( 'Posts', 'byebyebuilder' ), type: 'integer' },
+	{
+		id: 'uses',
+		label: __( 'Uses', 'byebyebuilder-builder-to-blocks-migrator' ),
+		type: 'integer',
+	},
+	{
+		id: 'posts',
+		label: __( 'Posts', 'byebyebuilder-builder-to-blocks-migrator' ),
+		type: 'integer',
+	},
 	{
 		id: 'result',
-		label: __( 'Result', 'byebyebuilder' ),
+		label: __( 'Result', 'byebyebuilder-builder-to-blocks-migrator' ),
 		elements: [ 'mapped', 'degraded', 'html', 'placeholder' ].map( option ),
 		filterBy: { operators: [ 'isAny' ] },
 		render: ( { item } ) => {
@@ -146,11 +169,17 @@ const elementFields = ( extensions ) => [
 			);
 		},
 	},
-	{ id: 'blocks', label: __( 'Target block', 'byebyebuilder' ) },
-	{ id: 'needs_js', label: __( 'Needs JS', 'byebyebuilder' ) },
+	{
+		id: 'blocks',
+		label: __( 'Target block', 'byebyebuilder-builder-to-blocks-migrator' ),
+	},
+	{
+		id: 'needs_js',
+		label: __( 'Needs JS', 'byebyebuilder-builder-to-blocks-migrator' ),
+	},
 	{
 		id: 'degraded',
-		label: __( 'Why degraded', 'byebyebuilder' ),
+		label: __( 'Why degraded', 'byebyebuilder-builder-to-blocks-migrator' ),
 		enableSorting: false,
 		getValue: ( { item } ) => item.degraded || '',
 	},
@@ -247,28 +276,28 @@ const RESULT_HELP = [
 		'mapped',
 		__(
 			'converted to a native block with all its settings.',
-			'byebyebuilder'
+			'byebyebuilder-builder-to-blocks-migrator'
 		),
 	],
 	[
 		'degraded',
 		__(
 			'converted to a native block, but something is simplified or lost. “Why degraded” lists what, with the number of uses.',
-			'byebyebuilder'
+			'byebyebuilder-builder-to-blocks-migrator'
 		),
 	],
 	[
 		'html',
 		__(
 			'not converted; the builder output is kept as an HTML block.',
-			'byebyebuilder'
+			'byebyebuilder-builder-to-blocks-migrator'
 		),
 	],
 	[
 		'placeholder',
 		__(
 			'replaced by a placeholder that you rebuild by hand (forms).',
-			'byebyebuilder'
+			'byebyebuilder-builder-to-blocks-migrator'
 		),
 	],
 ];
@@ -318,36 +347,54 @@ function Lines( { items } ) {
 const GLOBAL_FIELDS = [
 	{
 		id: 'title',
-		label: __( 'Title', 'byebyebuilder' ),
+		label: __( 'Title', 'byebyebuilder-builder-to-blocks-migrator' ),
 		enableGlobalSearch: true,
 		enableHiding: false,
 	},
-	{ id: 'kind', label: __( 'Kind', 'byebyebuilder' ) },
-	{ id: 'becomes', label: __( 'Becomes', 'byebyebuilder' ) },
+	{
+		id: 'kind',
+		label: __( 'Kind', 'byebyebuilder-builder-to-blocks-migrator' ),
+	},
+	{
+		id: 'becomes',
+		label: __( 'Becomes', 'byebyebuilder-builder-to-blocks-migrator' ),
+	},
 	{
 		id: 'referenced',
-		label: __( 'Used in posts', 'byebyebuilder' ),
+		label: __(
+			'Used in posts',
+			'byebyebuilder-builder-to-blocks-migrator'
+		),
 		type: 'integer',
 	},
 	{
 		id: 'conditions',
-		label: __( 'Display conditions', 'byebyebuilder' ),
+		label: __(
+			'Display conditions',
+			'byebyebuilder-builder-to-blocks-migrator'
+		),
 		getValue: ( { item } ) => ( item.conditions || [] ).join( ', ' ),
 		render: ( { item } ) => <Lines items={ item.conditions } />,
 	},
 	{
 		id: 'templates',
-		label: __( 'Templates', 'byebyebuilder' ),
+		label: __( 'Templates', 'byebyebuilder-builder-to-blocks-migrator' ),
 		getValue: ( { item } ) => ( item.templates || [] ).join( ', ' ),
 		render: ( { item } ) => <Lines items={ item.templates } />,
 	},
 	{
 		id: 'lost',
-		label: __( 'Lost conditions', 'byebyebuilder' ),
+		label: __(
+			'Lost conditions',
+			'byebyebuilder-builder-to-blocks-migrator'
+		),
 		getValue: ( { item } ) => ( item.lost || [] ).join( ', ' ),
 		render: ( { item } ) => <Lines items={ item.lost } />,
 	},
-	{ id: 'error', label: __( 'Error', 'byebyebuilder' ) },
+	{
+		id: 'error',
+		label: __( 'Error', 'byebyebuilder-builder-to-blocks-migrator' ),
+	},
 ];
 
 /**
@@ -403,7 +450,7 @@ function Details( { scanId, item, onClose } ) {
 		? ( report.fallbacks || [] ).map( ( row ) => {
 				const notes = ( row.notes || [] ).join( '; ' );
 				const js = row.needs_js
-					? ` – ${ __( 'needs JS – will not work', 'byebyebuilder' ) }`
+					? ` – ${ __( 'needs JS – will not work', 'byebyebuilder-builder-to-blocks-migrator' ) }`
 					: '';
 				return `${ row.element }: ${ row.label }${ notes ? ` (${ notes })` : '' }${ js }`;
 			} )
@@ -419,7 +466,7 @@ function Details( { scanId, item, onClose } ) {
 					/* translators: 1: WordPress version, 2: element count, 3: settings count. */
 					__(
 						'WordPress %1$s: %2$d more native blocks, %3$d more settings kept',
-						'byebyebuilder'
+						'byebyebuilder-builder-to-blocks-migrator'
 					),
 					version,
 					Object.values( gain.elements || {} ).reduce(
@@ -463,49 +510,67 @@ function Details( { scanId, item, onClose } ) {
 					<p>
 						{ __(
 							'Great! Every element can be converted.',
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						) }
 					</p>
 				) }
 				<List
 					title={ __(
 						'Becomes HTML (builder output)',
-						'byebyebuilder'
+						'byebyebuilder-builder-to-blocks-migrator'
 					) }
 					items={ fallbacks }
 				/>
 				<List
-					title={ __( 'Dropped settings', 'byebyebuilder' ) }
+					title={ __(
+						'Dropped settings',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
 					items={ dropped }
 				/>
 				<List
 					title={ __(
 						'Forms (replaced by a placeholder)',
-						'byebyebuilder'
+						'byebyebuilder-builder-to-blocks-migrator'
 					) }
 					items={ report ? report.forms : [] }
 				/>
 				<List
-					title={ __( 'Page settings', 'byebyebuilder' ) }
+					title={ __(
+						'Page settings',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
 					items={ report ? report.page : [] }
 				/>
 				<List
-					title={ __( 'Warnings', 'byebyebuilder' ) }
+					title={ __(
+						'Warnings',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
 					items={ report ? report.warnings : [] }
 				/>
 				<List
-					title={ __( 'Upgrade gain', 'byebyebuilder' ) }
+					title={ __(
+						'Upgrade gain',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
 					items={ upgrade }
 				/>
 				<HStack justify="flex-start">
 					{ item.view_url && (
 						<ExternalLink href={ item.view_url }>
-							{ __( 'View', 'byebyebuilder' ) }
+							{ __(
+								'View',
+								'byebyebuilder-builder-to-blocks-migrator'
+							) }
 						</ExternalLink>
 					) }
 					{ item.edit_url && (
 						<ExternalLink href={ item.edit_url }>
-							{ __( 'Edit', 'byebyebuilder' ) }
+							{ __(
+								'Edit',
+								'byebyebuilder-builder-to-blocks-migrator'
+							) }
 						</ExternalLink>
 					) }
 				</HStack>
@@ -540,7 +605,7 @@ function SummaryNotices( { scan } ) {
 								'Limited conversion: %1$d element in %2$s is converted only by ByeByeBuilder Pro. Without it, it stays HTML.',
 								'Limited conversion: %1$d elements in %2$s are converted only by ByeByeBuilder Pro. Without it, they stay HTML.',
 								needsPro.items,
-								'byebyebuilder'
+								'byebyebuilder-builder-to-blocks-migrator'
 							),
 							needsPro.items,
 							sprintf(
@@ -549,7 +614,7 @@ function SummaryNotices( { scan } ) {
 									'%d post',
 									'%d posts',
 									needsPro.posts || 0,
-									'byebyebuilder'
+									'byebyebuilder-builder-to-blocks-migrator'
 								),
 								needsPro.posts || 0
 							)
@@ -562,7 +627,7 @@ function SummaryNotices( { scan } ) {
 								'%d library item (theme template, popup, global element or loop item) is converted only by ByeByeBuilder Pro. Without it, it is not converted.',
 								'%d library items (theme templates, popups, global elements, loop items) are converted only by ByeByeBuilder Pro. Without it, they are not converted.',
 								needsPro.globals,
-								'byebyebuilder'
+								'byebyebuilder-builder-to-blocks-migrator'
 							),
 							needsPro.globals
 						) }
@@ -572,7 +637,7 @@ function SummaryNotices( { scan } ) {
 							<ExternalLink href={ proUrl }>
 								{ __(
 									'Get ByeByeBuilder Pro',
-									'byebyebuilder'
+									'byebyebuilder-builder-to-blocks-migrator'
 								) }
 							</ExternalLink>
 						</>
@@ -598,7 +663,7 @@ function SummaryNotices( { scan } ) {
 							/* translators: 1: WordPress version, 2: element count, 3: list, 4: settings count, 5: running version. */
 							__(
 								'WordPress %1$s would convert %2$d more elements to native blocks (%3$s) and keep %4$d more settings. You are running %5$s.',
-								'byebyebuilder'
+								'byebyebuilder-builder-to-blocks-migrator'
 							),
 							version,
 							total,
@@ -609,7 +674,10 @@ function SummaryNotices( { scan } ) {
 						<ExternalLink
 							href={ window.byebyebuilderSettings.updatesUrl }
 						>
-							{ __( 'Updates', 'byebyebuilder' ) }
+							{ __(
+								'Updates',
+								'byebyebuilder-builder-to-blocks-migrator'
+							) }
 						</ExternalLink>
 					</Notice>
 				);
@@ -622,7 +690,7 @@ function SummaryNotices( { scan } ) {
 							'%d element falls back to HTML that needs JavaScript and will not work after conversion. Replace it by hand.',
 							'%d elements fall back to HTML that needs JavaScript and will not work after conversion. Replace them by hand.',
 							summary.needs_js,
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						),
 						summary.needs_js
 					) }
@@ -636,7 +704,7 @@ function SummaryNotices( { scan } ) {
 							'%d form will be replaced by a placeholder. Rebuild it with a form plugin.',
 							'%d forms will be replaced by a placeholder. Rebuild them with a form plugin.',
 							summary.forms,
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						),
 						summary.forms
 					) }
@@ -652,7 +720,7 @@ function SummaryNotices( { scan } ) {
 						/* translators: %s: shortcode tag. */
 						__(
 							'[%s] is not registered by any active plugin and will show as raw text.',
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						),
 						item.tag
 					) }
@@ -666,7 +734,7 @@ function SummaryNotices( { scan } ) {
 							'%d Elementor Pro Custom Code snippet stops loading after cleanup. Copy it from the JSON export first.',
 							'%d Elementor Pro Custom Code snippets stop loading after cleanup. Copy them from the JSON export first.',
 							code.length,
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						),
 						code.length
 					) }
@@ -678,7 +746,7 @@ function SummaryNotices( { scan } ) {
 						/* translators: %s: plugin names. */
 						__(
 							'%s is active. TranslatePress matches translations by string, so some may need re-translating after conversion. WPML and Polylang translations are separate posts and are converted on their own; use Apply to original to keep copies linked to their translation group.',
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						),
 						multilingual.join( ', ' )
 					) }
@@ -773,13 +841,19 @@ export default function Scan( {
 		() => [
 			{
 				id: 'details',
-				label: __( 'Details', 'byebyebuilder' ),
+				label: __(
+					'Details',
+					'byebyebuilder-builder-to-blocks-migrator'
+				),
 				isPrimary: true,
 				callback: ( items ) => setDetails( items[ 0 ] ),
 			},
 			{
 				id: 'convert',
-				label: __( 'Convert selected', 'byebyebuilder' ),
+				label: __(
+					'Convert selected',
+					'byebyebuilder-builder-to-blocks-migrator'
+				),
 				supportsBulk: true,
 				isEligible: isConvertible,
 				callback: ( items ) => {
@@ -804,11 +878,14 @@ export default function Scan( {
 								'Continue with %d post',
 								'Continue with %d posts',
 								pickedPosts.length,
-								'byebyebuilder'
+								'byebyebuilder-builder-to-blocks-migrator'
 							),
 							pickedPosts.length
 						)
-					: __( 'Start scan', 'byebyebuilder' )
+					: __(
+							'Start scan',
+							'byebyebuilder-builder-to-blocks-migrator'
+						)
 			}
 			extraActions={
 				scan && (
@@ -820,7 +897,10 @@ export default function Scan( {
 						disabled={ ! canScan }
 						accessibleWhenDisabled
 					>
-						{ __( 'Rescan', 'byebyebuilder' ) }
+						{ __(
+							'Rescan',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
 					</Button>
 				)
 			}
@@ -831,7 +911,7 @@ export default function Scan( {
 							<p>
 								{ __(
 									'This is the point of no return. Make sure you have a current backup before you continue.',
-									'byebyebuilder'
+									'byebyebuilder-builder-to-blocks-migrator'
 								) }
 							</p>
 							<CheckboxControl
@@ -839,7 +919,7 @@ export default function Scan( {
 								__nextHasNoMarginBottom
 								label={ __(
 									'I have a current backup and I know there can be some data loss or formatting changes.',
-									'byebyebuilder'
+									'byebyebuilder-builder-to-blocks-migrator'
 								) }
 								checked={ backup }
 								onChange={ setBackup }
@@ -850,7 +930,7 @@ export default function Scan( {
 					<p>
 						{ __(
 							'The scan converts nothing. It shows what each post becomes and what cannot be converted, so you can decide before anything is written.',
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						) }
 					</p>
 				)
@@ -865,7 +945,7 @@ export default function Scan( {
 				<Notice status="warning" isDismissible={ false }>
 					{ __(
 						'The filters changed since the scan. Rescan to see the matching posts.',
-						'byebyebuilder'
+						'byebyebuilder-builder-to-blocks-migrator'
 					) }
 				</Notice>
 			) }
@@ -880,7 +960,7 @@ export default function Scan( {
 					<span>
 						{ __(
 							'Scanning… this can take a few minutes on large sites.',
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						) }
 					</span>
 				</HStack>
@@ -888,7 +968,10 @@ export default function Scan( {
 			{ scan && (
 				<>
 					<Heading level={ 3 }>
-						{ __( 'Preview', 'byebyebuilder' ) }
+						{ __(
+							'Preview',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
 					</Heading>
 					<HStack justify="flex-start" wrap>
 						<span>
@@ -896,7 +979,7 @@ export default function Scan( {
 								/* translators: 1: scan ID, 2: number of posts, 3: finish time. */
 								__(
 									'Scan %1$d: %2$d builder posts, finished %3$s UTC.',
-									'byebyebuilder'
+									'byebyebuilder-builder-to-blocks-migrator'
 								),
 								scan.run.id,
 								posts.length,
@@ -904,20 +987,29 @@ export default function Scan( {
 							) }
 						</span>
 						<ExternalLink href={ exportUrl( scan.run.id, 'csv' ) }>
-							{ __( 'Export CSV', 'byebyebuilder' ) }
+							{ __(
+								'Export CSV',
+								'byebyebuilder-builder-to-blocks-migrator'
+							) }
 						</ExternalLink>
 						<ExternalLink href={ exportUrl( scan.run.id, 'json' ) }>
-							{ __( 'Export JSON', 'byebyebuilder' ) }
+							{ __(
+								'Export JSON',
+								'byebyebuilder-builder-to-blocks-migrator'
+							) }
 						</ExternalLink>
 					</HStack>
 					<SummaryNotices scan={ scan } />
 					<Heading level={ 3 }>
-						{ __( 'Posts', 'byebyebuilder' ) }
+						{ __(
+							'Posts',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
 					</Heading>
 					<p>
 						{ __(
 							'Select the posts to convert. Posts with errors, posts that need the builder active, posts edited since the scan (rescan to include them) and posts converted earlier cannot be selected.',
-							'byebyebuilder'
+							'byebyebuilder-builder-to-blocks-migrator'
 						) }
 					</p>
 					<Table
@@ -947,7 +1039,7 @@ export default function Scan( {
 							__nextHasNoMarginBottom
 							label={ __(
 								'I have reviewed the selected posts that are not Ready (open Details for each).',
-								'byebyebuilder'
+								'byebyebuilder-builder-to-blocks-migrator'
 							) }
 							checked={ reviewed }
 							onChange={ setReviewed }
@@ -973,7 +1065,7 @@ export default function Scan( {
 							<Heading level={ 3 }>
 								{ __(
 									'Summary of the selected posts',
-									'byebyebuilder'
+									'byebyebuilder-builder-to-blocks-migrator'
 								) }
 							</Heading>
 						</summary>
@@ -981,7 +1073,7 @@ export default function Scan( {
 							<p>
 								{ __(
 									'Select posts above to see what their elements become.',
-									'byebyebuilder'
+									'byebyebuilder-builder-to-blocks-migrator'
 								) }
 							</p>
 						) }
@@ -1016,14 +1108,17 @@ export default function Scan( {
 						<details className="byebyebuilder-details">
 							<summary>
 								<Heading level={ 3 }>
-									{ __( 'Global items', 'byebyebuilder' ) }
+									{ __(
+										'Global items',
+										'byebyebuilder-builder-to-blocks-migrator'
+									) }
 								</Heading>
 							</summary>
 							{ isRemoval ? (
 								<p>
 									{ __(
 										'Complete removal always converts the header, footer and global elements, because the builder goes away.',
-										'byebyebuilder'
+										'byebyebuilder-builder-to-blocks-migrator'
 									) }
 								</p>
 							) : (
@@ -1032,17 +1127,17 @@ export default function Scan( {
 									__nextHasNoMarginBottom
 									label={ __(
 										'Convert header, footer and global elements',
-										'byebyebuilder'
+										'byebyebuilder-builder-to-blocks-migrator'
 									) }
 									help={
 										siteParts
 											? __(
 													'These items are converted first, whichever posts are selected. Templates that already exist in the target theme are kept.',
-													'byebyebuilder'
+													'byebyebuilder-builder-to-blocks-migrator'
 												)
 											: __(
 													'Only the selected posts are converted. Global elements in them use patterns converted earlier; the header and footer stay as they are.',
-													'byebyebuilder'
+													'byebyebuilder-builder-to-blocks-migrator'
 												)
 									}
 									checked={ siteParts }

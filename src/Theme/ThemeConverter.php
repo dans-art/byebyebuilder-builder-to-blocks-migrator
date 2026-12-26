@@ -582,7 +582,7 @@ final class ThemeConverter {
 		$page = str_starts_with( $slug, 'page-' ) ? get_page_by_path( substr( $slug, strlen( 'page-' ) ) ) : null;
 		if ( $page instanceof \WP_Post ) {
 			/* translators: %s: page title. */
-			return sprintf( __( 'Page: %s', 'byebyebuilder' ), html_entity_decode( get_the_title( $page ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+			return sprintf( __( 'Page: %s', 'byebyebuilder-builder-to-blocks-migrator' ), html_entity_decode( get_the_title( $page ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
 		}
 		return ucwords( str_replace( '-', ' ', $slug ) );
 	}

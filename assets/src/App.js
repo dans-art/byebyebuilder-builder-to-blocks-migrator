@@ -58,15 +58,24 @@ const EMPTY_SELECTION = {
 const coreSteps = ( mode ) => {
 	const status = {
 		id: 'status',
-		label: __( 'Status check', 'byebyebuilder' ),
+		label: __( 'Status check', 'byebyebuilder-builder-to-blocks-migrator' ),
 	};
-	const choose = { id: 'mode', label: __( 'Select mode', 'byebyebuilder' ) };
-	const run = { id: 'run', label: __( 'Run', 'byebyebuilder' ) };
-	const review = { id: 'review', label: __( 'Review', 'byebyebuilder' ) };
+	const choose = {
+		id: 'mode',
+		label: __( 'Select mode', 'byebyebuilder-builder-to-blocks-migrator' ),
+	};
+	const run = {
+		id: 'run',
+		label: __( 'Run', 'byebyebuilder-builder-to-blocks-migrator' ),
+	};
+	const review = {
+		id: 'review',
+		label: __( 'Review', 'byebyebuilder-builder-to-blocks-migrator' ),
+	};
 	if ( mode === 'cleanup' ) {
 		const preview = {
 			id: 'preview',
-			label: __( 'Preview', 'byebyebuilder' ),
+			label: __( 'Preview', 'byebyebuilder-builder-to-blocks-migrator' ),
 		};
 		// The cleanup ends on the run screen; a review would repeat it.
 		return [ status, choose, preview, run ];
@@ -75,15 +84,30 @@ const coreSteps = ( mode ) => {
 		id: 'theme',
 		label:
 			mode === 'removal'
-				? __( 'New theme', 'byebyebuilder' )
-				: __( 'Target theme', 'byebyebuilder' ),
+				? __( 'New theme', 'byebyebuilder-builder-to-blocks-migrator' )
+				: __(
+						'Target theme',
+						'byebyebuilder-builder-to-blocks-migrator'
+					),
 	};
 	const convertSteps = [
 		status,
 		choose,
 		theme,
-		{ id: 'preview', label: __( 'Content & preview', 'byebyebuilder' ) },
-		{ id: 'write', label: __( 'Write mode', 'byebyebuilder' ) },
+		{
+			id: 'preview',
+			label: __(
+				'Content & preview',
+				'byebyebuilder-builder-to-blocks-migrator'
+			),
+		},
+		{
+			id: 'write',
+			label: __(
+				'Write mode',
+				'byebyebuilder-builder-to-blocks-migrator'
+			),
+		},
 		run,
 		review,
 	];
@@ -93,9 +117,24 @@ const coreSteps = ( mode ) => {
 	// Complete removal goes on with Remove Dependency (phases A, B, C).
 	return [
 		...convertSteps,
-		{ id: 'freeze', label: __( 'Freeze', 'byebyebuilder' ) },
-		{ id: 'finalise', label: __( 'Switch theme', 'byebyebuilder' ) },
-		{ id: 'cleanup', label: __( 'Delete builder data', 'byebyebuilder' ) },
+		{
+			id: 'freeze',
+			label: __( 'Freeze', 'byebyebuilder-builder-to-blocks-migrator' ),
+		},
+		{
+			id: 'finalise',
+			label: __(
+				'Switch theme',
+				'byebyebuilder-builder-to-blocks-migrator'
+			),
+		},
+		{
+			id: 'cleanup',
+			label: __(
+				'Delete builder data',
+				'byebyebuilder-builder-to-blocks-migrator'
+			),
+		},
 	];
 };
 
@@ -590,7 +629,10 @@ export default function App() {
 				<Run
 					runId={ phaseRunId }
 					onDone={ nextPhase }
-					doneLabel={ __( 'Continue', 'byebyebuilder' ) }
+					doneLabel={ __(
+						'Continue',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
 				/>
 			) : (
 				<Freeze
@@ -608,7 +650,10 @@ export default function App() {
 						reloadStatus();
 						nextPhase();
 					} }
-					doneLabel={ __( 'Continue', 'byebyebuilder' ) }
+					doneLabel={ __(
+						'Continue',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
 				/>
 			) : (
 				<Finalise

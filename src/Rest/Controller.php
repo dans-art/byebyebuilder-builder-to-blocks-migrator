@@ -349,7 +349,7 @@ final class Controller {
 	public static function inventory( WP_REST_Request $request ) {
 		$adapter = ( new Detector() )->adapter( (string) $request['builder'] );
 		if ( null === $adapter ) {
-			return new WP_Error( 'byebyebuilder_builder', __( 'Unknown builder.', 'byebyebuilder' ), array( 'status' => 404 ) );
+			return new WP_Error( 'byebyebuilder_builder', __( 'Unknown builder.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 404 ) );
 		}
 		$rows = ( new InventoryScanner() )->rows( InventoryScanner::inventory( $adapter ) );
 		return new WP_REST_Response( array( 'items' => $rows ) );
@@ -374,7 +374,7 @@ final class Controller {
 	 */
 	public static function cleanup( WP_REST_Request $request ) {
 		if ( ! JobRunner::is_available() ) {
-			return new WP_Error( 'byebyebuilder_jobs', __( 'Action Scheduler is not available, so runs cannot be queued.', 'byebyebuilder' ), array( 'status' => 500 ) );
+			return new WP_Error( 'byebyebuilder_jobs', __( 'Action Scheduler is not available, so runs cannot be queued.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 500 ) );
 		}
 		$run_id = CleanupRun::start(
 			(array) $request['categories'],
@@ -406,7 +406,7 @@ final class Controller {
 	 */
 	public static function freeze( WP_REST_Request $request ) {
 		if ( ! JobRunner::is_available() ) {
-			return new WP_Error( 'byebyebuilder_jobs', __( 'Action Scheduler is not available, so runs cannot be queued.', 'byebyebuilder' ), array( 'status' => 500 ) );
+			return new WP_Error( 'byebyebuilder_jobs', __( 'Action Scheduler is not available, so runs cannot be queued.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 500 ) );
 		}
 		$run_id = FreezeRun::start( array_map( 'intval', (array) $request['post__in'] ), (bool) $request['backup'] );
 		if ( is_wp_error( $run_id ) ) {
@@ -431,7 +431,7 @@ final class Controller {
 	 */
 	public static function finalise( WP_REST_Request $request ) {
 		if ( ! JobRunner::is_available() ) {
-			return new WP_Error( 'byebyebuilder_jobs', __( 'Action Scheduler is not available, so runs cannot be queued.', 'byebyebuilder' ), array( 'status' => 500 ) );
+			return new WP_Error( 'byebyebuilder_jobs', __( 'Action Scheduler is not available, so runs cannot be queued.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 500 ) );
 		}
 		$run_id = FinaliseRun::start( (string) $request['theme'], array_map( 'strval', (array) $request['plugins'] ) );
 		if ( is_wp_error( $run_id ) ) {
@@ -537,13 +537,13 @@ final class Controller {
 	public static function create_scan( WP_REST_Request $request ) {
 		$active = Runs::active( array( 'scan' ), 2 );
 		if ( null !== $active ) {
-			return new WP_Error( 'byebyebuilder_busy', __( 'A scan is already running. Wait for it to finish.', 'byebyebuilder' ), array( 'status' => 409 ) );
+			return new WP_Error( 'byebyebuilder_busy', __( 'A scan is already running. Wait for it to finish.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 409 ) );
 		}
 		$theme         = (string) $request['target_theme'];
 		$has_theme     = '' !== $theme;
 		$theme_missing = $has_theme && ! wp_get_theme( $theme )->exists();
 		if ( $theme_missing ) {
-			return new WP_Error( 'byebyebuilder_theme', __( 'The target theme is not installed.', 'byebyebuilder' ), array( 'status' => 400 ) );
+			return new WP_Error( 'byebyebuilder_theme', __( 'The target theme is not installed.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 400 ) );
 		}
 		if ( function_exists( 'set_time_limit' ) ) {
 			set_time_limit( 600 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- Scans of large sites need more than the default limit.
@@ -657,7 +657,7 @@ final class Controller {
 	 */
 	public static function create_run( WP_REST_Request $request ) {
 		if ( ! JobRunner::is_available() ) {
-			return new WP_Error( 'byebyebuilder_jobs', __( 'Action Scheduler is not available, so runs cannot be queued.', 'byebyebuilder' ), array( 'status' => 500 ) );
+			return new WP_Error( 'byebyebuilder_jobs', __( 'Action Scheduler is not available, so runs cannot be queued.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 500 ) );
 		}
 		try {
 			$options   = ConvertRun::normalize(
@@ -687,7 +687,7 @@ final class Controller {
 		if ( array() === $selection['posts'] ) {
 			return new WP_Error(
 				'byebyebuilder_nothing',
-				__( 'None of the selected posts can be converted.', 'byebyebuilder' ),
+				__( 'None of the selected posts can be converted.', 'byebyebuilder-builder-to-blocks-migrator' ),
 				array(
 					'status'  => 400,
 					'skipped' => $skipped,
@@ -775,7 +775,7 @@ final class Controller {
 	public static function cancel_run( WP_REST_Request $request ) {
 		$cancelled = JobRunner::cancel( (int) $request['id'] );
 		if ( ! $cancelled ) {
-			return new WP_Error( 'byebyebuilder_not_running', __( 'This run is not running.', 'byebyebuilder' ), array( 'status' => 409 ) );
+			return new WP_Error( 'byebyebuilder_not_running', __( 'This run is not running.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 409 ) );
 		}
 		return new WP_REST_Response( array( 'run' => self::run_summary( (array) Runs::get( (int) $request['id'] ) ) ) );
 	}
@@ -794,7 +794,7 @@ final class Controller {
 		}
 		$post_id = (int) $item['object_id'];
 		if ( ! current_user_can( 'edit_post', $post_id ) ) {
-			return new WP_Error( 'rest_forbidden', __( 'You cannot edit this post.', 'byebyebuilder' ), array( 'status' => 403 ) );
+			return new WP_Error( 'rest_forbidden', __( 'You cannot edit this post.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 403 ) );
 		}
 		$content = $item['snapshot_content'];
 		return new WP_REST_Response(
@@ -818,12 +818,12 @@ final class Controller {
 		$post_ids = array_map( 'intval', (array) $request['post_ids'] );
 		$from_run = (int) $request['run'];
 		if ( array() === $post_ids && 0 === $from_run ) {
-			return new WP_Error( 'byebyebuilder_selection', __( 'Give post IDs or a run.', 'byebyebuilder' ), array( 'status' => 400 ) );
+			return new WP_Error( 'byebyebuilder_selection', __( 'Give post IDs or a run.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 400 ) );
 		}
 		$items   = ItemActions::select( $post_ids, $from_run, Items::RESTORABLE );
 		$created = array() === $post_ids ? ItemActions::run_created( $from_run ) : array();
 		if ( array() === $items && array() === $created ) {
-			return new WP_Error( 'byebyebuilder_nothing', __( 'Nothing to restore.', 'byebyebuilder' ), array( 'status' => 400 ) );
+			return new WP_Error( 'byebyebuilder_nothing', __( 'Nothing to restore.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 400 ) );
 		}
 		try {
 			$result = ItemActions::restore( $items, $created, $from_run, (bool) $request['force'] );
@@ -843,11 +843,11 @@ final class Controller {
 		$post_ids = array_map( 'intval', (array) $request['post_ids'] );
 		$from_run = (int) $request['run'];
 		if ( array() === $post_ids && 0 === $from_run ) {
-			return new WP_Error( 'byebyebuilder_selection', __( 'Give post IDs or a run.', 'byebyebuilder' ), array( 'status' => 400 ) );
+			return new WP_Error( 'byebyebuilder_selection', __( 'Give post IDs or a run.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 400 ) );
 		}
 		$items = ItemActions::select( $post_ids, $from_run, array( 'copied' ) );
 		if ( array() === $items ) {
-			return new WP_Error( 'byebyebuilder_nothing', __( 'No block copies to apply.', 'byebyebuilder' ), array( 'status' => 400 ) );
+			return new WP_Error( 'byebyebuilder_nothing', __( 'No block copies to apply.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 400 ) );
 		}
 		try {
 			$result = ItemActions::apply( $items );
@@ -1109,7 +1109,7 @@ final class Controller {
 		$after  = (string) ( $report['url_after'] ?? '' );
 		if ( '' !== $before && $before !== $after ) {
 			/* translators: 1: old address, 2: new address. */
-			$notes[] = sprintf( __( 'The address changed from %1$s to %2$s. Add a redirect if it is linked from outside.', 'byebyebuilder' ), $before, $after );
+			$notes[] = sprintf( __( 'The address changed from %1$s to %2$s. Add a redirect if it is linked from outside.', 'byebyebuilder-builder-to-blocks-migrator' ), $before, $after );
 		}
 		return $notes;
 	}
@@ -1283,6 +1283,6 @@ final class Controller {
 	 * 404 error.
 	 */
 	private static function not_found(): WP_Error {
-		return new WP_Error( 'byebyebuilder_not_found', __( 'Not found.', 'byebyebuilder' ), array( 'status' => 404 ) );
+		return new WP_Error( 'byebyebuilder_not_found', __( 'Not found.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 404 ) );
 	}
 }

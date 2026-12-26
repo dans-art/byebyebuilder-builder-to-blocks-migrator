@@ -3090,7 +3090,7 @@ final class CoreBuilders {
 		}
 		$title  = $ctx->rich( (string) ( $node->props['title'] ?? '' ) );
 		$group  = $ctx->styled( $node, 'core/group', array( 'layout' => array( 'type' => 'default' ) ), array( 'visibility' => false ) );
-		$attrs  = array( 'summary' => '' !== $title ? $title : __( 'Details', 'byebyebuilder' ) );
+		$attrs  = array( 'summary' => '' !== $title ? $title : __( 'Details', 'byebyebuilder-builder-to-blocks-migrator' ) );
 		$anchor = $group['anchor'] ?? '';
 		$ctx->note( 'popup' . ( '' !== $anchor ? ' #' . $anchor : '' ) . ' opens in the page' );
 		// Browsers open a closed details block when a link leads to something in it.
@@ -3700,8 +3700,8 @@ final class CoreBuilders {
 		$builder = 'avada' === $node->source->builder ? 'Avada' : 'Elementor';
 		$message = sprintf(
 			/* translators: 1: form name, 2: builder name. */
-			__( 'Form ‘%1$s’ (%2$s) was removed during migration. Replace this block with your form plugin.', 'byebyebuilder' ),
-			'' !== $label ? $label : __( 'untitled', 'byebyebuilder' ),
+			__( 'Form ‘%1$s’ (%2$s) was removed during migration. Replace this block with your form plugin.', 'byebyebuilder-builder-to-blocks-migrator' ),
+			'' !== $label ? $label : __( 'untitled', 'byebyebuilder-builder-to-blocks-migrator' ),
 			$builder
 		);
 		$attrs = array(

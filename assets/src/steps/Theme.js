@@ -15,14 +15,18 @@ import StepCard from '../components/StepCard.js';
 const themeDescription = ( theme ) => {
 	const parts = [
 		theme.block_theme
-			? __( 'Block theme', 'byebyebuilder' )
-			: __( 'Classic theme', 'byebyebuilder' ),
+			? __( 'Block theme', 'byebyebuilder-builder-to-blocks-migrator' )
+			: __( 'Classic theme', 'byebyebuilder-builder-to-blocks-migrator' ),
 	];
 	if ( theme.default ) {
-		parts.push( __( 'recommended', 'byebyebuilder' ) );
+		parts.push(
+			__( 'recommended', 'byebyebuilder-builder-to-blocks-migrator' )
+		);
 	}
 	if ( theme.active ) {
-		parts.push( __( 'active now', 'byebyebuilder' ) );
+		parts.push(
+			__( 'active now', 'byebyebuilder-builder-to-blocks-migrator' )
+		);
 	}
 	return parts.join( ', ' );
 };
@@ -56,9 +60,15 @@ export default function Theme( { mode, theme, setTheme, onBack, onNext } ) {
 			{ ! data && ! error && <Spinner /> }
 			{ data && ! hasBlockTheme && (
 				<Notice status="warning" isDismissible={ false }>
-					{ __( 'No block theme is installed.', 'byebyebuilder' ) }{ ' ' }
+					{ __(
+						'No block theme is installed.',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }{ ' ' }
 					<ExternalLink href={ data.install_url }>
-						{ __( 'Add a block theme', 'byebyebuilder' ) }
+						{ __(
+							'Add a block theme',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
 					</ExternalLink>
 				</Notice>
 			) }
@@ -66,7 +76,7 @@ export default function Theme( { mode, theme, setTheme, onBack, onNext } ) {
 				<Notice status="warning" isDismissible={ false }>
 					{ __(
 						'With a classic theme, theme templates and fonts are only reported, not created. A block theme is recommended.',
-						'byebyebuilder'
+						'byebyebuilder-builder-to-blocks-migrator'
 					) }
 				</Notice>
 			) }
@@ -76,9 +86,12 @@ export default function Theme( { mode, theme, setTheme, onBack, onNext } ) {
 						activates
 							? __(
 									'Select the theme to apply after the conversion',
-									'byebyebuilder'
+									'byebyebuilder-builder-to-blocks-migrator'
 								)
-							: __( 'Target theme', 'byebyebuilder' )
+							: __(
+									'Target theme',
+									'byebyebuilder-builder-to-blocks-migrator'
+								)
 					}
 					selected={ theme }
 					options={ themes.map( ( item ) => ( {
