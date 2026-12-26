@@ -13,6 +13,7 @@
 /.wordpress-org
 /assets/src
 /TODO.md
+/README.md
 /ByeByeBuilder – Technical Specification.md
 /composer.json
 /composer.lock

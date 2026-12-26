@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds the WordPress.org package: dist/byebyebuilder-builder-to-blocks-migrator.zip (folder = WordPress.org slug).
+# Builds the WordPress.org package: dist/<dev folder>.zip (e.g. dist/byebyebuilder.zip),
+# with the plugin in a folder named after the WordPress.org slug inside it.
 # Dev tooling only, never shipped.
 #
 #   tools/release.sh
@@ -10,6 +11,9 @@ set -euo pipefail
 
 PLUGIN_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 SLUG="byebyebuilder-builder-to-blocks-migrator"
+# The zip is named after the development folder, as the zip helper expects;
+# the folder inside it is the slug, which is what WordPress installs.
+ZIP="$(basename "$PLUGIN_DIR").zip"
 DIST="$PLUGIN_DIR/dist"
 STAGE="$DIST/$SLUG"
 
@@ -27,7 +31,7 @@ wp i18n make-pot . "languages/$SLUG.pot" \
 	--skip-audit
 
 echo "== Copy files"
-rm -rf "$STAGE" "$DIST/$SLUG.zip"
+rm -rf "$STAGE" "$DIST/$ZIP" "$DIST/$SLUG.zip"
 mkdir -p "$STAGE"
 rsync -a --exclude-from=.distignore ./ "$STAGE/"
 
@@ -36,5 +40,5 @@ mkdir -p "$STAGE/vendor/woocommerce"
 rsync -a --exclude=".git*" vendor/woocommerce/action-scheduler "$STAGE/vendor/woocommerce/"
 
 echo "== Zip"
-(cd "$DIST" && zip -rq "$SLUG.zip" "$SLUG")
-echo "Done: $DIST/$SLUG.zip ($(du -h "$DIST/$SLUG.zip" | cut -f1))"
+(cd "$DIST" && zip -rq "$ZIP" "$SLUG")
+echo "Done: $DIST/$ZIP ($(du -h "$DIST/$ZIP" | cut -f1)), folder $SLUG/"
