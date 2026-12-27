@@ -111,8 +111,31 @@ final class ThemeBuilders {
 			// Where the button that opens the menu stands on phones.
 			$attrs['style']['@mobile']['layout']['justifyContent'] = $button;
 		}
-		$attrs  = $ctx->styled( $node, 'core/navigation', $attrs );
-		$menu   = $ctx->make( 'core/navigation', $attrs, $inner );
+		$icon_color = (string) ( $props['icon_color'] ?? '' );
+		if ( '' !== $icon_color ) {
+			// Only the button that opens the menu shows: it has the color of the builder's icons.
+			$attrs['customTextColor'] = $icon_color;
+		}
+		$overlay_colors = array(
+			'customOverlayBackgroundColor' => (string) ( $props['overlay_bg'] ?? '' ),
+			'customOverlayTextColor'       => (string) ( $props['overlay_text'] ?? '' ),
+		);
+		$attrs          = array_merge( $attrs, array_filter( $overlay_colors ) );
+		$attrs          = $ctx->styled( $node, 'core/navigation', $attrs );
+		$menu           = $ctx->make( 'core/navigation', $attrs, $inner );
+		$beside         = self::beside_menu( (array) ( $props['beside'] ?? array() ), $icon_color, $ctx );
+		if ( array() !== $beside ) {
+			$row  = array(
+				'style'  => array( 'spacing' => array( 'blockGap' => '10px' ) ),
+				'layout' => array(
+					'type'              => 'flex',
+					'flexWrap'          => 'nowrap',
+					'justifyContent'    => '' !== $justify ? $justify : 'right',
+					'verticalAlignment' => 'center',
+				),
+			);
+			$menu = $ctx->make( 'core/group', $row, array_merge( $beside, array( $menu ) ) );
+		}
 		$height = self::pixels( (string) ( $props['min_height'] ?? '' ) );
 		if ( '' === $height || 0.0 === (float) $height ) {
 			return array( $menu );
@@ -128,6 +151,52 @@ final class ThemeBuilders {
 			),
 		);
 		return array( $ctx->make( 'core/group', $bar, array( $menu ) ) );
+	}
+
+	/**
+	 * Icon items that stand beside a menu button (search, cart, account), in
+	 * the color of the builder's icons. Items without a block on the site are
+	 * left out.
+	 *
+	 * @param array<int, mixed> $roles Roles in menu order.
+	 * @param string            $color Icon color.
+	 * @param MapContext        $ctx   Context.
+	 * @return array<int, Block>
+	 */
+	private static function beside_menu( array $roles, string $color, MapContext $ctx ): array {
+		$registry = \WP_Block_Type_Registry::get_instance();
+		$blocks   = array();
+		foreach ( $roles as $role ) {
+			$block = match ( (string) $role ) {
+				'search'  => array(
+					'core/search',
+					array(
+						'label'          => __( 'Search', 'byebyebuilder-builder-to-blocks-migrator' ),
+						'showLabel'      => false,
+						'buttonPosition' => 'button-only',
+						'buttonUseIcon'  => true,
+					),
+				),
+				'cart'    => array( 'woocommerce/mini-cart', array() ),
+				'account' => array( 'woocommerce/customer-account', array( 'displayStyle' => 'icon_only' ) ),
+				default   => null,
+			};
+			if ( null === $block || ! $registry->is_registered( $block[0] ) ) {
+				continue;
+			}
+			$attrs = $block[1];
+			if ( '' !== $color && 'core/search' === $block[0] ) {
+				$attrs['style']['color'] = array(
+					'text'       => $color,
+					'background' => 'transparent',
+				);
+			}
+			if ( '' !== $color && 'core/search' !== $block[0] ) {
+				$attrs['style']['color']['text'] = $color;
+			}
+			$blocks[] = $ctx->make( $block[0], $attrs );
+		}
+		return $blocks;
 	}
 
 	/**

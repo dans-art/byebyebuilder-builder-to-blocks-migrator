@@ -23,6 +23,11 @@ final class AvadaMenuItems {
 	private const META = '_menu_item_fusion_megamenu';
 
 	/**
+	 * Roles of items that stand beside a menu button.
+	 */
+	public const BESIDE = array( 'search', 'cart', 'account' );
+
+	/**
 	 * What an item shows instead of a link: cart, account, search, button, or '' for a link.
 	 *
 	 * @param int $item_id Menu item ID.
@@ -61,6 +66,29 @@ final class AvadaMenuItems {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Icon items (search, cart, account) that stand beside the menu button:
+	 * top-level items of a menu whose links open from a button. In core they
+	 * stand next to the navigation, not inside its overlay.
+	 *
+	 * @param string $menu Menu slug or ID.
+	 * @return array<int, string> Their roles, in menu order.
+	 */
+	public static function beside_button( string $menu ): array {
+		if ( ! self::has_menu_button( $menu ) ) {
+			return array();
+		}
+		$roles = array();
+		foreach ( (array) wp_get_nav_menu_items( $menu ) as $item ) {
+			$is_top_level = 0 === (int) $item->menu_item_parent;
+			$role         = $is_top_level ? self::role( (int) $item->ID ) : '';
+			if ( in_array( $role, self::BESIDE, true ) ) {
+				$roles[] = $role;
+			}
+		}
+		return $roles;
 	}
 
 	/**

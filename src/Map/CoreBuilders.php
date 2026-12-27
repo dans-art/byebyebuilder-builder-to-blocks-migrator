@@ -2090,7 +2090,71 @@ final class CoreBuilders {
 			'level'   => max( 1, min( 6, $level ) ),
 		);
 		$attrs   = self::with_link_color( $node, $ctx->styled( $node, $block, $attrs ) );
+		$line    = (array) ( $node->props['title_line'] ?? array() );
+		if ( array() !== $line ) {
+			return self::lined_title( $block, $attrs, $line, $ctx );
+		}
 		return array( $ctx->make( $block, $attrs ) );
+	}
+
+	/**
+	 * A title with a line: under it (a bottom border), or beside it (a row
+	 * of the title and boxes with a border that fill the rest of the width:
+	 * on both sides of a centered title, else on the open side).
+	 *
+	 * @param string               $block Heading block name.
+	 * @param array<string, mixed> $attrs Its attributes.
+	 * @param array<string, mixed> $line  Kind (single, double, underline), style, color, align.
+	 * @param MapContext           $ctx   Context.
+	 * @return array<int, Block>
+	 */
+	private static function lined_title( string $block, array $attrs, array $line, MapContext $ctx ): array {
+		$border = array(
+			'width' => '1px',
+			'style' => (string) ( $line['style'] ?? 'solid' ),
+			'color' => (string) ( $line['color'] ?? '' ),
+		);
+		$border = array_filter( $border );
+		if ( 'underline' === ( $line['kind'] ?? '' ) ) {
+			$attrs['style']['border']['bottom']             = $border;
+			$attrs['style']['spacing']['padding']['bottom'] = '0.5em';
+			return array( $ctx->make( $block, $attrs ) );
+		}
+		$is_double = 'double' === ( $line['kind'] ?? '' );
+		$rule      = array(
+			'style' => array(
+				'border' => $is_double ? array(
+					'top'    => $border,
+					'bottom' => $border,
+				) : array( 'top' => $border ),
+				'layout' => array( 'selfStretch' => 'fill' ),
+			),
+		);
+		if ( $is_double ) {
+			$rule['style']['dimensions']['minHeight'] = '6px';
+		}
+		// The row keeps the title's outer space; the title itself sits tight in it.
+		$row    = array(
+			'layout' => array(
+				'type'              => 'flex',
+				'flexWrap'          => 'nowrap',
+				'verticalAlignment' => 'center',
+			),
+			'style'  => array( 'spacing' => array( 'blockGap' => '1em' ) ),
+		);
+		$margin = $attrs['style']['spacing']['margin'] ?? null;
+		if ( null !== $margin ) {
+			$row['style']['spacing']['margin'] = $margin;
+			unset( $attrs['style']['spacing']['margin'] );
+		}
+		$align = (string) ( $line['align'] ?? 'left' );
+		$title = $ctx->make( $block, $attrs );
+		$items = match ( $align ) {
+			'center' => array( $ctx->make( 'core/group', $rule ), $title, $ctx->make( 'core/group', $rule ) ),
+			'right'  => array( $ctx->make( 'core/group', $rule ), $title ),
+			default  => array( $title, $ctx->make( 'core/group', $rule ) ),
+		};
+		return array( $ctx->make( 'core/group', $row, $items ) );
 	}
 
 	/**

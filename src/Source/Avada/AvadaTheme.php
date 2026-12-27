@@ -41,7 +41,7 @@ final class AvadaTheme {
 	public static function props( string $tag, array $atts, ?AvadaOptions $options = null, string $subject = '' ): array {
 		$options = $options ?? new AvadaOptions( array(), new AvadaGlobals( array() ) );
 		$props   = match ( $tag ) {
-			'fusion_menu'                                       => self::menu( $atts ),
+			'fusion_menu'                                       => self::menu( $atts, $options ),
 			'fusion_post_cards'                                 => self::post_cards( $atts, false ),
 			'fusion_tb_post_card_archives'                      => self::post_cards( $atts, true ),
 			'fusion_tb_archives'                                => self::archives( $atts ),
@@ -105,10 +105,11 @@ final class AvadaTheme {
 	/**
 	 * Menu element.
 	 *
-	 * @param array<string, string> $atts Attributes.
+	 * @param array<string, string> $atts    Attributes.
+	 * @param AvadaOptions          $options Global Options.
 	 * @return array<string, mixed>
 	 */
-	private static function menu( array $atts ): array {
+	private static function menu( array $atts, AvadaOptions $options ): array {
 		$menu            = (string) ( $atts['menu'] ?? '' );
 		$is_open         = 'always-expanded' === ( $atts['mobile_nav_mode'] ?? '' ) || 'never' === ( $atts['breakpoint'] ?? '' );
 		$has_menu_button = AvadaMenuItems::has_menu_button( $menu );
@@ -123,6 +124,11 @@ final class AvadaTheme {
 			'gap'          => self::menu_gap( $atts ),
 			'min_height'   => (string) ( $atts['min_height'] ?? '' ),
 			'spread'       => 'space-evenly' === ( $atts['justify_content'] ?? '' ) || 'space-around' === ( $atts['justify_content'] ?? '' ),
+			'beside'       => AvadaMenuItems::beside_button( $menu ),
+			'icon_color'   => $has_menu_button ? $options->resolve( (string) ( $atts['icons_color'] ?? '' ) ) : '',
+			// A flyout menu covers the screen in its submenu colors, like core's overlay.
+			'overlay_bg'   => $has_menu_button ? $options->resolve( (string) ( $atts['submenu_bg'] ?? '' ) ) : '',
+			'overlay_text' => $has_menu_button ? $options->resolve( (string) ( $atts['submenu_color'] ?? '' ) ) : '',
 		);
 	}
 

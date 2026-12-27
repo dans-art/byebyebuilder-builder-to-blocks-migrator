@@ -699,6 +699,38 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 	}
 
 	/**
+	 * Line of a title (Avada's title separator): single or double beside the
+	 * text, or a line under it, with its style and color. Unset follows Global
+	 * Options → Title. Empty when the title has none.
+	 *
+	 * @param array<string, string> $atts Attributes.
+	 * @return array<string, string>
+	 */
+	private function title_line( array $atts ): array {
+		$type       = trim( (string) ( $atts['style_type'] ?? '' ) );
+		$is_default = in_array( $type, array( '', 'default' ), true );
+		$type       = $is_default ? trim( $this->options()->value( 'title_style_type' ) ) : $type;
+		$parts      = explode( ' ', $type );
+		$kind       = $parts[0];
+		$style      = $parts[1] ?? 'solid';
+		$is_line    = in_array( $kind, array( 'single', 'double', 'underline' ), true );
+		$is_border  = in_array( $style, array( 'solid', 'dashed', 'dotted' ), true );
+		$is_text    = in_array( (string) ( $atts['title_type'] ?? 'text' ), array( '', 'text' ), true );
+		if ( ! $is_line || ! $is_border || ! $is_text ) {
+			return array();
+		}
+		$color = (string) ( $atts['sep_color'] ?? '' );
+		$color = '' !== $color ? $color : $this->options()->value( 'title_border_color' );
+		$align = (string) ( $atts['content_align'] ?? 'left' );
+		return array(
+			'kind'  => $kind,
+			'style' => $style,
+			'color' => $this->options()->resolve( $color ),
+			'align' => in_array( $align, array( 'left', 'center', 'right' ), true ) ? $align : 'left',
+		);
+	}
+
+	/**
 	 * Color of the links in a title: their own, else the color of the title.
 	 *
 	 * @param array<string, string> $atts  Title attributes.
@@ -946,6 +978,7 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 					'link_color' => $this->title_link_color( $atts, $inner ),
 					'link'       => $has_link ? (string) ( $atts['link_url'] ?? '' ) : '',
 					'target'     => (string) ( $atts['link_target'] ?? '' ),
+					'title_line' => $this->title_line( $atts ),
 				);
 			case 'text':
 				if ( 'fusion_star_rating' === $tag ) {

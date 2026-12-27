@@ -36,7 +36,9 @@ final class MenuItems {
 		remove_filter( 'wp_setup_nav_menu_item', array( self::class, 'mark' ) );
 		$content   = is_string( $content ) ? $content : '';
 		$has_marks = str_contains( $content, self::MARK );
-		return $has_marks ? serialize_blocks( self::replace( parse_blocks( $content ) ) ) : $content;
+		// Icon items beside a menu button stand next to the navigation (ThemeBuilders), not in it.
+		$leaves_out = array() !== AvadaMenuItems::beside_button( (string) $menu->term_id ) ? AvadaMenuItems::BESIDE : array();
+		return $has_marks ? serialize_blocks( self::replace( parse_blocks( $content ), $leaves_out ) ) : $content;
 	}
 
 	/**
@@ -56,10 +58,11 @@ final class MenuItems {
 	/**
 	 * Replaces marked links by their blocks.
 	 *
-	 * @param array<int, array<string, mixed>> $blocks Parsed blocks.
+	 * @param array<int, array<string, mixed>> $blocks     Parsed blocks.
+	 * @param array<int, string>               $leaves_out Roles of top-level items left out.
 	 * @return array<int, array<string, mixed>>
 	 */
-	private static function replace( array $blocks ): array {
+	private static function replace( array $blocks, array $leaves_out = array() ): array {
 		$replaced = array();
 		foreach ( $blocks as $block ) {
 			$class     = (string) ( $block['attrs']['className'] ?? '' );
@@ -70,6 +73,9 @@ final class MenuItems {
 				continue;
 			}
 			$block['attrs']['className'] = trim( str_replace( $found[0], '', $class ) );
+			if ( in_array( $found[1], $leaves_out, true ) ) {
+				continue;
+			}
 			// A menu button: its links stand in the menu, which opens as an overlay.
 			if ( 'menu_button' === $found[1] ) {
 				array_push( $replaced, ...self::replace( (array) $block['innerBlocks'] ) );

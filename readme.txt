@@ -4,7 +4,7 @@ Tags: blocks, migration, page builder, elementor, avada
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 0.1.0
+Stable tag: 0.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -130,10 +130,22 @@ Yes, per site. Each site runs its own wizard.
 
 == Changelog ==
 
+= 0.2.0 =
+* Added: Hello Elementor's own header and footer become template parts.
+* Added: Avada highlights, drop caps and tooltips inside text, flip boxes, Google Maps (or a privacy notice when maps are blocked until consent).
+* Added: Elementor star ratings, slideshow backgrounds (first slide) and spacers with a background image.
+* Added: columns with the featured image as background keep it.
+* Added: Avada title lines, and search or cart icons beside a flyout menu button.
+* Fixed: Avada portfolio and blog grids with excluded categories, menu buttons, palette colors, logo width, post meta link color.
+* Fixed: image widths in vw, em and rem, overlapping columns, renamed Google Fonts.
+
 = 0.1.0 =
 * First release.
 
 == Upgrade Notice ==
+
+= 0.2.0 =
+More Avada and Elementor elements convert, and Hello Elementor headers and footers are kept.
 
 = 0.1.0 =
 First release.

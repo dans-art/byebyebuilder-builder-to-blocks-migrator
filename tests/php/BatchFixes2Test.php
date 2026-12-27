@@ -15,6 +15,7 @@ use ByeByeBuilder\Source\Avada\AvadaAdapter;
 use ByeByeBuilder\Source\Avada\AvadaGlobals;
 use ByeByeBuilder\Source\Avada\AvadaInlineTags;
 use ByeByeBuilder\Source\Avada\AvadaTheme;
+use ByeByeBuilder\Theme\MenuItems;
 use PHPUnit\Framework\TestCase;
 
 final class BatchFixes2Test extends TestCase {
@@ -187,5 +188,73 @@ final class BatchFixes2Test extends TestCase {
 		);
 		$this->assertSame( '#fbe12e', $props['link_color'] );
 		$this->assertSame( 'center', $props['justify'] );
+	}
+
+	public function test_search_beside_a_menu_button_stands_next_to_the_navigation(): void {
+		$menu_id = wp_create_nav_menu( 'bbb-test-flyout-' . wp_rand() );
+		$this->assertIsInt( $menu_id );
+		$meta   = '_menu_item_fusion_megamenu';
+		$search = wp_update_nav_menu_item(
+			$menu_id,
+			0,
+			array(
+				'menu-item-title'  => 'Search',
+				'menu-item-url'    => '#fusion-search',
+				'menu-item-status' => 'publish',
+			)
+		);
+		update_post_meta( $search, $meta, array( 'special_link' => 'fusion-search' ) );
+		$button = wp_update_nav_menu_item(
+			$menu_id,
+			0,
+			array(
+				'menu-item-title'  => 'Open',
+				'menu-item-url'    => '#',
+				'menu-item-status' => 'publish',
+			)
+		);
+		update_post_meta(
+			$button,
+			$meta,
+			array(
+				'icononly' => 'icononly',
+				'icon'     => 'fa-bars',
+			)
+		);
+		wp_update_nav_menu_item(
+			$menu_id,
+			0,
+			array(
+				'menu-item-title'     => 'Home',
+				'menu-item-url'       => 'https://example.com/',
+				'menu-item-parent-id' => $button,
+				'menu-item-status'    => 'publish',
+			)
+		);
+		$props = AvadaTheme::props(
+			'fusion_menu',
+			array(
+				'menu'        => (string) $menu_id,
+				'icons_color' => '#ffffff',
+			)
+		);
+		$links = MenuItems::convert( wp_get_nav_menu_object( $menu_id ) );
+		wp_delete_nav_menu( $menu_id );
+
+		$this->assertSame( 'always', $props['overlay'] );
+		$this->assertSame( array( 'search' ), $props['beside'] );
+		$this->assertSame( '#ffffff', $props['icon_color'] );
+		$this->assertStringNotContainsString( 'wp:search', $links );
+		$this->assertStringContainsString( 'Home', $links );
+	}
+
+	public function test_avada_title_line_beside_a_centered_title(): void {
+		$content = '[fusion_builder_container][fusion_builder_row][fusion_builder_column type="1_1"][fusion_title size="3" content_align="center" style_type="single solid" sep_color="#cccccc"]More[/fusion_title][fusion_title size="3" style_type="underline dashed" sep_color="#cccccc"]Under[/fusion_title][fusion_title size="3" style_type="none"]Plain[/fusion_title][/fusion_builder_column][/fusion_builder_row][/fusion_builder_container]';
+		$post    = self::post( $content );
+		$result  = Converter::create( null, 'twentytwentyfive', true, array(), '7.2' )->convert( ( new AvadaAdapter() )->parse( $post ), $post );
+		$html    = ( new Serializer() )->serialize( $result->blocks );
+		$this->assertSame( 2, substr_count( $html, '"selfStretch":"fill"' ), 'a line on both sides' );
+		$this->assertStringContainsString( '"bottom":{"width":"1px","style":"dashed","color":"#cccccc"}', $html );
+		$this->assertStringContainsString( 'Plain', $html );
 	}
 }
