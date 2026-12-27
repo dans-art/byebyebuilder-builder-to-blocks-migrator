@@ -236,6 +236,7 @@ final class ElementorLook {
 			'color'         => self::value( $settings, 'color', '' ),
 			'style'         => self::value( $settings, 'style', '' ),
 			'width'         => self::value( $settings, 'width', '' ),
+			'thickness'     => self::value( $settings, 'weight', '' ),
 			'align'         => self::align( self::value( $settings, 'align', 'left' ) ),
 			'margin_top'    => $gap,
 			'margin_bottom' => $gap,

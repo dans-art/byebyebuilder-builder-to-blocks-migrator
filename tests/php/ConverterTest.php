@@ -646,4 +646,22 @@ final class ConverterTest extends TestCase {
 		$this->assertSame( 'html', $result->rows[0]['result'] );
 		$this->assertContains( 'builder not active, element could not be rendered', $result->rows[0]['notes'] );
 	}
+
+	public function test_pattern_inside_a_box_sits_in_a_plain_group(): void {
+		$post   = new WP_Post(
+			(object) array(
+				'ID'           => 0,
+				'post_type'    => 'page',
+				'post_content' => '',
+			)
+		);
+		$top    = self::node( 'global', array( 'ref' => 230 ), array(), '0' );
+		$inner  = self::node( 'global', array( 'ref' => 230 ), array(), '1/0' );
+		$box    = self::node( 'container', array(), array( $inner ), '1' );
+		$doc    = new Document( 0, 'elementor', '4.0', array( $top, $box ), array() );
+		$result = Converter::create( null, 'twentytwentyfive', true, array( 230 => 99 ), '7.1' )->convert( $doc, $post );
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertStringStartsWith( '<!-- wp:block {"ref":99} /-->', $result->markup, 'a pattern of the page itself stays as it is' );
+		$this->assertMatchesRegularExpression( '/<!-- wp:group \{"layout":\{"type":"default"\}\} -->\s*<div class="wp-block-group"><!-- wp:block \{"ref":99\} \/-->/', $result->markup );
+	}
 }

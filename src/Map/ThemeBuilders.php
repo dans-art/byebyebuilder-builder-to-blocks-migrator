@@ -122,9 +122,13 @@ final class ThemeBuilders {
 		);
 		$attrs          = array_merge( $attrs, array_filter( $overlay_colors ) );
 		$attrs          = $ctx->styled( $node, 'core/navigation', $attrs );
-		$icon_size      = $ctx->caps->has_feature( 'block_custom_css' ) ? (string) ( $props['icon_size'] ?? '' ) : '';
-		$attrs          = self::with_icon_size( $attrs, '.wp-block-navigation__responsive-container-open svg,& .wp-block-navigation__responsive-container-close svg', $icon_size );
-		$has_divider    = is_array( $props['divider'] ?? null ) && $ctx->caps->has_feature( 'block_custom_css' );
+		$fills_row      = ! empty( $props['fill'] ) && ! isset( $attrs['style']['layout']['selfStretch'] );
+		if ( $fills_row ) {
+			$attrs['style']['layout']['selfStretch'] = 'fill';
+		}
+		$icon_size   = $ctx->caps->has_feature( 'block_custom_css' ) ? (string) ( $props['icon_size'] ?? '' ) : '';
+		$attrs       = self::with_icon_size( $attrs, '.wp-block-navigation__responsive-container-open svg,& .wp-block-navigation__responsive-container-close svg', $icon_size );
+		$has_divider = is_array( $props['divider'] ?? null ) && $ctx->caps->has_feature( 'block_custom_css' );
 		if ( $has_divider ) {
 			$attrs = self::with_divider( $attrs, (array) $props['divider'], $gap );
 		}

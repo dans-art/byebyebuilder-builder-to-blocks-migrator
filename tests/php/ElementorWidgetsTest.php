@@ -453,4 +453,33 @@ final class ElementorWidgetsTest extends TestCase {
 		$this->assertStringNotContainsString( 'before.jpg', $result->markup );
 		$this->assertStringNotContainsString( 'wp:html', $result->markup );
 	}
+
+	public function test_row_that_does_not_wrap_fits_its_margin_column_on_one_line(): void {
+		$box    = static fn( string $id, int $width, array $settings ): array => self::container(
+			$id,
+			$settings + array(
+				'width'                 => array(
+					'unit' => '%',
+					'size' => $width,
+				),
+				'border_border'         => 'solid',
+				'background_background' => 'classic',
+				'background_color'      => '#ffeeaa',
+			),
+			array( self::widget( $id . 't', 'text-editor', array( 'editor' => '<p>' . $id . '</p>' ) ) )
+		);
+		$pushed = array(
+			'margin' => array(
+				'unit'   => '%',
+				'top'    => '0',
+				'right'  => '0',
+				'bottom' => '0',
+				'left'   => '2',
+			),
+		);
+		$result = self::convert( array( self::container( 'row', array( 'flex_direction' => 'row' ), array( $box( 'a', 60, array() ), $box( 'b', 40, $pushed ) ) ) ) );
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertSame( 1, substr_count( $result->markup, '<!-- wp:columns' ), 'one line, as the builder shrinks the boxes' );
+		$this->assertStringContainsString( '<!-- wp:column {"width":"1.96%"} -->', $result->markup );
+	}
 }

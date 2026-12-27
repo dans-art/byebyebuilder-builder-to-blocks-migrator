@@ -1608,6 +1608,7 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 			'height'        => '' !== $height ? self::with_unit( $height ) : '',
 			'color'         => ( $this->globals ?? new AvadaGlobals() )->resolve( $color ),
 			'style'         => self::separator_style( $atts ),
+			'thickness'     => self::is_pixels( (string) ( $atts['border_size'] ?? '' ) ) ? self::with_unit( (string) $atts['border_size'] ) : '',
 		) + $this->look()->separator( $atts );
 	}
 

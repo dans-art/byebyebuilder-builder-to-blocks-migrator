@@ -1078,6 +1078,10 @@ final class CoreBuilders {
 				$columns[] = self::spacer_column( $child, 'right', $margins['right'] );
 			}
 		}
+		$keeps_line = 'wrap' !== ( $node->props['wrap'] ?? '' );
+		if ( $keeps_line ) {
+			$columns = self::fitted( $columns );
+		}
 		$props = array_intersect_key( $node->props, array_flip( array( 'gap_tablet', 'gap_mobile', 'flip_tablet', 'flip_mobile' ) ) );
 		$gap   = (string) ( $node->props['gap'] ?? '' );
 		if ( '' !== $gap ) {
@@ -1364,6 +1368,31 @@ final class CoreBuilders {
 		}
 		$source = new SourceInfo( $child->source->builder, $child->source->element, $child->source->id . '-content', $child->source->version );
 		return array( new Node( 'container', $source, $props, $inner, children: $child->children, path: $child->path . '/content' ) );
+	}
+
+	/**
+	 * Columns of a row that does not wrap, narrowed to fit one line: the
+	 * builder shrinks boxes whose widths and side margins add up to more
+	 * than the row (only percent widths; others are left alone).
+	 *
+	 * @param array<int, Node> $columns Columns, margin columns included.
+	 * @return array<int, Node>
+	 */
+	private static function fitted( array $columns ): array {
+		$widths     = array_map( static fn( Node $column ): string => (string) ( $column->props['width'] ?? '' ), $columns );
+		$all_shares = array() !== $widths && array() === array_filter( $widths, static fn( string $width ): bool => 1 !== preg_match( '/^\d+(\.\d+)?%$/', $width ) );
+		$total      = array_sum( array_map( 'floatval', $widths ) );
+		$is_over    = $total > 100.5;
+		if ( ! $all_shares || ! $is_over ) {
+			return $columns;
+		}
+		$fitted = array();
+		foreach ( $columns as $column ) {
+			$props          = $column->props;
+			$props['width'] = round( (float) $props['width'] * 100 / $total, 2 ) . '%';
+			$fitted[]       = new Node( $column->type, $column->source, $props, $column->styles, $column->visibility, $column->children, $column->raw, $column->path );
+		}
+		return $fitted;
 	}
 
 	/**
@@ -2696,6 +2725,14 @@ final class CoreBuilders {
 		if ( ! $is_short && array() !== $margin ) {
 			$attrs['style']['spacing']['margin'] = $margin;
 		}
+		$thickness = (string) ( $props['thickness'] ?? '' );
+		$is_px     = (bool) preg_match( '/^\d+(\.\d+)?px$/', $thickness ) && (float) $thickness > 1;
+		$has_color = '' !== (string) ( $props['color'] ?? '' );
+		$is_thick  = $is_px && $has_color && $ctx->caps->has_feature( 'block_custom_css' );
+		if ( $is_thick ) {
+			// Core draws a line with a color as its height (1px); a thicker line has the builder's height.
+			$attrs['style']['css'] = BlockCss::merge( (string) ( $attrs['style']['css'] ?? '' ), '& { height:' . $thickness . ';border-width:0; }' );
+		}
 		$attrs = $ctx->styled( $node, 'core/separator', $attrs );
 		$line  = $ctx->make( 'core/separator', $attrs );
 		if ( ! $is_short ) {
@@ -3020,7 +3057,32 @@ final class CoreBuilders {
 		$parts['panel']   = self::part_styles( $node, 'core/accordion-panel', $panel, array(), $ctx );
 
 		$parts['accordion']['style']['spacing']['blockGap'] = (string) ( $look['gap'] ?? '0px' );
+		$box       = (array) ( $look['icon_box'] ?? array() );
+		$has_box   = array() !== $box && empty( $look['no_icon'] );
+		$can_style = $ctx->caps->has_feature( 'block_custom_css' );
+		if ( $has_box && $can_style ) {
+			$parts['accordion']['style']['css'] = self::icon_box_css( $box );
+		}
 		return $parts;
+	}
+
+	/**
+	 * Block custom CSS for a box around the accordion icons (core has no
+	 * setting for it): the box color, the icon color and size, and the box
+	 * color of an open item.
+	 *
+	 * @param array<string, string> $box background, color, size, active.
+	 */
+	private static function icon_box_css( array $box ): string {
+		$icon   = '.wp-block-accordion-heading__toggle-icon';
+		$size   = (string) ( $box['size'] ?? '13px' );
+		$color  = (string) ( $box['color'] ?? '' );
+		$active = (string) ( $box['active'] ?? '' );
+		$css    = '& ' . $icon . '{box-sizing:content-box;width:' . $size . ';height:' . $size . ';padding:4.5px;font-size:' . $size . ';line-height:1;'
+			. 'background-color:' . (string) $box['background'] . ( '' !== $color ? ';color:' . $color : '' ) . '}';
+		// Core turns the icon of an open item; the box stays upright.
+		$css .= '& .is-open>.wp-block-accordion-heading ' . $icon . '{transform:none' . ( '' !== $active ? ';background-color:' . $active : '' ) . '}';
+		return $css;
 	}
 
 	/**
@@ -3872,7 +3934,15 @@ final class CoreBuilders {
 		if ( $pattern <= 0 ) {
 			return $ctx->fallback( $node, 'pattern not converted' );
 		}
-		return array( $ctx->make( 'core/block', array( 'ref' => $pattern ) ) );
+		$reference    = $ctx->make( 'core/block', array( 'ref' => $pattern ) );
+		$is_top_level = ! str_contains( $node->path, '/' );
+		if ( $is_top_level ) {
+			return array( $reference );
+		}
+		// Inside a box: the pattern's full-width sections fill the box. In a
+		// constrained box core pulls them out by the page padding (past the
+		// screen edge when the box has padding of its own); a plain group does not.
+		return array( $ctx->make( 'core/group', array( 'layout' => array( 'type' => 'default' ) ), array( $reference ) ) );
 	}
 
 	/**

@@ -196,6 +196,7 @@ final class AvadaLook {
 		);
 		$inset = $is_boxed ? '15px' : '';
 		return array(
+			'icon_box'    => $this->icon_box( $atts ),
 			'title'       => array_filter( $title ),
 			'title_level' => max( 1, min( 6, (int) substr( (string) ( $atts['title_tag'] ?? 'h4' ), 1 ) ) ),
 			'icon_left'   => $is_left,
@@ -203,6 +204,28 @@ final class AvadaLook {
 			'text'        => array_filter( $text ),
 			'inset'       => $inset,
 			'gap'         => '' !== $spacing ? $spacing : ( $is_boxed ? '10px' : '0px' ),
+		);
+	}
+
+	/**
+	 * The box around an accordion's icon (Avada's boxed icons): its color,
+	 * the icon's color and size, and the box color of an open item.
+	 *
+	 * @param array<string, string> $atts Attributes.
+	 * @return array<string, string> Empty when the icons have no box.
+	 */
+	private function icon_box( array $atts ): array {
+		$is_boxed   = in_array( $this->setting( $atts, 'icon_boxed_mode', 'accordion_icon_boxed' ), array( '1', 'yes' ), true );
+		$background = $is_boxed ? $this->color( $atts, 'icon_box_color', 'accordian_inactive_color' ) : '';
+		if ( '' === $background ) {
+			return array();
+		}
+		$size = self::length( $this->setting( $atts, 'icon_size', 'accordion_icon_size' ) );
+		return array(
+			'background' => $background,
+			'color'      => $this->color( $atts, 'icon_color', 'accordian_icon_color' ),
+			'size'       => '' !== $size ? $size : '13px',
+			'active'     => $this->color( $atts, 'toggle_active_accent_color', 'accordian_active_color' ),
 		);
 	}
 

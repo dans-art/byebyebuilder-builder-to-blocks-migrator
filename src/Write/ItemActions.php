@@ -114,7 +114,7 @@ final class ItemActions {
 		$rows = array();
 		foreach ( $created as $item ) {
 			$post_id     = (int) ( $item['target_id'] ?? 0 );
-			$title       = $post_id > 0 ? (string) get_the_title( $post_id ) : '';
+			$title       = $post_id > 0 ? html_entity_decode( (string) get_the_title( $post_id ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : '';
 			$is_settings = GlobalStyles::OBJECT_TYPE === $item['object_type'];
 			if ( $is_settings ) {
 				$rows = array_merge( $rows, self::global_styles_summary( (array) ( $item['report'] ?? array() ) ) );

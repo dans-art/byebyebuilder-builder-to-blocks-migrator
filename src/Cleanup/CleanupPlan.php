@@ -149,7 +149,7 @@ final class CleanupPlan {
 					'category' => 'revisions',
 					'builder'  => '',
 					'type'     => 'revision',
-					'name'     => sprintf( '%s (#%d)', (string) get_the_title( $post_id ), $post_id ),
+					'name'     => sprintf( '%s (#%d)', html_entity_decode( (string) get_the_title( $post_id ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ), $post_id ),
 					'count'    => $count,
 					'size'     => 0,
 					'form'     => false,

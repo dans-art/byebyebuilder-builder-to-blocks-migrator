@@ -448,7 +448,10 @@ final class BatchFixes2Test extends TestCase {
 		$flex   = '[fusion_builder_container type="flex"][fusion_builder_row][fusion_builder_column type="1_1"]' . $image . '[/fusion_builder_column][/fusion_builder_row][/fusion_builder_container]';
 		$legacy = '[fusion_builder_container type="legacy"][fusion_builder_row][fusion_builder_column type="1_1"]' . $image . '[/fusion_builder_column][/fusion_builder_row][/fusion_builder_container]';
 		$html   = array();
-		foreach ( array( 'flex' => $flex, 'legacy' => $legacy ) as $kind => $content ) {
+		foreach ( array(
+			'flex'   => $flex,
+			'legacy' => $legacy,
+		) as $kind => $content ) {
 			$post          = self::post( $content );
 			$result        = Converter::create( null, 'twentytwentyfive', true, array(), '7.2' )->convert( ( new AvadaAdapter() )->parse( $post ), $post );
 			$html[ $kind ] = ( new Serializer() )->serialize( $result->blocks );
@@ -469,7 +472,14 @@ final class BatchFixes2Test extends TestCase {
 		);
 		try {
 			$local = home_url( '/wp-content/uploads/bg.jpg' );
-			update_post_meta( $id, '_fusion', array( 'content_bg_image' => array( 'url' => 'https://demo.example/bg.jpg' ), 'content_bg_repeat' => 'no-repeat' ) );
+			update_post_meta(
+				$id,
+				'_fusion',
+				array(
+					'content_bg_image'  => array( 'url' => 'https://demo.example/bg.jpg' ),
+					'content_bg_repeat' => 'no-repeat',
+				)
+			);
 			$post   = get_post( $id );
 			$remote = ( new Serializer() )->serialize( Converter::create( null, 'twentytwentyfive', true, array(), '7.2' )->convert( ( new AvadaAdapter() )->parse( $post ), $post )->blocks );
 			$this->assertStringNotContainsString( 'demo.example', $remote, 'no image of another site' );
@@ -586,5 +596,20 @@ final class BatchFixes2Test extends TestCase {
 
 		$unknown = RichText::normalize( 'A <span style="font-size:calc(1rem + 2vw)">B</span>' );
 		$this->assertSame( 'A <span>B</span>', $unknown, 'only plain px, em, rem or % sizes' );
+	}
+
+	public function test_avada_separator_keeps_its_thickness(): void {
+		$post   = self::post( '[fusion_builder_container][fusion_builder_row][fusion_builder_column type="1_1"][fusion_separator style_type="single solid" sep_color="#55a098" border_size="5px" /][fusion_separator style_type="single solid" sep_color="#dddddd" border_size="1" /][/fusion_builder_column][/fusion_builder_row][/fusion_builder_container]' );
+		$result = Converter::create( null, 'twentytwentyfive', true, array(), '7.2' )->convert( ( new AvadaAdapter() )->parse( $post ), $post );
+		$html   = ( new Serializer() )->serialize( $result->blocks );
+		$this->assertSame( 1, substr_count( $html, 'height:5px;border-width:0;' ), 'only the thick line gets a height' );
+	}
+
+	public function test_avada_accordion_keeps_its_boxed_icons(): void {
+		$post   = self::post( '[fusion_builder_container][fusion_builder_row][fusion_builder_column type="1_1"][fusion_accordion icon_boxed_mode="yes" icon_box_color="#3b4251" icon_color="#ffffff" icon_size="13" toggle_active_accent_color="#55a098"][fusion_toggle title="One"]<p>Text</p>[/fusion_toggle][/fusion_accordion][/fusion_builder_column][/fusion_builder_row][/fusion_builder_container]' );
+		$result = Converter::create( null, 'twentytwentyfive', true, array(), '7.2' )->convert( ( new AvadaAdapter() )->parse( $post ), $post );
+		$html   = ( new Serializer() )->serialize( $result->blocks );
+		$this->assertStringContainsString( 'width:13px;height:13px;padding:4.5px;font-size:13px;line-height:1;background-color:#3b4251;color:#ffffff', $html );
+		$this->assertStringContainsString( '{transform:none;background-color:#55a098}', $html );
 	}
 }
