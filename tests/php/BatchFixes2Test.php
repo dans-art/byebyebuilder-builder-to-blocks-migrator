@@ -238,6 +238,7 @@ final class BatchFixes2Test extends TestCase {
 			array(
 				'menu'        => (string) $menu_id,
 				'icons_color' => '#ffffff',
+				'icons_size'  => '36',
 			)
 		);
 		$links = MenuItems::convert( wp_get_nav_menu_object( $menu_id ) );
@@ -246,8 +247,32 @@ final class BatchFixes2Test extends TestCase {
 		$this->assertSame( 'always', $props['overlay'] );
 		$this->assertSame( array( 'search' ), $props['beside'] );
 		$this->assertSame( '#ffffff', $props['icon_color'] );
+		$this->assertSame( '36px', $props['icon_size'] );
 		$this->assertStringNotContainsString( 'wp:search', $links );
 		$this->assertStringContainsString( 'Home', $links );
+	}
+
+	public function test_avada_events_list_becomes_a_query_loop_of_events(): void {
+		$post       = self::post( '[fusion_builder_container][fusion_builder_row][fusion_builder_column type="1_1"][fusion_events number_posts="2" columns="2" content_length="excerpt" /][/fusion_builder_column][/fusion_builder_row][/fusion_builder_container]' );
+		$registered = post_type_exists( 'tribe_events' );
+		$without    = $registered ? '' : ( new Serializer() )->serialize( Converter::create( null, 'twentytwentyfive', true, array(), '7.2' )->convert( ( new AvadaAdapter() )->parse( $post ), $post )->blocks );
+		if ( ! $registered ) {
+			$this->assertStringNotContainsString( 'wp:query', $without, 'no other posts without the events plugin' );
+			register_post_type( 'tribe_events', array( 'public' => true ) );
+		}
+		try {
+			$result = Converter::create( null, 'twentytwentyfive', true, array(), '7.2' )->convert( ( new AvadaAdapter() )->parse( $post ), $post );
+		} finally {
+			if ( ! $registered ) {
+				unregister_post_type( 'tribe_events' );
+			}
+		}
+		$html = ( new Serializer() )->serialize( $result->blocks );
+		$this->assertStringContainsString( '"perPage":2', $html );
+		$this->assertStringContainsString( '"postType":"tribe_events","order":"asc"', $html );
+		$this->assertStringContainsString( '"columnCount":2', $html );
+		$this->assertStringContainsString( 'wp:post-excerpt', $html );
+		$this->assertStringNotContainsString( 'wp:html', $html );
 	}
 
 	public function test_avada_mega_menu_links_become_a_submenu(): void {

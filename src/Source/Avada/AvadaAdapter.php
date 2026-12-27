@@ -1171,6 +1171,9 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 			case 'breadcrumbs':
 				return array( 'align' => (string) ( $atts['alignment'] ?? '' ) );
 			case 'post_grid':
+				if ( 'fusion_events' === $tag ) {
+					return self::events_props( $atts );
+				}
 				return 'fusion_portfolio' === $tag ? self::portfolio_props( $atts ) : $this->blog_props( $atts );
 			case 'theme_element':
 				return AvadaTheme::props( $tag, $atts, $this->options(), $this->subject );
@@ -1644,6 +1647,33 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 			'image'   => true,
 			'title'   => $shows_title,
 			'excerpt' => 'no_text' !== $text && ! $no_words,
+		);
+	}
+
+	/**
+	 * Events list (The Events Calendar): a query loop of the events. Core can
+	 * only sort them by publish date, not by the event date, and has no block
+	 * for the event date.
+	 *
+	 * @param array<string, string> $atts Attributes.
+	 * @return array<string, mixed>
+	 */
+	private static function events_props( array $atts ): array {
+		$query = array_intersect_key( $atts, array_flip( array( 'number_posts', 'cat_slug' ) ) );
+		$query = array_filter( $query, static fn( string $value ): bool => '' !== $value && '0' !== $value && '-1' !== $value );
+		$text  = (string) ( $atts['content_length'] ?? 'no_text' );
+		return array(
+			'query'    => $query + array(
+				'post_type'    => 'tribe_events',
+				'cat_taxonomy' => 'tribe_events_cat',
+				'order'        => 'desc' === strtolower( (string) ( $atts['order'] ?? 'ASC' ) ) ? 'desc' : 'asc',
+			),
+			'columns'  => max( 1, (int) ( $atts['columns'] ?? 4 ) ),
+			'image'    => true,
+			'title'    => true,
+			'excerpt'  => '' !== $text && 'no_text' !== $text,
+			'note'     => 'events list: sorted by publish date, not by event date; event dates left out',
+			'own_type' => true,
 		);
 	}
 

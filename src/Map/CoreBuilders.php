@@ -3757,6 +3757,16 @@ final class CoreBuilders {
 	public static function post_grid( Node $node, MapContext $ctx ): array {
 		$props    = $node->props;
 		$template = array();
+		// A list of one plugin's posts shows nothing without that plugin, not other posts.
+		$post_type  = (string) ( $props['query']['post_type'] ?? '' );
+		$is_missing = ! empty( $props['own_type'] ) && ! post_type_exists( $post_type );
+		if ( $is_missing ) {
+			$ctx->note( 'list of ' . $post_type . ' left out: the post type is not registered' );
+			return array();
+		}
+		if ( ! empty( $props['note'] ) ) {
+			$ctx->note( (string) $props['note'] );
+		}
 		if ( ! empty( $props['image'] ) ) {
 			$template[] = $ctx->make( 'core/post-featured-image', array( 'isLink' => true ) );
 		}

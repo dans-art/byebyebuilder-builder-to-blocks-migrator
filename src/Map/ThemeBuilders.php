@@ -122,8 +122,10 @@ final class ThemeBuilders {
 		);
 		$attrs          = array_merge( $attrs, array_filter( $overlay_colors ) );
 		$attrs          = $ctx->styled( $node, 'core/navigation', $attrs );
+		$icon_size      = $ctx->caps->has_feature( 'block_custom_css' ) ? (string) ( $props['icon_size'] ?? '' ) : '';
+		$attrs          = self::with_icon_size( $attrs, '.wp-block-navigation__responsive-container-open svg,& .wp-block-navigation__responsive-container-close svg', $icon_size );
 		$menu           = $ctx->make( 'core/navigation', $attrs, $inner );
-		$beside         = self::beside_menu( (array) ( $props['beside'] ?? array() ), $icon_color, $ctx );
+		$beside         = self::beside_menu( (array) ( $props['beside'] ?? array() ), $icon_color, $ctx, $icon_size );
 		if ( array() !== $beside ) {
 			$row  = array(
 				'style'  => array( 'spacing' => array( 'blockGap' => '10px' ) ),
@@ -154,6 +156,25 @@ final class ThemeBuilders {
 	}
 
 	/**
+	 * The builder's icon size for icons a core block draws at its own fixed
+	 * size (block custom CSS, decided 2026-12-27).
+	 *
+	 * @param array<string, mixed> $attrs    Block attributes.
+	 * @param string               $selector Icon inside the block (after `& `).
+	 * @param string               $size     Size ('' = unchanged).
+	 * @return array<string, mixed>
+	 */
+	private static function with_icon_size( array $attrs, string $selector, string $size ): array {
+		if ( '' === $size ) {
+			return $attrs;
+		}
+		$rule = '& ' . $selector . '{width:' . $size . ';height:' . $size . '}';
+
+		$attrs['style']['css'] = BlockCss::merge( (string) ( $attrs['style']['css'] ?? '' ), $rule );
+		return $attrs;
+	}
+
+	/**
 	 * Icon items that stand beside a menu button (search, cart, account), in
 	 * the color of the builder's icons. Items without a block on the site are
 	 * left out.
@@ -161,9 +182,14 @@ final class ThemeBuilders {
 	 * @param array<int, mixed> $roles Roles in menu order.
 	 * @param string            $color Icon color.
 	 * @param MapContext        $ctx   Context.
+	 * @param string            $size  Icon size ('' = the block's own).
 	 * @return array<int, Block>
 	 */
-	private static function beside_menu( array $roles, string $color, MapContext $ctx ): array {
+	private static function beside_menu( array $roles, string $color, MapContext $ctx, string $size = '' ): array {
+		$icons    = array(
+			'core/search'           => '.wp-block-search__button svg',
+			'woocommerce/mini-cart' => '.wc-block-mini-cart__icon',
+		);
 		$registry = \WP_Block_Type_Registry::get_instance();
 		$blocks   = array();
 		foreach ( $roles as $role ) {
@@ -194,6 +220,7 @@ final class ThemeBuilders {
 			if ( '' !== $color && 'core/search' !== $block[0] ) {
 				$attrs['style']['color']['text'] = $color;
 			}
+			$attrs    = isset( $icons[ $block[0] ] ) ? self::with_icon_size( $attrs, $icons[ $block[0] ], $size ) : $attrs;
 			$blocks[] = $ctx->make( $block[0], $attrs );
 		}
 		return $blocks;

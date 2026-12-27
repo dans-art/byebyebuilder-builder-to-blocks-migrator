@@ -126,10 +126,21 @@ final class AvadaTheme {
 			'spread'       => 'space-evenly' === ( $atts['justify_content'] ?? '' ) || 'space-around' === ( $atts['justify_content'] ?? '' ),
 			'beside'       => AvadaMenuItems::beside_button( $menu ),
 			'icon_color'   => $has_menu_button ? $options->resolve( (string) ( $atts['icons_color'] ?? '' ) ) : '',
+			'icon_size'    => $has_menu_button ? self::icon_size( (string) ( $atts['icons_size'] ?? '' ) ) : '',
 			// A flyout menu covers the screen in its submenu colors, like core's overlay.
 			'overlay_bg'   => $has_menu_button ? $options->resolve( (string) ( $atts['submenu_bg'] ?? '' ) ) : '',
 			'overlay_text' => $has_menu_button ? $options->resolve( (string) ( $atts['submenu_color'] ?? '' ) ) : '',
 		);
+	}
+
+	/**
+	 * Size of the menu's icons in pixels ('' when not a plain number).
+	 *
+	 * @param string $size Avada `icons_size`.
+	 */
+	private static function icon_size( string $size ): string {
+		$is_number = 1 === preg_match( '/^\d+(\.\d+)?(px)?$/', trim( $size ) );
+		return $is_number ? (float) $size . 'px' : '';
 	}
 
 	/**
