@@ -42,8 +42,8 @@ final class AvadaTheme {
 		$options = $options ?? new AvadaOptions( array(), new AvadaGlobals( array() ) );
 		$props   = match ( $tag ) {
 			'fusion_menu'                                       => self::menu( $atts, $options ),
-			'fusion_post_cards'                                 => self::post_cards( $atts, false ),
-			'fusion_tb_post_card_archives'                      => self::post_cards( $atts, true ),
+			'fusion_post_cards'                                 => self::post_cards( $atts, false, $subject ),
+			'fusion_tb_post_card_archives'                      => self::post_cards( $atts, true, $subject ),
 			'fusion_tb_archives'                                => self::archives( $atts ),
 			'fusion_tb_content'                                 => self::content( $atts ),
 			'fusion_post_card_image'                            => self::card_image( $atts ),
@@ -274,11 +274,15 @@ final class AvadaTheme {
 	/**
 	 * Post Cards (own query) and Post Card Archives (inherited query).
 	 *
+	 * Related items, up-sells and cross-sells are of the shown post's type,
+	 * as in Avada: the type the layout section is for, when it is for one.
+	 *
 	 * @param array<string, string> $atts    Attributes.
 	 * @param bool                  $inherit Archive element.
+	 * @param string                $subject Post type the layout section is for ('' = any).
 	 * @return array<string, mixed>
 	 */
-	private static function post_cards( array $atts, bool $inherit ): array {
+	private static function post_cards( array $atts, bool $inherit, string $subject = '' ): array {
 		$source      = (string) ( $atts['source'] ?? 'posts' );
 		$layout      = (string) ( $atts['layout'] ?? 'grid' );
 		$unsupported = array();
@@ -292,6 +296,9 @@ final class AvadaTheme {
 		$has_pages   = in_array( $layout, array( 'grid', 'masonry', 'stacking' ), true );
 		$is_related  = ! $inherit && in_array( $source, array( 'related', 'up_sells', 'cross_sells' ), true );
 		$shows_terms = ! $inherit && 'terms' === $source;
+		$own_type    = (string) ( $atts['post_type'] ?? 'post' );
+		$is_shown    = $is_related && '' !== $subject;
+		$post_type   = $is_shown ? $subject : $own_type;
 		if ( $shows_terms ) {
 			$unsupported = array_diff( $unsupported, array( 'source terms' ) );
 		}
@@ -301,7 +308,7 @@ final class AvadaTheme {
 			'template'    => (int) ( $atts['post_card'] ?? 0 ),
 			'inherit'     => $inherit,
 			'query'       => $inherit ? array() : array(
-				'post_type'       => (string) ( $atts['post_type'] ?? 'post' ),
+				'post_type'       => $post_type,
 				'number_posts'    => $number,
 				'orderby'         => (string) ( $atts['orderby'] ?? 'date' ),
 				'order'           => (string) ( $atts['order'] ?? 'DESC' ),

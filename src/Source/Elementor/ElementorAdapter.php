@@ -1726,6 +1726,8 @@ final class ElementorAdapter implements SourceAdapter, VirtualParts {
 			'is_sticky'    => 'top' === ( $settings['sticky'] ?? '' ),
 			'self_align'   => (string) ( $settings['_flex_align_self'] ?? '' ),
 			'no_shrink'    => 'none' === ( $settings['_flex_size'] ?? '' ),
+			// Content reaching out of the box is cut off at its edges.
+			'overflow'     => 'hidden' === ( $settings['overflow'] ?? '' ) ? 'hidden' : '',
 		);
 		foreach ( array( 'tablet', 'mobile' ) as $state ) {
 			$props[ 'justify_' . $state ] = (string) ( $settings[ 'flex_justify_content_' . $state ] ?? '' );

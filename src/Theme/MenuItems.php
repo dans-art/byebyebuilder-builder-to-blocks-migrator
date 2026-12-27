@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Theme;
 
+use ByeByeBuilder\Source\Avada\AvadaMegaMenu;
 use ByeByeBuilder\Source\Avada\AvadaMenuItems;
 
 defined( 'ABSPATH' ) || exit;
@@ -49,8 +50,10 @@ final class MenuItems {
 	public static function mark( object $item ): object {
 		$id   = (int) ( $item->ID ?? 0 );
 		$role = $id > 0 ? AvadaMenuItems::role( $id ) : '';
+		// A mega menu item carries its ID: its panel's links are read again when it is replaced.
+		$mark = 'mega_menu' === $role ? self::MARK . $role . '_' . $id : self::MARK . $role;
 		if ( '' !== $role ) {
-			$item->classes = array_merge( (array) ( $item->classes ?? array() ), array( self::MARK . $role ) );
+			$item->classes = array_merge( (array) ( $item->classes ?? array() ), array( $mark ) );
 		}
 		return $item;
 	}
@@ -66,7 +69,7 @@ final class MenuItems {
 		$replaced = array();
 		foreach ( $blocks as $block ) {
 			$class     = (string) ( $block['attrs']['className'] ?? '' );
-			$is_marked = 1 === preg_match( '/\s*' . self::MARK . '(\w+)/', $class, $found );
+			$is_marked = 1 === preg_match( '/\s*' . self::MARK . '([a-z_]+?)(?:_(\d+))?(?=\s|$)/', $class, $found );
 			if ( ! $is_marked ) {
 				$block['innerBlocks'] = self::replace( (array) $block['innerBlocks'] );
 				$replaced[]           = $block;
@@ -74,6 +77,10 @@ final class MenuItems {
 			}
 			$block['attrs']['className'] = trim( str_replace( $found[0], '', $class ) );
 			if ( in_array( $found[1], $leaves_out, true ) ) {
+				continue;
+			}
+			if ( 'mega_menu' === $found[1] ) {
+				$replaced[] = self::mega_menu( $block, (int) ( $found[2] ?? 0 ) );
 				continue;
 			}
 			// A menu button: its links stand in the menu, which opens as an overlay.
@@ -85,6 +92,42 @@ final class MenuItems {
 			$replaced[] = null !== $other ? $other : $block;
 		}
 		return $replaced;
+	}
+
+	/**
+	 * An item that opens a mega menu: a submenu of the panel's links, after
+	 * the item's own children.
+	 *
+	 * @param array<string, mixed> $block   Parsed link or submenu.
+	 * @param int                  $item_id Menu item ID.
+	 * @return array<string, mixed>
+	 */
+	private static function mega_menu( array $block, int $item_id ): array {
+		$inner = self::replace( (array) $block['innerBlocks'] );
+		foreach ( AvadaMegaMenu::links( $item_id ) as $link ) {
+			$inner[] = array(
+				'blockName'    => 'core/navigation-link',
+				'attrs'        => array(
+					'label' => esc_html( $link['label'] ),
+					'url'   => esc_url_raw( $link['url'] ),
+					'kind'  => 'custom',
+				),
+				'innerBlocks'  => array(),
+				'innerHTML'    => '',
+				'innerContent' => array(),
+			);
+		}
+		$attrs = (array) $block['attrs'];
+		if ( '' === ( $attrs['className'] ?? null ) ) {
+			unset( $attrs['className'] );
+		}
+		return array(
+			'blockName'    => 'core/navigation-submenu',
+			'attrs'        => $attrs,
+			'innerBlocks'  => $inner,
+			'innerHTML'    => '',
+			'innerContent' => array_fill( 0, count( $inner ), null ),
+		);
 	}
 
 	/**

@@ -1932,7 +1932,7 @@ final class CoreBuilders {
 		return new Node(
 			'container',
 			$column->source,
-			array( 'layout' => 'legacy' ) + array_intersect_key( $column->props, array_flip( array( 'className', 'anchor', 'featured_background' ) ) ),
+			array( 'layout' => 'legacy' ) + array_intersect_key( $column->props, array_flip( array( 'className', 'anchor', 'featured_background', 'picture_ratio' ) ) ),
 			$column->styles,
 			$column->visibility,
 			$column->children,
@@ -2188,6 +2188,8 @@ final class CoreBuilders {
 		$text_gap = (string) ( $node->props['text_gap'] ?? '' );
 		$is_long  = count( $blocks ) > 1 && '' !== $text_gap;
 		$blocks   = self::trailing_margin( $blocks, (string) ( $node->props['trailing_margin'] ?? '' ), $ctx );
+		$blocks   = self::leading_margin( $blocks, (string) ( $node->props['leading_margin'] ?? '' ), $ctx );
+		$blocks   = self::edge_padding( $blocks, (string) ( $node->props['edge_padding'] ?? '' ), $ctx );
 		if ( self::is_plain( $node ) && ! $is_long ) {
 			return $blocks;
 		}
@@ -2267,6 +2269,62 @@ final class CoreBuilders {
 	}
 
 	/**
+	 * Space the builder keeps above a text element's first paragraph (e.g. the
+	 * browser's 1em outside Avada's post content), as its top margin.
+	 *
+	 * @param array<int, Block> $blocks Blocks of the text.
+	 * @param string            $margin Margin ('' for none).
+	 * @param MapContext        $ctx    Context.
+	 * @return array<int, Block>
+	 */
+	private static function leading_margin( array $blocks, string $margin, MapContext $ctx ): array {
+		$first        = reset( $blocks );
+		$is_paragraph = $first instanceof Block && 'core/paragraph' === $first->name;
+		if ( '' === $margin || ! $is_paragraph ) {
+			return $blocks;
+		}
+		$input   = $first->input;
+		$has_own = isset( $input['style']['spacing']['margin']['top'] );
+		if ( $has_own ) {
+			return $blocks;
+		}
+		$input['style']['spacing']['margin']['top'] = $margin;
+		$blocks[0]                                  = $ctx->make( $first->name, $input, $first->inner_blocks );
+		return $blocks;
+	}
+
+	/**
+	 * Space above the first and below the last paragraph of a text that the
+	 * builder keeps from collapsing (margins in a flex column), as padding.
+	 *
+	 * @param array<int, Block> $blocks Blocks of the text.
+	 * @param string            $space  Space ('' for none).
+	 * @param MapContext        $ctx    Context.
+	 * @return array<int, Block>
+	 */
+	private static function edge_padding( array $blocks, string $space, MapContext $ctx ): array {
+		if ( '' === $space || array() === $blocks ) {
+			return $blocks;
+		}
+		$ends = array(
+			'top'    => array_key_first( $blocks ),
+			'bottom' => array_key_last( $blocks ),
+		);
+		foreach ( $ends as $side => $index ) {
+			$block        = $blocks[ $index ];
+			$is_paragraph = 'core/paragraph' === $block->name;
+			$input        = $block->input;
+			$has_own      = isset( $input['style']['spacing']['padding'][ $side ] );
+			if ( ! $is_paragraph || $has_own ) {
+				continue;
+			}
+			$input['style']['spacing']['padding'][ $side ] = $space;
+			$blocks[ $index ]                              = $ctx->make( $block->name, $input, $block->inner_blocks );
+		}
+		return $blocks;
+	}
+
+	/**
 	 * Image → core/image.
 	 *
 	 * @param Node       $node Node.
@@ -2282,7 +2340,13 @@ final class CoreBuilders {
 			$ctx->note( 'image is not in the media library' );
 		}
 		$attrs     = $ctx->styled( $node, 'core/image', $attrs );
-		$is_placed = ! empty( $node->props['no_float'] ) && 'right' === ( $attrs['align'] ?? '' );
+		$no_float  = ! empty( $node->props['no_float'] );
+		$is_left   = $no_float && 'left' === ( $attrs['align'] ?? '' );
+		$is_placed = $no_float && 'right' === ( $attrs['align'] ?? '' );
+		if ( $is_left ) {
+			// On the left by itself; core's left-aligned images have the text around them.
+			unset( $attrs['align'] );
+		}
 		if ( ! $is_placed ) {
 			return array( $ctx->make( 'core/image', $attrs ) );
 		}
@@ -2716,7 +2780,21 @@ final class CoreBuilders {
 			'className'        => 'wp-embed-aspect-16-9 wp-has-aspect-ratio',
 		);
 		$attrs = $ctx->styled( $node, 'core/embed', $attrs );
-		return array( $ctx->make( 'core/embed', $attrs ) );
+		$embed = $ctx->make( 'core/embed', $attrs );
+		$width = (string) ( $node->props['max_width'] ?? '' );
+		if ( 1 !== preg_match( '/^\d+(\.\d+)?px$/', $width ) ) {
+			return array( $embed );
+		}
+		// The embed block has no width: a group with that content width holds it.
+		$layout = array(
+			'type'        => 'constrained',
+			'contentSize' => $width,
+		);
+		$side   = (string) ( $node->props['align'] ?? '' );
+		if ( in_array( $side, array( 'left', 'right' ), true ) ) {
+			$layout['justifyContent'] = $side;
+		}
+		return array( $ctx->make( 'core/group', array( 'layout' => $layout ), array( $embed ) ) );
 	}
 
 	/**

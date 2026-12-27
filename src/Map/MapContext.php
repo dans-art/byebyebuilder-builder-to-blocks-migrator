@@ -200,7 +200,76 @@ final class MapContext {
 			}
 			$report->css_reported = array_merge( $report->css_reported, $result->css_reported );
 		}
-		return self::full_bleed( $result->attrs );
+		$attrs = $this->overlapping( $block, self::full_bleed( $result->attrs ) );
+		return $this->pictured( $node, $block, $this->clipped( $node, $block, $attrs ) );
+	}
+
+	/**
+	 * A box with nothing but a background picture keeps the proportions of the
+	 * picture (Avada gives an empty column a placeholder of the picture's size).
+	 * Columns in a row get it per screen where they stand alone (CoreBuilders).
+	 *
+	 * @param Node                 $node  Node.
+	 * @param string               $block Block name.
+	 * @param array<string, mixed> $attrs Attributes.
+	 * @return array<string, mixed>
+	 */
+	private function pictured( Node $node, string $block, array $attrs ): array {
+		$ratio     = (string) ( $node->props['picture_ratio'] ?? '' );
+		$is_box    = in_array( $block, array( 'core/group', 'core/cover' ), true );
+		$is_empty  = array() === $node->children;
+		$css       = (string) ( $attrs['style']['css'] ?? '' );
+		$is_set    = 1 === preg_match( '/aspect-ratio\s*:/', $css );
+		$can_style = $this->caps->has_feature( 'block_custom_css' );
+		$is_shaped = '' !== $ratio && $is_box && $is_empty && ! $is_set;
+		if ( $is_shaped && $can_style ) {
+			$attrs['style']['css'] = trim( $css . ' & { aspect-ratio: ' . $ratio . '; }' );
+		}
+		return $attrs;
+	}
+
+	/**
+	 * A box that cuts off what reaches out of it (Elementor's overflow hidden),
+	 * e.g. a band with negative side margins that would widen the page.
+	 *
+	 * @param Node                 $node  Node.
+	 * @param string               $block Block name.
+	 * @param array<string, mixed> $attrs Attributes.
+	 * @return array<string, mixed>
+	 */
+	private function clipped( Node $node, string $block, array $attrs ): array {
+		$is_box    = in_array( $block, array( 'core/group', 'core/column', 'core/cover' ), true );
+		$clips     = 'hidden' === ( $node->props['overflow'] ?? '' );
+		$css       = (string) ( $attrs['style']['css'] ?? '' );
+		$is_set    = 1 === preg_match( '/overflow\s*:/', $css );
+		$can_style = $this->caps->has_feature( 'block_custom_css' );
+		if ( $is_box && $clips && ! $is_set && $can_style ) {
+			$attrs['style']['css'] = trim( $css . ' & { overflow: hidden; }' );
+		}
+		return $attrs;
+	}
+
+	/**
+	 * A box pulled up with a negative top margin stays above what it reaches
+	 * into: core positions some blocks (e.g. the featured image), which
+	 * would paint over a later box that is not positioned.
+	 *
+	 * @param string               $block Block name.
+	 * @param array<string, mixed> $attrs Attributes.
+	 * @return array<string, mixed>
+	 */
+	private function overlapping( string $block, array $attrs ): array {
+		$is_box     = in_array( $block, array( 'core/group', 'core/column', 'core/cover' ), true );
+		$top        = trim( (string) ( $attrs['style']['spacing']['margin']['top'] ?? '' ) );
+		$is_pulled  = str_starts_with( $top, '-' ) && 0.0 !== (float) $top;
+		$css        = (string) ( $attrs['style']['css'] ?? '' );
+		$is_set     = 1 === preg_match( '/position\s*:/', $css );
+		$can_style  = $this->caps->has_feature( 'block_custom_css' );
+		$is_overlap = $is_box && $is_pulled && ! $is_set;
+		if ( $is_overlap && $can_style ) {
+			$attrs['style']['css'] = trim( $css . ' & { position: relative; }' );
+		}
+		return $attrs;
 	}
 
 	/**

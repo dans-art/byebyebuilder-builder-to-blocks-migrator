@@ -28,7 +28,8 @@ final class AvadaMenuItems {
 	public const BESIDE = array( 'search', 'cart', 'account' );
 
 	/**
-	 * What an item shows instead of a link: cart, account, search, button, or '' for a link.
+	 * What an item shows instead of a link: cart, account, search, button,
+	 * mega_menu (a panel whose links become its submenu), or '' for a link.
 	 *
 	 * @param int $item_id Menu item ID.
 	 */
@@ -47,7 +48,13 @@ final class AvadaMenuItems {
 		if ( $is_button ) {
 			return 'button';
 		}
-		return '' === $role && self::is_menu_button( $item_id, $settings ) ? 'menu_button' : $role;
+		if ( '' !== $role ) {
+			return $role;
+		}
+		if ( self::is_menu_button( $item_id, $settings ) ) {
+			return 'menu_button';
+		}
+		return array() !== AvadaMegaMenu::links( $item_id ) ? 'mega_menu' : '';
 	}
 
 	/**

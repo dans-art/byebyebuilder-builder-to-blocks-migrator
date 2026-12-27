@@ -412,4 +412,27 @@ final class ElementorWidgetsTest extends TestCase {
 		$html  = ( new Serializer() )->serialize( self::convert( array( self::container( 'c1', array(), array( $image ) ) ) )->blocks );
 		$this->assertStringContainsString( 'width:15vw', $html );
 	}
+
+	/**
+	 * A box with overflow hidden cuts off a band that reaches out of it.
+	 */
+	public function test_container_with_overflow_hidden_clips_its_content(): void {
+		$band   = self::widget(
+			'h1',
+			'heading',
+			array(
+				'title'   => 'Band',
+				'_margin' => array(
+					'unit'  => '%',
+					'left'  => '-100',
+					'right' => '-100',
+				),
+			)
+		);
+		$result = self::convert( array( self::container( 'c1', array( 'overflow' => 'hidden' ), array( $band ) ) ) );
+		$this->assertStringContainsString( 'overflow: hidden;', $result->markup );
+
+		$open = self::convert( array( self::container( 'c2', array(), array( $band ) ) ) );
+		$this->assertStringNotContainsString( 'overflow: hidden;', $open->markup );
+	}
 }

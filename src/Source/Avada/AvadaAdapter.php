@@ -161,6 +161,21 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 	private string $subject = '';
 
 	/**
+	 * The layout section being parsed shows outside the post content (header, footer, title bar).
+	 *
+	 * @var bool
+	 */
+	private bool $is_outside = false;
+
+	/**
+	 * The elements being parsed sit in a flex container's column, where Avada
+	 * aligns images without floating them.
+	 *
+	 * @var bool
+	 */
+	private bool $in_flex = false;
+
+	/**
 	 * Avada version of the post being parsed.
 	 *
 	 * @var string
@@ -237,6 +252,7 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 
 		$this->is_full_width = $is_section || self::FULL_WIDTH_TEMPLATE === $page_template || $this->is_wide_post( $post );
 		$this->subject       = $is_section ? AvadaThemeParts::post_type_of( $post->ID ) : '';
+		$this->is_outside    = $is_section && AvadaThemeParts::is_outside_content( $post->ID );
 		$this->is_card       = 'fusion_element' === $post->post_type && has_term( 'post_cards', 'element_category', $post );
 
 		// Containers of pages with a 100% width template or a layout section for the content
@@ -258,6 +274,7 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 		$details  = AvadaProjectInfo::shortcodes( $post, $this->options()->is_on( 'portfolio_link_icon_target' ) );
 		$tree     = '' !== $details ? array_merge( $tree, $parser->parse( $details ) ) : $tree;
 		$nodes    = $this->nodes( $tree, '' );
+		$nodes    = $is_section ? $nodes : $this->with_content_background( $nodes, $post );
 		$document = new Document( $post->ID, $this->id(), $this->version, $nodes, $this->page_settings( $post ) );
 		foreach ( $parser->warnings() as $warning ) {
 			$document->add_warning( $warning );
@@ -267,6 +284,47 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 		}
 		$this->left_out = array();
 		return $document;
+	}
+
+	/**
+	 * The page's own content background image (Avada page options, on #main): a
+	 * full-width group with that background around the content.
+	 *
+	 * @param array<int, Node> $nodes Content.
+	 * @param \WP_Post         $post  Post.
+	 * @return array<int, Node>
+	 */
+	private function with_content_background( array $nodes, \WP_Post $post ): array {
+		$options = (array) get_post_meta( $post->ID, '_fusion', true );
+		$image   = (array) ( $options['content_bg_image'] ?? array() );
+		$url     = (string) ( $image['url'] ?? '' );
+		$id      = (int) ( $image['id'] ?? 0 );
+		// Imported demos keep the address of the demo site; the old option has the local copy.
+		$local = (string) get_post_meta( $post->ID, 'pyre_wide_page_bg', true );
+		$url   = $id > 0 ? (string) wp_get_attachment_url( $id ) : $url;
+		$url   = '' !== $local && ! str_starts_with( $url, home_url() ) ? $local : $url;
+		// Only images of this site: a demo site's address would load from that site.
+		$is_local = '' !== $url && str_starts_with( $url, home_url() );
+		if ( ! $is_local || array() === $nodes ) {
+			return $nodes;
+		}
+		$is_full = 'yes' === ( $options['content_bg_full'] ?? '' );
+		$repeat  = (string) ( $options['content_bg_repeat'] ?? '' );
+		$atts    = array(
+			'background_image' => $url,
+			'hundred_percent'  => 'yes',
+			'admin_label'      => 'Page background',
+		);
+		$source  = new SourceInfo( 'avada', 'content_bg_image', 'avada-page-background', $this->version );
+		$styles  = AvadaStyles::styles( $atts, $this->globals ?? new AvadaGlobals() );
+		// Avada: natural size from the top left corner, or fixed and covering the page.
+		$styles->set( 'base', 'background.size', $is_full ? 'cover' : 'auto' );
+		$styles->set( 'base', 'background.position', $is_full ? '50% 50%' : '0% 0%' );
+		$styles->set( 'base', 'background.repeat', '' !== $repeat && 'default' !== $repeat ? $repeat : 'repeat' );
+		if ( $is_full ) {
+			$styles->set( 'base', 'background.attachment', 'fixed' );
+		}
+		return array( new Node( 'container', $source, $this->container_props( $atts ), $styles, children: $nodes, path: 'page-background' ) );
 	}
 
 	/**
@@ -532,6 +590,10 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 				'margin_bottom' => (string) ( $own['margin_bottom'] ?? '' ),
 			) + $atts;
 		}
+		$first_slide = AvadaStyles::first_slide( $atts );
+		if ( '' !== $first_slide ) {
+			$atts['background_image'] = $first_slide;
+		}
 		$item['atts']                    = $atts;
 		$type                            = isset( $item['box'] ) ? 'container' : AvadaElements::type( $tag );
 		$source                          = new SourceInfo( 'avada', $tag, 'avada-' . $path, $this->version );
@@ -553,7 +615,8 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 				$styles->set( 'base', $property, $value );
 			}
 		}
-		if ( 'fusion_accordion' === $tag ) {
+		$is_accordion = in_array( $tag, array( 'fusion_accordion', 'fusion_faq' ), true );
+		if ( $is_accordion ) {
 			// Borders and spaces belong to the single items.
 			foreach ( array_keys( $styles->get( 'base' ) ) as $property ) {
 				$is_item_style = str_starts_with( $property, 'border.' ) || str_starts_with( $property, 'spacing.padding.' );
@@ -639,11 +702,18 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 		$outer_links      = $this->card_links;
 		$is_whole_link    = 'column' === $type && 'post_permalink' === ( $dynamic['link']['data'] ?? '' );
 		$this->card_links = $outer_links || $is_whole_link;
+		$was_flex         = $this->in_flex;
+		$this->in_flex    = $this->flex_rendering( $tag, $atts );
 		$children         = $has_nodes ? $this->nodes( self::with_spacing( $tag, $atts, (array) $item['children'] ), $path ) : array();
+		$this->in_flex    = $was_flex;
 		$is_nested        = in_array( $type, array( 'tabs', 'accordion', 'feature_box' ), true ) && $this->has_nested_elements( (array) $item['children'] );
 		if ( $is_nested ) {
 			$props['nested'] = true;
 			$children        = $this->item_nodes( (array) $item['children'], $source, $path );
+		}
+		if ( 'fusion_faq' === $tag ) {
+			$props['nested'] = true;
+			$children        = $this->faq_nodes( AvadaFaq::posts( $atts ), $source, $path );
 		}
 		$this->card_links = $outer_links;
 		$is_line          = 'column' === $type && 'row' === ( $atts['content_layout'] ?? '' ) && count( $children ) > 1;
@@ -656,6 +726,9 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 		}
 		if ( '' !== $publish_note ) {
 			$node->add_note( $publish_note );
+		}
+		if ( '' !== $first_slide ) {
+			$node->add_note( 'background slideshow shows its first image' );
 		}
 		$prop_note = (string) ( $props['note'] ?? '' );
 		if ( '' !== $prop_note ) {
@@ -812,6 +885,27 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 	}
 
 	/**
+	 * Icon of a button: its SVG (Font Awesome or a custom icon set), on which
+	 * side, and Avada's gap of 0.7em to the text.
+	 *
+	 * @param array<string, string> $atts Attributes.
+	 * @return array<string, mixed>
+	 */
+	private function button_icon( array $atts ): array {
+		$icon          = trim( (string) ( $atts['icon'] ?? '' ) );
+		$this->icons ??= new AvadaIcons();
+		$svg           = '' !== $icon ? $this->icons->svg( $icon ) : '';
+		if ( '' === $svg ) {
+			return array();
+		}
+		return array(
+			'icon_svg'   => $svg,
+			'icon_after' => 'right' === ( $atts['icon_position'] ?? '' ),
+			'icon_gap'   => '0.7em',
+		);
+	}
+
+	/**
 	 * Icon: class, and for custom icon sets the inline SVG with size, color and alignment.
 	 *
 	 * @param array<string, string> $atts Attributes.
@@ -830,11 +924,17 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 		$size     = $size > 0 ? $size : $defaults['size'];
 		$color    = $globals->resolve( (string) ( $atts['iconcolor'] ?? '' ) );
 		$circle   = $this->look()->icon_circle( $atts );
+		// A circle of its own size keeps the icon size; else Avada makes icons in a circle a little smaller.
+		$box_size = (float) ( $atts['bg_size'] ?? 0 );
+		$has_box  = array() !== $circle && $box_size > $size;
+		if ( $has_box ) {
+			$circle['space'] = (string) round( ( $box_size - $size ) / ( 2 * $size ), 4 );
+		}
+		$shown = array() !== $circle && ! $has_box ? round( $size * 0.88, 1 ) : $size;
 		return array(
 			'icon'   => $icon,
 			'svg'    => $svg,
-			// Avada makes icons in a circle a little smaller.
-			'size'   => ( array() !== $circle ? round( $size * 0.88, 1 ) : $size ) . 'px',
+			'size'   => $shown . 'px',
 			'color'  => '' !== $color ? $color : $defaults['color'],
 			'circle' => $circle,
 			'align'  => (string) ( $atts['alignment'] ?? '' ),
@@ -990,14 +1090,21 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 					return array( 'html' => '<pre><code>' . esc_html( html_entity_decode( self::maybe_base64( $inner ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) . '</code></pre>' );
 				}
 				// Avada keeps its 20px paragraph margin after the last paragraph unless the
-				// element sets its own bottom margin (fusion-text-no-margin).
+				// element sets its own bottom margin (fusion-text-no-margin: none above the
+				// first and below the last). Outside the post content (headers, footers)
+				// paragraphs keep the browser's 1em above and below; in Avada's flex
+				// columns these never collapse, so they become padding.
 				$has_margin = '' !== trim( (string) ( $atts['margin_bottom'] ?? '' ) );
+				$has_em     = $this->is_outside && ! $has_margin;
 				return array(
 					'html'            => $inner,
-					'trailing_margin' => $has_margin ? '' : '20px',
+					'leading_margin'  => $has_margin || $has_em ? '0' : '',
+					'trailing_margin' => $has_margin || $has_em ? '0' : '20px',
+					'edge_padding'    => $has_em ? '1em' : '',
 				);
 			case 'image':
-				return $this->image_props( $atts, $inner );
+				// Avada floats an aligned image only outside flex columns, and then clears it.
+				return $this->image_props( $atts, $inner ) + array( 'no_float' => $this->in_flex );
 			case 'button':
 				$is_wide = 'yes' === ( $atts['stretch'] ?? '' );
 				return array(
@@ -1005,7 +1112,7 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 					'url'    => (string) ( $atts['link'] ?? '' ),
 					'target' => (string) ( $atts['target'] ?? '' ),
 					'align'  => $is_wide ? 'justify' : (string) ( $atts['alignment'] ?? '' ),
-				);
+				) + $this->button_icon( $atts );
 			case 'icon':
 				return $this->icon_props( $atts );
 			case 'list':
@@ -1031,8 +1138,14 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 				);
 			case 'tabs':
 			case 'accordion':
-				$props = array( 'items' => $this->child_items( $children ) );
-				return 'fusion_accordion' === $tag ? $props + array( 'look' => $this->look()->accordion( $atts ) ) : $props;
+				$is_faq = 'fusion_faq' === $tag;
+				$props  = array( 'items' => $is_faq ? self::faq_items( AvadaFaq::posts( $atts ) ) : $this->child_items( $children ) );
+				if ( $is_faq ) {
+					$has_filters    = 'no' !== ( $atts['filters'] ?? 'yes' );
+					$props['note']  = 'FAQ posts copied as accordion items (later FAQ posts are not added)';
+					$props['note'] .= $has_filters ? '; category filter dropped' : '';
+				}
+				return $is_faq || 'fusion_accordion' === $tag ? $props + array( 'look' => $this->look()->accordion( $atts ) ) : $props;
 			case 'quote':
 				return array(
 					'items' => $this->testimonials( $children ),
@@ -1116,6 +1229,22 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 		}
 		$share = round( 100 / (float) $custom, 3 );
 		return 1.0 === $share ? '1' : (string) $share;
+	}
+
+	/**
+	 * Whether the children of an element render as Avada's flex layout: inside a
+	 * flex container, except in columns with the block content layout.
+	 *
+	 * @param string                $tag  Shortcode tag.
+	 * @param array<string, string> $atts Attributes.
+	 */
+	private function flex_rendering( string $tag, array $atts ): bool {
+		if ( 'fusion_builder_container' === $tag ) {
+			return 'flex' === ( $atts['type'] ?? '' );
+		}
+		$is_column       = in_array( $tag, array( 'fusion_builder_column', 'fusion_builder_column_inner' ), true );
+		$is_block_layout = $is_column && 'block' === ( $atts['content_layout'] ?? '' );
+		return $this->in_flex && ! $is_block_layout;
 	}
 
 	/**
@@ -1533,9 +1662,13 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 		);
 		$host  = $hosts[ $tag ] ?? null;
 		if ( null !== $host ) {
+			// Avada shows hosted videos at most 600px wide unless the element sets its own width.
+			$width = (int) ( $atts['width'] ?? 0 );
 			return array(
-				'host' => $host,
-				'url'  => self::video_url( $host, trim( (string) ( $atts['id'] ?? '' ) ) ),
+				'host'      => $host,
+				'url'       => self::video_url( $host, trim( (string) ( $atts['id'] ?? '' ) ) ),
+				'max_width' => ( $width > 0 ? $width : 600 ) . 'px',
+				'align'     => (string) ( $atts['alignment'] ?? '' ),
 			);
 		}
 		$src = (string) ( $atts['video'] ?? $atts['video_webm'] ?? trim( $inner ) );
@@ -1763,6 +1896,47 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 			$nodes[] = new Node( 'container', $source, array( 'layout' => 'legacy' ), children: $this->nodes( (array) ( $child['children'] ?? array() ), $here ), raw: $child, path: $here );
 		}
 		return $nodes;
+	}
+
+	/**
+	 * Answers of FAQ posts: their content, converted like a page.
+	 *
+	 * @param array<int, \WP_Post> $posts  FAQ posts.
+	 * @param SourceInfo           $source Source.
+	 * @param string               $path   Path of the FAQ element.
+	 * @return array<int, Node>
+	 */
+	private function faq_nodes( array $posts, SourceInfo $source, string $path ): array {
+		$parser = new ShortcodeParser( \Closure::fromCallable( array( AvadaElements::class, 'is_builder_tag' ) ) );
+		$nodes  = array();
+		foreach ( $posts as $index => $post ) {
+			$here    = $path . '/' . $index;
+			$content = AvadaInlineTags::convert(
+				BuilderTypes::update_links( $post->post_content ),
+				fn( string $color ): string => $this->options()->resolve( $color ),
+				$this->options()->value( 'primary_color' )
+			);
+			$tree    = $parser->parse( $this->resolve_inline_styles( $content ) );
+			$nodes[] = new Node( 'container', $source, array( 'layout' => 'legacy' ), children: $this->nodes( $tree, $here ), path: $here );
+		}
+		return $nodes;
+	}
+
+	/**
+	 * Questions of FAQ posts, all closed.
+	 *
+	 * @param array<int, \WP_Post> $posts FAQ posts.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function faq_items( array $posts ): array {
+		return array_map(
+			static fn( \WP_Post $post ): array => array(
+				'title' => get_the_title( $post ),
+				'html'  => '',
+				'open'  => false,
+			),
+			$posts
+		);
 	}
 
 	/**

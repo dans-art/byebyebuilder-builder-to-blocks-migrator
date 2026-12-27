@@ -175,6 +175,33 @@ final class AvadaThemeParts {
 	}
 
 	/**
+	 * Whether a section is only used as a header, footer or page title bar:
+	 * Avada shows those outside the post content, where its paragraph margin
+	 * (.post-content p) does not apply.
+	 *
+	 * @param int $section_id Section ID.
+	 */
+	public static function is_outside_content( int $section_id ): bool {
+		static $cache = array();
+		if ( isset( $cache[ $section_id ] ) ) {
+			return $cache[ $section_id ];
+		}
+		$default = self::decode( (string) get_option( 'fusion_tb_layout_default', '' ) );
+		$slots   = array();
+		foreach ( array_merge( array( $default ), self::layouts() ) as $layout ) {
+			foreach ( (array) ( $layout['template_terms'] ?? array() ) as $slot => $section ) {
+				if ( (int) $section === $section_id ) {
+					$slots[] = (string) $slot;
+				}
+			}
+		}
+		$outside              = array( 'header', 'footer', 'page_title_bar' );
+		$is_outside           = array() !== $slots && array() === array_diff( $slots, $outside );
+		$cache[ $section_id ] = $is_outside;
+		return $is_outside;
+	}
+
+	/**
 	 * The one post type a section is used for, '' when it serves several or none.
 	 *
 	 * @param int $section_id Section ID.

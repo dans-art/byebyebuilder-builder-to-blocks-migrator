@@ -108,6 +108,7 @@ final class ThemeElementsTest extends TestCase {
 		$this->assertStringContainsString( '"field":"modified"', $markup );
 		$this->assertStringContainsString( '<!-- wp:post-terms {"term":"category","prefix":', $markup );
 		$this->assertStringNotContainsString( 'read_time', $markup );
+		$this->assertStringContainsString( 'wp:post-time-to-read', $markup, 'reading time' );
 
 		$legacy = self::convert( array( self::avada( 'fusion_tb_meta', array( 'meta' => 'modified_date' ) ) ), '6.6' );
 		$this->assertStringContainsString( '"displayType":"modified"', $legacy->markup );

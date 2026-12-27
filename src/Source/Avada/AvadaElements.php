@@ -41,6 +41,7 @@ final class AvadaElements {
 		'fusion_gallery'              => 'gallery',
 		'fusion_tabs'                 => 'tabs',
 		'fusion_accordion'            => 'accordion',
+		'fusion_faq'                  => 'accordion',
 		'fusion_testimonials'         => 'quote',
 		'fusion_table'                => 'table',
 		'fusion_alert'                => 'alert',

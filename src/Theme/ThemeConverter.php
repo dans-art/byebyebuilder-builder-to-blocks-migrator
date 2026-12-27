@@ -20,6 +20,7 @@ use ByeByeBuilder\Log\Logger;
 use ByeByeBuilder\Source\PlainTemplates;
 use ByeByeBuilder\Source\SourceAdapter;
 use ByeByeBuilder\Source\VirtualParts;
+use ByeByeBuilder\Types\BuilderTypes;
 use ByeByeBuilder\Write\Writer;
 
 defined( 'ABSPATH' ) || exit;
@@ -111,6 +112,7 @@ final class ThemeConverter {
 			$parts = array_merge( $parts, $adapter->theme_parts() );
 		}
 		$plan = ( new TemplatePlanner( $this->theme->template_slugs(), self::static_front() ) )->plan( $parts );
+		$plan = self::with_plain_items( $plan );
 		if ( ! self::owns_frame( $plan ) ) {
 			return $plan;
 		}
@@ -129,6 +131,32 @@ final class ThemeConverter {
 			);
 		}
 		ksort( $plan->templates );
+		return $plan;
+	}
+
+	/**
+	 * Builder items that become posts but keep the theme's plain single
+	 * design (e.g. Avada FAQs) get a template of their own when the
+	 * builder made a layout for posts, which would otherwise show them.
+	 *
+	 * @param TemplatePlan $plan Plan.
+	 */
+	private static function with_plain_items( TemplatePlan $plan ): TemplatePlan {
+		$posts       = $plan->templates['single-post'] ?? null;
+		$has_layout  = null !== $posts && ( null !== $posts['body'] || null !== $posts['title_bar'] );
+		$plain_types = $has_layout ? BuilderTypes::plain_templates() : array();
+		foreach ( $plain_types as $slug => $plain ) {
+			if ( isset( $plan->templates[ $slug ] ) ) {
+				continue;
+			}
+			$plan->templates[ $slug ] = array(
+				'slug'      => $slug,
+				'header'    => $posts['header'],
+				'footer'    => $posts['footer'],
+				'title_bar' => null,
+				'body'      => null,
+			);
+		}
 		return $plan;
 	}
 
@@ -383,8 +411,9 @@ final class ThemeConverter {
 	 */
 	private function plain( string $slug, array $template ): array {
 		$is_planned = null !== $template['body'] || null !== $template['title_bar'];
+		$design     = BuilderTypes::plain_templates()[ $slug ] ?? $slug;
 		foreach ( $is_planned ? array() : $this->adapters as $adapter ) {
-			$section = $adapter instanceof PlainTemplates ? $adapter->plain_template( $slug ) : null;
+			$section = $adapter instanceof PlainTemplates ? $adapter->plain_template( $design ) : null;
 			if ( null !== $section ) {
 				return $this->convert_post( $adapter, $section, 0 );
 			}

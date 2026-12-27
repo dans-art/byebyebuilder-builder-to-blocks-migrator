@@ -661,7 +661,7 @@ final class ThemeBuilders {
 	/**
 	 * One meta item, or null (dropped and reported).
 	 *
-	 * @param string     $item Item: author, date, modified, time or terms:{taxonomy}.
+	 * @param string     $item Item: author, date, modified, time, read_time or terms:{taxonomy}.
 	 * @param MapContext $ctx  Context.
 	 * @param string     $label Words in front ('' = none).
 	 * @param string     $format Date format ('' = the site's).
@@ -686,12 +686,27 @@ final class ThemeBuilders {
 				return $ctx->can_make( 'core/post-comments-link' ) ? $ctx->make( 'core/post-comments-link' ) : null;
 			case 'time':
 				return $ctx->make( 'core/post-date', array( 'format' => (string) get_option( 'time_format', 'H:i' ) ) );
+			case 'read_time':
+				return self::reading_time( $ctx );
 			case 'modified':
 				return self::labelled_item( $ctx->make( 'core/post-date', self::modified_attrs( $ctx ) + $date ), $label, $ctx );
 			default:
 				$ctx->drop( 'meta ' . $item );
 				return null;
 		}
+	}
+
+	/**
+	 * Reading time (core/post-time-to-read, WordPress 6.5+), or null (dropped).
+	 *
+	 * @param MapContext $ctx Context.
+	 */
+	private static function reading_time( MapContext $ctx ): ?Block {
+		if ( ! $ctx->can_make( 'core/post-time-to-read' ) ) {
+			$ctx->drop( 'meta read_time' );
+			return null;
+		}
+		return $ctx->make( 'core/post-time-to-read' );
 	}
 
 	/**
