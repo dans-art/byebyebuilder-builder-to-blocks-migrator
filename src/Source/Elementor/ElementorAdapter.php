@@ -1350,6 +1350,12 @@ final class ElementorAdapter implements SourceAdapter, VirtualParts {
 		if ( $width > 0 ) {
 			return $width;
 		}
+		// rem: the browser's root font size (16px).
+		$own    = is_array( $settings['width'] ?? null ) ? $settings['width'] : array();
+		$is_rem = 'rem' === ( $own['unit'] ?? '' ) && (float) ( $own['size'] ?? 0 ) > 0;
+		if ( $is_rem ) {
+			return (int) round( (float) $own['size'] * 16 );
+		}
 		$image_size = (string) ( $settings['image_size'] ?? 'full' );
 		$subsizes   = wp_get_registered_image_subsizes();
 		$size_width = (int) ( $subsizes[ $image_size ]['width'] ?? 0 );
@@ -1470,6 +1476,11 @@ final class ElementorAdapter implements SourceAdapter, VirtualParts {
 					'trailing_margin' => $space,
 				) : array() );
 			case 'image':
+				$is_comparison = ! isset( $settings['image'] ) && isset( $settings['image_upload_1'] );
+				if ( $is_comparison ) {
+					$settings['image'] = $settings['image_upload_1'];
+					return array( 'note' => 'before/after slider: shows its first image' ) + $this->image_props( $settings );
+				}
 				return $this->image_props( $settings );
 			case 'button':
 				return array(

@@ -252,6 +252,15 @@ final class BatchFixes2Test extends TestCase {
 		$this->assertStringContainsString( 'Home', $links );
 	}
 
+	public function test_avada_before_after_slider_shows_its_first_image(): void {
+		$post   = self::post( '[fusion_builder_container][fusion_builder_row][fusion_builder_column type="1_1"][fusion_image_before_after before_image="https://example.com/before.jpg" after_image="https://example.com/after.jpg" /][/fusion_builder_column][/fusion_builder_row][/fusion_builder_container]' );
+		$result = Converter::create( null, 'twentytwentyfive', true, array(), '7.2' )->convert( ( new AvadaAdapter() )->parse( $post ), $post );
+		$html   = ( new Serializer() )->serialize( $result->blocks );
+		$this->assertStringContainsString( 'wp:image', $html );
+		$this->assertStringContainsString( 'https://example.com/before.jpg', $html );
+		$this->assertStringNotContainsString( 'after.jpg', $html );
+	}
+
 	public function test_avada_events_list_becomes_a_query_loop_of_events(): void {
 		$post       = self::post( '[fusion_builder_container][fusion_builder_row][fusion_builder_column type="1_1"][fusion_events number_posts="2" columns="2" content_length="excerpt" /][/fusion_builder_column][/fusion_builder_row][/fusion_builder_container]' );
 		$registered = post_type_exists( 'tribe_events' );

@@ -435,4 +435,22 @@ final class ElementorWidgetsTest extends TestCase {
 		$open = self::convert( array( self::container( 'c2', array(), array( $band ) ) ) );
 		$this->assertStringNotContainsString( 'overflow: hidden;', $open->markup );
 	}
+
+	public function test_before_after_slider_shows_its_first_image(): void {
+		$result = self::convert(
+			array(
+				self::widget(
+					'ba1',
+					'wpr-before-after',
+					array(
+						'image_upload_1' => array( 'url' => 'https://example.com/after.jpg' ),
+						'image_upload_2' => array( 'url' => 'https://example.com/before.jpg' ),
+					)
+				),
+			)
+		);
+		$this->assertStringContainsString( 'https://example.com/after.jpg', $result->markup );
+		$this->assertStringNotContainsString( 'before.jpg', $result->markup );
+		$this->assertStringNotContainsString( 'wp:html', $result->markup );
+	}
 }

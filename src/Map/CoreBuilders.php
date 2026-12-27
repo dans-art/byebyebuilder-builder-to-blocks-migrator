@@ -2339,6 +2339,9 @@ final class CoreBuilders {
 		if ( empty( $attrs['id'] ) ) {
 			$ctx->note( 'image is not in the media library' );
 		}
+		if ( ! empty( $node->props['note'] ) ) {
+			$ctx->note( (string) $node->props['note'] );
+		}
 		$attrs     = $ctx->styled( $node, 'core/image', $attrs );
 		$no_float  = ! empty( $node->props['no_float'] );
 		$is_left   = $no_float && 'left' === ( $attrs['align'] ?? '' );

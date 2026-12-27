@@ -1103,6 +1103,14 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 					'edge_padding'    => $has_em ? '1em' : '',
 				);
 			case 'image':
+				if ( 'fusion_image_before_after' === $tag ) {
+					// The slider needs a script: its first image.
+					$first = array(
+						'image_id' => (string) ( $atts['before_image_id'] ?? '' ),
+						'alt'      => (string) ( $atts['before_alt'] ?? '' ),
+					);
+					return array( 'note' => 'before/after slider: shows its first image' ) + $this->image_props( $first, (string) ( $atts['before_image'] ?? '' ) );
+				}
 				// Avada floats an aligned image only outside flex columns, and then clears it.
 				return $this->image_props( $atts, $inner ) + array( 'no_float' => $this->in_flex );
 			case 'button':
