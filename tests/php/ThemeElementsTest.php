@@ -158,4 +158,41 @@ final class ThemeElementsTest extends TestCase {
 		$this->assertStringContainsString( 'img style=\\u0022height:2em;width:auto;max-width:none;vertical-align:middle\\u0022', $result->markup );
 		$this->assertStringContainsString( '"isTopLevelLink":true', $result->markup );
 	}
+
+	/**
+	 * A menu with a line between its links (Elementor's mega menu divider)
+	 * gets it as block custom CSS, in the middle of the space between links.
+	 */
+	public function test_menu_divider_between_links(): void {
+		$node   = new Node(
+			'theme_element',
+			new SourceInfo( 'elementor', 'mega-menu', 'm2' ),
+			array(
+				'kind'    => 'menu',
+				'gap'     => '32px',
+				'divider' => array(
+					'color'  => '#FEDC00',
+					'width'  => '',
+					'height' => '18px',
+					'style'  => '',
+				),
+				'items'   => array(
+					array(
+						'label' => 'Home',
+						'url'   => 'https://example.test/',
+					),
+					array(
+						'label' => 'About',
+						'url'   => 'https://example.test/about/',
+					),
+				),
+			)
+		);
+		$result = self::convert( array( $node ), '7.2' );
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertStringContainsString( '"blockGap":"32px"', $result->markup );
+		$this->assertStringContainsString( 'right:calc((32px + 2px) / -2);height:18px', $result->markup );
+		$this->assertStringContainsString( 'border-inline-start:2px solid #FEDC00', $result->markup );
+		$this->assertStringContainsString( '.is-menu-open .wp-block-navigation__container\\u003e.wp-block-navigation-item::after{content:none}', $result->markup );
+	}
 }

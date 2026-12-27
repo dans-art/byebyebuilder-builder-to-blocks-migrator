@@ -137,6 +137,7 @@ final class ElementorDefaults {
 			'icon_color' => 'primary',
 		),
 		'nav-menu'             => array( 'color_menu_item' => 'text' ),
+		'mega-menu'            => array( 'menu_divider_color' => 'text' ),
 		'divider'              => array( 'color' => 'secondary' ),
 		'icon-box'             => array(
 			'primary_color'     => 'primary',

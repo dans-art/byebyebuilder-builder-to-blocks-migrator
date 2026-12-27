@@ -124,8 +124,12 @@ final class ThemeBuilders {
 		$attrs          = $ctx->styled( $node, 'core/navigation', $attrs );
 		$icon_size      = $ctx->caps->has_feature( 'block_custom_css' ) ? (string) ( $props['icon_size'] ?? '' ) : '';
 		$attrs          = self::with_icon_size( $attrs, '.wp-block-navigation__responsive-container-open svg,& .wp-block-navigation__responsive-container-close svg', $icon_size );
-		$menu           = $ctx->make( 'core/navigation', $attrs, $inner );
-		$beside         = self::beside_menu( (array) ( $props['beside'] ?? array() ), $icon_color, $ctx, $icon_size );
+		$has_divider    = is_array( $props['divider'] ?? null ) && $ctx->caps->has_feature( 'block_custom_css' );
+		if ( $has_divider ) {
+			$attrs = self::with_divider( $attrs, (array) $props['divider'], $gap );
+		}
+		$menu   = $ctx->make( 'core/navigation', $attrs, $inner );
+		$beside = self::beside_menu( (array) ( $props['beside'] ?? array() ), $icon_color, $ctx, $icon_size );
 		if ( array() !== $beside ) {
 			$row  = array(
 				'style'  => array( 'spacing' => array( 'blockGap' => '10px' ) ),
@@ -171,6 +175,35 @@ final class ThemeBuilders {
 		$rule = '& ' . $selector . '{width:' . $size . ';height:' . $size . '}';
 
 		$attrs['style']['css'] = BlockCss::merge( (string) ( $attrs['style']['css'] ?? '' ), $rule );
+		return $attrs;
+	}
+
+	/**
+	 * A line between the links of the menu bar, in the middle of the space
+	 * between them (block custom CSS; core navigation has no divider). The
+	 * open mobile menu stacks its links and shows no lines.
+	 *
+	 * @param array<string, mixed> $attrs   Block attributes.
+	 * @param array<string, mixed> $divider color, width, height, style.
+	 * @param string               $gap     Space between the links ('' = the block's own).
+	 * @return array<string, mixed>
+	 */
+	private static function with_divider( array $attrs, array $divider, string $gap ): array {
+		$color  = (string) ( $divider['color'] ?? '' );
+		$width  = (string) ( $divider['width'] ?? '' );
+		$height = (string) ( $divider['height'] ?? '' );
+		$style  = (string) ( $divider['style'] ?? '' );
+		$space  = '' !== $gap ? $gap : 'var(--wp--style--block-gap,2em)';
+		$width  = '' !== $width ? $width : '2px';
+		$item   = '& .wp-block-navigation__container>.wp-block-navigation-item';
+		$rules  = $item . '{position:relative}'
+			. $item . ':not(:last-child)::after{content:"";position:absolute;top:50%;'
+			. 'right:calc((' . $space . ' + ' . $width . ') / -2);'
+			. 'height:' . ( '' !== $height ? $height : '35%' ) . ';transform:translateY(-50%);'
+			. 'border-inline-start:' . $width . ' ' . ( '' !== $style ? $style : 'solid' ) . ' ' . ( '' !== $color ? $color : 'currentColor' ) . '}'
+			. '& .is-menu-open .wp-block-navigation__container>.wp-block-navigation-item::after{content:none}';
+
+		$attrs['style']['css'] = BlockCss::merge( (string) ( $attrs['style']['css'] ?? '' ), $rules );
 		return $attrs;
 	}
 
