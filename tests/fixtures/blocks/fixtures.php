@@ -1922,6 +1922,27 @@ return array(
 			),
 		),
 	),
+	'responsive-custom-css'      => array(
+		'requires' => array( 'feature:responsive_css' ),
+		'blocks'   => array(
+			array(
+				'core/group',
+				array(
+					'style'  => array( '@mobile' => array( 'css' => '&{flex-wrap:wrap !important}' ) ),
+					'layout' => array(
+						'type'     => 'flex',
+						'flexWrap' => 'nowrap',
+					),
+				),
+				array( $p( 'Wraps on phones' ) ),
+			),
+			array(
+				'core/columns',
+				array( 'style' => array( '@tablet' => array( 'css' => '&.wp-block-columns { display: grid !important; }' ) ) ),
+				array( array( 'core/column', array(), array( $p( 'One' ) ) ), array( 'core/column', array(), array( $p( 'Two' ) ) ) ),
+			),
+		),
+	),
 	'responsive-paragraph'       => array(
 		'blocks' => array(
 			$p(

@@ -136,6 +136,7 @@ Yes, per site. Each site runs its own wizard.
 * Added: Elementor star ratings, slideshow backgrounds (first slide) and spacers with a background image.
 * Added: columns with the featured image as background keep it.
 * Added: Avada title lines, and search or cart icons beside a flyout menu button.
+* Fixed: blocks with custom CSS only for tablet or mobile no longer show “Attempt block recovery” in the editor on WordPress 7.2.
 * Fixed: Avada portfolio and blog grids with excluded categories, menu buttons, palette colors, logo width, post meta link color.
 * Fixed: image widths in vw, em and rem, overlapping columns, renamed Google Fonts.
 * Added: separators keep their thickness, Avada accordion icons keep their box, before/after sliders show their first image, the Avada events list becomes a list of the events.

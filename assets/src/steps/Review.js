@@ -5,6 +5,9 @@
  * Extensions (e.g. Pro's AI fixes) add panels below the summary with
  * the JS filter `byebyebuilder.reviewPanels`: a list of { id, component };
  * each component gets `runId`, `run` (the run data) and `reload`.
+ * They add columns to the converted posts with `byebyebuilder.reviewColumns`:
+ * a list of { field, width } (a DataViews field, a CSS width), given
+ * { runId }.
  */
 import {
 	Button,
@@ -387,6 +390,38 @@ const reviewPanels = () => {
 	return Array.isArray( panels ) ? panels : [];
 };
 
+/**
+ * Columns extensions add to the converted posts (`byebyebuilder.reviewColumns`).
+ *
+ * @param {number} runId Run.
+ * @return {Object} Fields, the columns shown and their widths.
+ */
+const tableColumns = ( runId ) => {
+	const added = applyFilters( 'byebyebuilder.reviewColumns', [], { runId } );
+	const columns = ( Array.isArray( added ) ? added : [] ).filter(
+		( column ) => column && column.field && column.field.id
+	);
+	const styles = { ...COLUMN_WIDTHS };
+	columns.forEach( ( column ) => {
+		styles[ column.field.id ] = { width: column.width || '12%' };
+	} );
+	if ( columns.length > 0 ) {
+		// The notes give way to the added columns.
+		styles.notes = { width: '28%' };
+	}
+	return {
+		fields: [ ...FIELDS, ...columns.map( ( column ) => column.field ) ],
+		shown: [
+			'post_type',
+			'status',
+			'elements',
+			'notes',
+			...columns.map( ( column ) => column.field.id ),
+		],
+		styles,
+	};
+};
+
 export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 	const [ data, setData ] = useState( null );
 	const [ error, setError ] = useState( '' );
@@ -395,6 +430,7 @@ export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 	const [ original, setOriginal ] = useState( null );
 	const [ confirm, setConfirm ] = useState( null );
 	const [ conflicts, setConflicts ] = useState( [] );
+	const columns = useMemo( () => tableColumns( runId ), [ runId ] );
 
 	const load = useCallback( () => {
 		get( `/runs/${ runId }` )
@@ -717,14 +753,14 @@ export default function Review( { runId, onRestart, onNext, typeNames = {} } ) {
 			) }
 			<Table
 				data={ items }
-				fields={ FIELDS }
+				fields={ columns.fields }
 				actions={ actions }
 				isLoading={ ! data }
 				initialView={ {
 					titleField: 'title',
-					fields: [ 'post_type', 'status', 'elements', 'notes' ],
+					fields: columns.shown,
 					// The title takes what the other columns and the actions leave.
-					layout: { styles: COLUMN_WIDTHS },
+					layout: { styles: columns.styles },
 				} }
 			/>
 			{ original && (

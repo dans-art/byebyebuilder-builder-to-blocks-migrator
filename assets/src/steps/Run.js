@@ -12,7 +12,7 @@ import {
 	__experimentalHStack as HStack,
 	__experimentalVStack as VStack,
 } from '@wordpress/components';
-import { useEffect, useRef, useState } from '@wordpress/element';
+import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { applyFilters } from '@wordpress/hooks';
 import { check } from '@wordpress/icons';
@@ -395,7 +395,9 @@ function FinaliseSummary( { run } ) {
 
 /**
  * Panels extensions add below the run checklist (`byebyebuilder.runPanels`),
- * e.g. Pro's AI phase that follows a convert run. Each gets `run`.
+ * e.g. Pro's AI phase that follows a convert run. Each gets `run` and
+ * `onHold( id, reason )`: a reason keeps the next step closed while the
+ * panel still works (shown above the button), '' opens it again.
  *
  * @return {Array<Object>} Panels with id and component.
  */
@@ -420,7 +422,19 @@ export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 	const [ data, setData ] = useState( null );
 	const [ error, setError ] = useState( '' );
 	const [ confirmCancel, setConfirmCancel ] = useState( false );
+	const [ holds, setHolds ] = useState( {} );
 	const busy = useRef( false );
+	const onHold = useCallback( ( id, reason ) => {
+		setHolds( ( current ) => {
+			const next = { ...current };
+			if ( reason ) {
+				next[ id ] = reason;
+			} else {
+				delete next[ id ];
+			}
+			return next;
+		} );
+	}, [] );
 
 	useEffect( () => {
 		let stopped = false;
@@ -492,10 +506,13 @@ export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 				'byebyebuilder-builder-to-blocks-migrator'
 			);
 	const settings = window.byebyebuilderSettings || {};
+	const holdReasons = Object.values( holds );
+	const isHeld = holdReasons.length > 0;
 	return (
 		<StepCard
 			onNext={ isFinished ? finishAction : undefined }
 			nextLabel={ finishLabel }
+			nextDisabled={ isHeld }
 			extraActions={
 				isRunning && (
 					<Button
@@ -522,7 +539,9 @@ export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 			{ run &&
 				runPanels().map( ( panel ) => {
 					const Panel = panel.component;
-					return <Panel key={ panel.id } run={ run } />;
+					return (
+						<Panel key={ panel.id } run={ run } onHold={ onHold } />
+					);
 				} ) }
 			{ isRunning && (
 				<p>
@@ -532,6 +551,13 @@ export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 					) }
 				</p>
 			) }
+			{ isFinished &&
+				isHeld &&
+				holdReasons.map( ( reason ) => (
+					<Notice key={ reason } status="info" isDismissible={ false }>
+						{ reason }
+					</Notice>
+				) ) }
 			{ isFinished && isFinaliseRun && (
 				<VStack spacing={ 2 }>
 					<FinaliseSummary run={ run } />
