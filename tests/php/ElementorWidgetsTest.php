@@ -483,17 +483,38 @@ final class ElementorWidgetsTest extends TestCase {
 		$this->assertStringContainsString( '<!-- wp:column {"width":"1.96%"} -->', $result->markup );
 	}
 
+	/**
+	 * Hands element custom CSS to the node as Pro does (an Elementor Pro setting).
+	 */
+	private static function with_element_css( callable $run ): mixed {
+		$css = static function ( \ByeByeBuilder\IR\Node $node ): \ByeByeBuilder\IR\Node {
+			$own = trim( (string) ( $node->raw['settings']['custom_css'] ?? '' ) );
+			if ( '' !== $own ) {
+				$node->styles->set_custom_css( trim( $node->styles->custom_css() . "\n" . $own ) );
+			}
+			return $node;
+		};
+		add_filter( 'byebyebuilder_ir_node', $css );
+		try {
+			return $run();
+		} finally {
+			remove_filter( 'byebyebuilder_ir_node', $css );
+		}
+	}
+
 	public function test_html_widget_with_own_css_keeps_a_box_around_its_html(): void {
-		$styled = self::convert(
-			array(
-				self::widget(
-					'h1',
-					'html',
-					array(
-						'html'       => '<a href="#">Time</a> <span>12:00</span>',
-						'custom_css' => 'selector *{text-align:center;}',
-					)
-				),
+		$styled = self::with_element_css(
+			static fn() => self::convert(
+				array(
+					self::widget(
+						'h1',
+						'html',
+						array(
+							'html'       => '<a href="#">Time</a> <span>12:00</span>',
+							'custom_css' => 'selector *{text-align:center;}',
+						)
+					),
+				)
 			)
 		);
 		$plain  = self::convert( array( self::widget( 'h2', 'html', array( 'html' => '<a href="#">Time</a>' ) ) ) );
@@ -502,17 +523,19 @@ final class ElementorWidgetsTest extends TestCase {
 	}
 
 	public function test_overlay_lies_over_a_background_image_from_custom_css(): void {
-		$result = self::convert(
-			array(
-				self::container(
-					'c1',
-					array(
-						'background_overlay_background' => 'classic',
-						'background_overlay_color'      => 'rgba(255, 255, 255, 0.42)',
-						'custom_css'                    => 'selector { background-color: #ffaa00; background-image: url("waves.svg"); } selector a { background-image: url("x.png"); }',
+		$result = self::with_element_css(
+			static fn() => self::convert(
+				array(
+					self::container(
+						'c1',
+						array(
+							'background_overlay_background' => 'classic',
+							'background_overlay_color' => 'rgba(255, 255, 255, 0.42)',
+							'custom_css'               => 'selector { background-color: #ffaa00; background-image: url("waves.svg"); } selector a { background-image: url("x.png"); }',
+						),
+						array( self::widget( 'h', 'heading', array( 'title' => 'Hi' ) ) )
 					),
-					array( self::widget( 'h', 'heading', array( 'title' => 'Hi' ) ) )
-				),
+				)
 			)
 		);
 		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
