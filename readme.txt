@@ -138,6 +138,9 @@ Yes, per site. Each site runs its own wizard.
 * Added: Avada title lines, and search or cart icons beside a flyout menu button.
 * Fixed: Avada portfolio and blog grids with excluded categories, menu buttons, palette colors, logo width, post meta link color.
 * Fixed: image widths in vw, em and rem, overlapping columns, renamed Google Fonts.
+* Added: separators keep their thickness, Avada accordion icons keep their box, before/after sliders show their first image, the Avada events list becomes a list of the events.
+* Fixed: synced patterns inside a box no longer stick out past the screen edge, rows that do not wrap keep their boxes on one line, Elementor logo widths in rem.
+* Fixed: photos beside a quote keep their width on WordPress 7.1 and later, and a builder overlay stays over a background image set in custom CSS.
 
 = 0.1.0 =
 * First release.

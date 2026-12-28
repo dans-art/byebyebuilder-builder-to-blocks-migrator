@@ -417,11 +417,43 @@ final class StyleMapper {
 		if ( '' === $block_css['css'] ) {
 			return;
 		}
+		$gradient = (string) ( $result->attrs['style']['background']['gradient'] ?? '' );
+		$layered  = '' !== $gradient ? self::under_overlay( $block_css['css'], $gradient ) : $block_css['css'];
+		if ( $layered !== $block_css['css'] ) {
+			// The overlay is written inline and would replace the CSS's own image.
+			unset( $result->attrs['style']['background']['gradient'] );
+			$block_css['css'] = $layered;
+		}
 		$result->set( array( 'style', 'css' ), $block_css['css'] );
 		$targets_builder = (bool) preg_match( '/[.#](elementor|fusion|awb)-/', $css );
 		if ( $targets_builder ) {
 			$result->note( 'custom CSS targets builder classes' );
 		}
+	}
+
+	/**
+	 * Block CSS whose own background image (on the block itself, not in a
+	 * nested rule) gets the overlay layer on top, as the builder lays its
+	 * overlay over the element's background; unchanged without one.
+	 *
+	 * @param string $css      Block CSS.
+	 * @param string $gradient Overlay layer, e.g. linear-gradient(...).
+	 */
+	private static function under_overlay( string $css, string $gradient ): string {
+		$found = preg_match_all( '/(?<=^|[;\s])background-image\s*:\s*([^;{}]+)/', $css, $matches, PREG_OFFSET_CAPTURE );
+		if ( ! $found ) {
+			return $css;
+		}
+		foreach ( array_reverse( $matches[1] ) as $match ) {
+			$offset   = (int) $match[1];
+			$before   = substr( $css, 0, $offset );
+			$is_own   = substr_count( $before, '{' ) === substr_count( $before, '}' );
+			$is_image = str_contains( (string) $match[0], 'url(' );
+			if ( $is_own && $is_image ) {
+				$css = substr_replace( $css, $gradient . ', ' . trim( (string) $match[0] ), $offset, strlen( (string) $match[0] ) );
+			}
+		}
+		return $css;
 	}
 
 	/**

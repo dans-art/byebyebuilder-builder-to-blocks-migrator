@@ -612,4 +612,22 @@ final class BatchFixes2Test extends TestCase {
 		$this->assertStringContainsString( 'width:13px;height:13px;padding:4.5px;font-size:13px;line-height:1;background-color:#3b4251;color:#ffffff', $html );
 		$this->assertStringContainsString( '{transform:none;background-color:#55a098}', $html );
 	}
+
+	public function test_photo_beside_a_quote_keeps_its_width_in_the_row(): void {
+		$item   = array(
+			'html'         => 'A long quote that would otherwise squeeze the photo beside it.',
+			'cite'         => 'Steve Anderson',
+			'image_url'    => 'https://example.test/steve.jpg',
+			'image_width'  => '188px',
+			'image_radius' => '0px',
+			'image_place'  => 'left',
+		);
+		$node   = new \ByeByeBuilder\IR\Node( 'quote', new \ByeByeBuilder\IR\SourceInfo( 'elementor', 'testimonial', 'q1' ), array( 'items' => array( $item ) ) );
+		$doc    = new \ByeByeBuilder\IR\Document( 0, 'elementor', '3.30', array( $node ), array() );
+		$post   = self::post( '' );
+		$now    = ( new Serializer() )->serialize( Converter::create( null, 'twentytwentyfive', true, array(), '7.2' )->convert( $doc, $post )->blocks );
+		$before = ( new Serializer() )->serialize( Converter::create( null, 'twentytwentyfive', true, array(), '7.0' )->convert( $doc, $post )->blocks );
+		$this->assertStringContainsString( '"selfStretch":"fixedNoShrink","flexSize":"188px"', $now, 'since 7.1 "fixed" may shrink' );
+		$this->assertStringContainsString( '"selfStretch":"fixed","flexSize":"188px"', $before );
+	}
 }

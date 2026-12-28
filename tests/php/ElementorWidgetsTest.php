@@ -482,4 +482,42 @@ final class ElementorWidgetsTest extends TestCase {
 		$this->assertSame( 1, substr_count( $result->markup, '<!-- wp:columns' ), 'one line, as the builder shrinks the boxes' );
 		$this->assertStringContainsString( '<!-- wp:column {"width":"1.96%"} -->', $result->markup );
 	}
+
+	public function test_html_widget_with_own_css_keeps_a_box_around_its_html(): void {
+		$styled = self::convert(
+			array(
+				self::widget(
+					'h1',
+					'html',
+					array(
+						'html'       => '<a href="#">Time</a> <span>12:00</span>',
+						'custom_css' => 'selector *{text-align:center;}',
+					)
+				),
+			)
+		);
+		$plain  = self::convert( array( self::widget( 'h2', 'html', array( 'html' => '<a href="#">Time</a>' ) ) ) );
+		$this->assertStringContainsString( '<div><a href="#">Time</a> <span>12:00</span></div>', $styled->markup, 'the box `selector *` styles in Elementor' );
+		$this->assertStringNotContainsString( '<div><a', $plain->markup );
+	}
+
+	public function test_overlay_lies_over_a_background_image_from_custom_css(): void {
+		$result = self::convert(
+			array(
+				self::container(
+					'c1',
+					array(
+						'background_overlay_background' => 'classic',
+						'background_overlay_color'      => 'rgba(255, 255, 255, 0.42)',
+						'custom_css'                    => 'selector { background-color: #ffaa00; background-image: url("waves.svg"); } selector a { background-image: url("x.png"); }',
+					),
+					array( self::widget( 'h', 'heading', array( 'title' => 'Hi' ) ) )
+				),
+			)
+		);
+		$this->assertTrue( $result->is_valid(), implode( '; ', $result->errors ) );
+		$this->assertStringContainsString( 'background-image: linear-gradient(rgba(255, 255, 255, 0.21), rgba(255, 255, 255, 0.21)), url(\\u0022waves.svg\\u0022)', $result->markup, 'the inline overlay would replace the image' );
+		$this->assertStringNotContainsString( '"gradient":"linear-gradient', $result->markup );
+		$this->assertStringContainsString( '\\u0026 a {background-image: url(\\u0022x.png\\u0022);}', $result->markup, 'nested rules keep their own image' );
+	}
 }

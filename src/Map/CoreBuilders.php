@@ -3199,7 +3199,7 @@ final class CoreBuilders {
 			);
 			if ( '' !== $size ) {
 				$box['style']['layout'] = array(
-					'selfStretch' => 'fixed',
+					'selfStretch' => self::fixed( $ctx ),
 					'flexSize'    => $size,
 				);
 			}
@@ -3494,7 +3494,7 @@ final class CoreBuilders {
 			if ( $is_part ) {
 				$image['width'] = $image_width;
 			}
-			$picture = $ctx->make( 'core/image', $side ? self::sized( $image, $image_width ) : $image );
+			$picture = $ctx->make( 'core/image', $side ? self::sized( $image, $image_width, $ctx ) : $image );
 			$aside   = $side ? $picture : null;
 			$inner   = $side ? array() : array( $picture );
 		}
@@ -3595,16 +3595,27 @@ final class CoreBuilders {
 	 *
 	 * @param array<string, mixed> $image Image attributes.
 	 * @param string               $width Share, e.g. 30%.
+	 * @param MapContext           $ctx   Context.
 	 * @return array<string, mixed>
 	 */
-	private static function sized( array $image, string $width ): array {
+	private static function sized( array $image, string $width, MapContext $ctx ): array {
 		if ( '' !== $width ) {
 			$image['style']['layout'] = array(
-				'selfStretch' => 'fixed',
+				'selfStretch' => self::fixed( $ctx ),
 				'flexSize'    => $width,
 			);
 		}
 		return $image;
+	}
+
+	/**
+	 * Width setting of a picture that keeps its width in a row: since
+	 * WordPress 7.1 `fixed` may shrink (“at most”), `fixedNoShrink` does not.
+	 *
+	 * @param MapContext $ctx Context.
+	 */
+	private static function fixed( MapContext $ctx ): string {
+		return $ctx->caps->has_feature( 'flex_fixed_no_shrink' ) ? 'fixedNoShrink' : 'fixed';
 	}
 
 	/**
@@ -3883,6 +3894,12 @@ final class CoreBuilders {
 				$ctx->note( 'HTML filtered (no unfiltered_html)' );
 			}
 			$html = $clean;
+		}
+		$is_elementor = 'elementor' === $node->source->builder;
+		$has_own_css  = '' !== $node->styles->custom_css();
+		if ( $is_elementor && $has_own_css ) {
+			// Elementor puts the HTML in a box of its own, which `selector *` rules style too (e.g. text-align).
+			$html = '<div>' . $html . '</div>';
 		}
 		$block  = $ctx->make( 'core/html', array( 'content' => $html ) );
 		$frames = array_filter( (array) ( $node->props['frame_heights'] ?? array() ) );
