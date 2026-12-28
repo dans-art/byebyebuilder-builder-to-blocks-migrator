@@ -4,7 +4,7 @@ Tags: blocks, migration, page builder, elementor, avada
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 0.1.0
+Stable tag: 0.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -130,10 +130,37 @@ Yes, per site. Each site runs its own wizard.
 
 == Changelog ==
 
+= 0.2.0 =
+* Added: Hello Elementor's own header and footer become template parts.
+* Added: Avada highlights, drop caps and tooltips inside text, flip boxes, Google Maps (or a privacy notice when maps are blocked until consent).
+* Added: Elementor star ratings, slideshow backgrounds (first slide) and spacers with a background image.
+* Added: columns with the featured image as background keep it.
+* Added: Avada title lines, and search or cart icons beside a flyout menu button.
+* Fixed: blocks with custom CSS only for tablet or mobile no longer show “Attempt block recovery” in the editor on WordPress 7.2.
+* Fixed: images with a width in vw, em or rem keep their maximum width.
+* Fixed: an overlay stays over background images from custom CSS on phones and tablets, and where the CSS removes the image.
+* Fixed: hidden titles with a line and hidden menus with icons beside them hide the line and the icons too.
+* Fixed: post lists that leave out categories or tags keep doing so (kept as HTML where WordPress cannot), and keep them next to the categories of former portfolio items.
+* Fixed: an Avada FAQ whose answer shows the FAQ again no longer converts endlessly.
+* Fixed: Elementor star ratings keep their class and anchor, and unmarked stars are grey as in Elementor.
+* Fixed: Hello Elementor's menu keeps its font settings.
+* Fixed: columns with the featured image as background keep the place of their content and add no padding of their own.
+* Fixed: saved templates that pages use are listed in the WP-CLI preview, name no old theme for their template parts, and are reported when a draft of the same name blocks them.
+* Fixed: the cleanup CSV no longer lets a spreadsheet read a title as a formula.
+* Fixed: Avada portfolio and blog grids with excluded categories, menu buttons, palette colors, logo width, post meta link color.
+* Fixed: image widths in vw, em and rem, overlapping columns, renamed Google Fonts.
+* Added: separators keep their thickness, Avada accordion icons keep their box, before/after sliders show their first image, the Avada events list becomes a list of the events.
+* Fixed: synced patterns inside a box no longer stick out past the screen edge, rows that do not wrap keep their boxes on one line, Elementor logo widths in rem.
+* Fixed: photos beside a quote keep their width on WordPress 7.1 and later, and a builder overlay stays over a background image set in custom CSS.
+* Fixed: templates made in the template editor that pages use as their own template go along to the new theme, and converted templates are no longer skipped when the old theme has one of the same name.
+
 = 0.1.0 =
 * First release.
 
 == Upgrade Notice ==
+
+= 0.2.0 =
+More Avada and Elementor elements convert, and Hello Elementor headers and footers are kept.
 
 = 0.1.0 =
 First release.

@@ -1067,7 +1067,7 @@ final class CoreBuilders {
 					// A container pads itself: its percentages are of the row already.
 					'outer_padding' => true,
 					'row_px'        => str_ends_with( (string) ( $node->props['content_size'] ?? '' ), 'px' ) ? (float) $node->props['content_size'] : self::ROW,
-				) + $width + $gaps + array_intersect_key( $child->props, array_flip( array( 'className', 'anchor' ) ) ),
+				) + $width + $gaps + array_intersect_key( $child->props, array_flip( array( 'className', 'anchor', 'z_index' ) ) ),
 				$styles,
 				$child->visibility,
 				$content,
@@ -1077,6 +1077,10 @@ final class CoreBuilders {
 			if ( $margins['right'] > 0 ) {
 				$columns[] = self::spacer_column( $child, 'right', $margins['right'] );
 			}
+		}
+		$keeps_line = 'wrap' !== ( $node->props['wrap'] ?? '' );
+		if ( $keeps_line ) {
+			$columns = self::fitted( $columns );
 		}
 		$props = array_intersect_key( $node->props, array_flip( array( 'gap_tablet', 'gap_mobile', 'flip_tablet', 'flip_mobile' ) ) );
 		$gap   = (string) ( $node->props['gap'] ?? '' );
@@ -1364,6 +1368,31 @@ final class CoreBuilders {
 		}
 		$source = new SourceInfo( $child->source->builder, $child->source->element, $child->source->id . '-content', $child->source->version );
 		return array( new Node( 'container', $source, $props, $inner, children: $child->children, path: $child->path . '/content' ) );
+	}
+
+	/**
+	 * Columns of a row that does not wrap, narrowed to fit one line: the
+	 * builder shrinks boxes whose widths and side margins add up to more
+	 * than the row (only percent widths; others are left alone).
+	 *
+	 * @param array<int, Node> $columns Columns, margin columns included.
+	 * @return array<int, Node>
+	 */
+	private static function fitted( array $columns ): array {
+		$widths     = array_map( static fn( Node $column ): string => (string) ( $column->props['width'] ?? '' ), $columns );
+		$all_shares = array() !== $widths && array() === array_filter( $widths, static fn( string $width ): bool => 1 !== preg_match( '/^\d+(\.\d+)?%$/', $width ) );
+		$total      = array_sum( array_map( 'floatval', $widths ) );
+		$is_over    = $total > 100.5;
+		if ( ! $all_shares || ! $is_over ) {
+			return $columns;
+		}
+		$fitted = array();
+		foreach ( $columns as $column ) {
+			$props          = $column->props;
+			$props['width'] = round( (float) $props['width'] * 100 / $total, 2 ) . '%';
+			$fitted[]       = new Node( $column->type, $column->source, $props, $column->styles, $column->visibility, $column->children, $column->raw, $column->path );
+		}
+		return $fitted;
 	}
 
 	/**
@@ -1897,6 +1926,46 @@ final class CoreBuilders {
 	}
 
 	/**
+	 * The featured image behind a column's content: a cover as high as the
+	 * column, with the column's rounded corners and its overlay. The column
+	 * keeps its padding; the cover adds none of its own.
+	 *
+	 * @param Node                 $node  Column.
+	 * @param array<string, mixed> $attrs The column's attributes.
+	 * @param MapContext           $ctx   Context.
+	 * @param string               $place Where the content stands: top, center, bottom ('' = the cover's middle).
+	 */
+	private static function column_cover( Node $node, array $attrs, MapContext $ctx, string $place = '' ): Block {
+		$base     = $node->styles->get( 'base' );
+		$cover    = array(
+			'useFeaturedImage' => true,
+			'dimRatio'         => 0,
+			'isDark'           => false,
+			'minHeight'        => 100,
+			'minHeightUnit'    => '%',
+			'layout'           => array( 'type' => 'default' ),
+			'style'            => array(
+				'color'   => array( 'text' => 'inherit' ),
+				'spacing' => array( 'padding' => array_fill_keys( array( 'top', 'right', 'bottom', 'left' ), '0px' ) ),
+			),
+		);
+		$position = match ( $place ) {
+			'top'    => 'top center',
+			'bottom' => 'bottom center',
+			default  => '',
+		};
+		if ( '' !== $position ) {
+			$cover['contentPosition'] = $position;
+		}
+		$cover  = array_merge( $cover, self::cover_overlay( (string) ( $base['background.gradient'] ?? '' ) ) );
+		$radius = $attrs['style']['border']['radius'] ?? null;
+		if ( null !== $radius ) {
+			$cover['style']['border']['radius'] = $radius;
+		}
+		return $ctx->make( 'core/cover', $cover, $ctx->children( $node ) );
+	}
+
+	/**
 	 * A lone full-width column, converted as a plain container.
 	 *
 	 * @param Node $column Column node.
@@ -1905,7 +1974,7 @@ final class CoreBuilders {
 		return new Node(
 			'container',
 			$column->source,
-			array( 'layout' => 'legacy' ) + array_intersect_key( $column->props, array_flip( array( 'className', 'anchor', 'featured_background' ) ) ),
+			array( 'layout' => 'legacy' ) + array_intersect_key( $column->props, array_flip( array( 'className', 'anchor', 'featured_background', 'picture_ratio' ) ) ),
 			$column->styles,
 			$column->visibility,
 			$column->children,
@@ -1950,7 +2019,21 @@ final class CoreBuilders {
 		if ( isset( $attrs['width'] ) ) {
 			$attrs['width'] = self::width_inside( (string) $attrs['width'], $node, $pads_wrapper ? $width / 100 : 1.0 );
 		}
-		$attrs = self::picture_height( $node, $attrs, $ctx );
+		$attrs   = self::picture_height( $node, $attrs, $ctx );
+		$z_index = (string) ( $node->props['z_index'] ?? '' );
+		$stacks  = '' !== $z_index && $ctx->caps->has_feature( 'block_custom_css' );
+		if ( $stacks ) {
+			// Above the next column where it reaches into it.
+			$attrs['style']['css'] = trim( (string) ( $attrs['style']['css'] ?? '' ) . ' & { z-index: ' . $z_index . '; }' );
+		}
+		$has_featured = ! empty( $node->props['featured_background'] );
+		if ( $has_featured ) {
+			// The content keeps its place in the column; the image fills the whole column, which stretches to its row.
+			$own_place                  = (string) ( $node->props['inner_valign'] ?? '' );
+			$content_place              = '' !== $own_place ? $own_place : (string) ( $attrs['verticalAlignment'] ?? '' );
+			$attrs['verticalAlignment'] = 'stretch';
+			return array( $ctx->make( 'core/column', $attrs, array( self::column_cover( $node, $attrs, $ctx, $content_place ) ) ) );
+		}
 		$inner = $ctx->children( $node );
 		$place = (string) ( $node->props['inner_valign'] ?? '' );
 		if ( '' !== $place && array() !== $inner ) {
@@ -2051,7 +2134,80 @@ final class CoreBuilders {
 			'level'   => max( 1, min( 6, $level ) ),
 		);
 		$attrs   = self::with_link_color( $node, $ctx->styled( $node, $block, $attrs ) );
+		$line    = (array) ( $node->props['title_line'] ?? array() );
+		if ( array() !== $line ) {
+			return self::lined_title( $block, $attrs, $line, $ctx );
+		}
 		return array( $ctx->make( $block, $attrs ) );
+	}
+
+	/**
+	 * A title with a line: under it (a bottom border), or beside it (a row
+	 * of the title and boxes with a border that fill the rest of the width:
+	 * on both sides of a centered title, else on the open side).
+	 *
+	 * @param string               $block Heading block name.
+	 * @param array<string, mixed> $attrs Its attributes.
+	 * @param array<string, mixed> $line  Kind (single, double, underline), style, color, align.
+	 * @param MapContext           $ctx   Context.
+	 * @return array<int, Block>
+	 */
+	private static function lined_title( string $block, array $attrs, array $line, MapContext $ctx ): array {
+		$border = array(
+			'width' => '1px',
+			'style' => (string) ( $line['style'] ?? 'solid' ),
+			'color' => (string) ( $line['color'] ?? '' ),
+		);
+		$border = array_filter( $border );
+		if ( 'underline' === ( $line['kind'] ?? '' ) ) {
+			$attrs['style']['border']['bottom']             = $border;
+			$attrs['style']['spacing']['padding']['bottom'] = '0.5em';
+			return array( $ctx->make( $block, $attrs ) );
+		}
+		$is_double = 'double' === ( $line['kind'] ?? '' );
+		$rule      = array(
+			'style' => array(
+				'border' => $is_double ? array(
+					'top'    => $border,
+					'bottom' => $border,
+				) : array( 'top' => $border ),
+				'layout' => array( 'selfStretch' => 'fill' ),
+			),
+		);
+		if ( $is_double ) {
+			$rule['style']['dimensions']['minHeight'] = '6px';
+		}
+		// The row keeps the title's outer space; the title itself sits tight in it.
+		$row    = array(
+			'layout' => array(
+				'type'              => 'flex',
+				'flexWrap'          => 'nowrap',
+				'verticalAlignment' => 'center',
+			),
+			'style'  => array( 'spacing' => array( 'blockGap' => '1em' ) ),
+		);
+		$margin = $attrs['style']['spacing']['margin'] ?? null;
+		if ( null !== $margin ) {
+			$row['style']['spacing']['margin'] = $margin;
+			unset( $attrs['style']['spacing']['margin'] );
+		}
+		// Hidden together: the lines belong to the title.
+		$visibility = $attrs['metadata']['blockVisibility'] ?? null;
+		if ( null !== $visibility ) {
+			$row['metadata']['blockVisibility'] = $visibility;
+			unset( $attrs['metadata']['blockVisibility'] );
+		}
+		if ( array() === ( $attrs['metadata'] ?? null ) ) {
+			unset( $attrs['metadata'] );
+		}
+		$align = (string) ( $line['align'] ?? 'left' );
+		$title = $ctx->make( $block, $attrs );
+		$items = match ( $align ) {
+			'center' => array( $ctx->make( 'core/group', $rule ), $title, $ctx->make( 'core/group', $rule ) ),
+			'right'  => array( $ctx->make( 'core/group', $rule ), $title ),
+			default  => array( $title, $ctx->make( 'core/group', $rule ) ),
+		};
+		return array( $ctx->make( 'core/group', $row, $items ) );
 	}
 
 	/**
@@ -2085,6 +2241,8 @@ final class CoreBuilders {
 		$text_gap = (string) ( $node->props['text_gap'] ?? '' );
 		$is_long  = count( $blocks ) > 1 && '' !== $text_gap;
 		$blocks   = self::trailing_margin( $blocks, (string) ( $node->props['trailing_margin'] ?? '' ), $ctx );
+		$blocks   = self::leading_margin( $blocks, (string) ( $node->props['leading_margin'] ?? '' ), $ctx );
+		$blocks   = self::edge_padding( $blocks, (string) ( $node->props['edge_padding'] ?? '' ), $ctx );
 		if ( self::is_plain( $node ) && ! $is_long ) {
 			return $blocks;
 		}
@@ -2164,6 +2322,62 @@ final class CoreBuilders {
 	}
 
 	/**
+	 * Space the builder keeps above a text element's first paragraph (e.g. the
+	 * browser's 1em outside Avada's post content), as its top margin.
+	 *
+	 * @param array<int, Block> $blocks Blocks of the text.
+	 * @param string            $margin Margin ('' for none).
+	 * @param MapContext        $ctx    Context.
+	 * @return array<int, Block>
+	 */
+	private static function leading_margin( array $blocks, string $margin, MapContext $ctx ): array {
+		$first        = reset( $blocks );
+		$is_paragraph = $first instanceof Block && 'core/paragraph' === $first->name;
+		if ( '' === $margin || ! $is_paragraph ) {
+			return $blocks;
+		}
+		$input   = $first->input;
+		$has_own = isset( $input['style']['spacing']['margin']['top'] );
+		if ( $has_own ) {
+			return $blocks;
+		}
+		$input['style']['spacing']['margin']['top'] = $margin;
+		$blocks[0]                                  = $ctx->make( $first->name, $input, $first->inner_blocks );
+		return $blocks;
+	}
+
+	/**
+	 * Space above the first and below the last paragraph of a text that the
+	 * builder keeps from collapsing (margins in a flex column), as padding.
+	 *
+	 * @param array<int, Block> $blocks Blocks of the text.
+	 * @param string            $space  Space ('' for none).
+	 * @param MapContext        $ctx    Context.
+	 * @return array<int, Block>
+	 */
+	private static function edge_padding( array $blocks, string $space, MapContext $ctx ): array {
+		if ( '' === $space || array() === $blocks ) {
+			return $blocks;
+		}
+		$ends = array(
+			'top'    => array_key_first( $blocks ),
+			'bottom' => array_key_last( $blocks ),
+		);
+		foreach ( $ends as $side => $index ) {
+			$block        = $blocks[ $index ];
+			$is_paragraph = 'core/paragraph' === $block->name;
+			$input        = $block->input;
+			$has_own      = isset( $input['style']['spacing']['padding'][ $side ] );
+			if ( ! $is_paragraph || $has_own ) {
+				continue;
+			}
+			$input['style']['spacing']['padding'][ $side ] = $space;
+			$blocks[ $index ]                              = $ctx->make( $block->name, $input, $block->inner_blocks );
+		}
+		return $blocks;
+	}
+
+	/**
 	 * Image → core/image.
 	 *
 	 * @param Node       $node Node.
@@ -2178,8 +2392,17 @@ final class CoreBuilders {
 		if ( empty( $attrs['id'] ) ) {
 			$ctx->note( 'image is not in the media library' );
 		}
+		if ( ! empty( $node->props['note'] ) ) {
+			$ctx->note( (string) $node->props['note'] );
+		}
 		$attrs     = $ctx->styled( $node, 'core/image', $attrs );
-		$is_placed = ! empty( $node->props['no_float'] ) && 'right' === ( $attrs['align'] ?? '' );
+		$no_float  = ! empty( $node->props['no_float'] );
+		$is_left   = $no_float && 'left' === ( $attrs['align'] ?? '' );
+		$is_placed = $no_float && 'right' === ( $attrs['align'] ?? '' );
+		if ( $is_left ) {
+			// On the left by itself; core's left-aligned images have the text around them.
+			unset( $attrs['align'] );
+		}
 		if ( ! $is_placed ) {
 			return array( $ctx->make( 'core/image', $attrs ) );
 		}
@@ -2526,6 +2749,14 @@ final class CoreBuilders {
 		if ( ! $is_short && array() !== $margin ) {
 			$attrs['style']['spacing']['margin'] = $margin;
 		}
+		$thickness = (string) ( $props['thickness'] ?? '' );
+		$is_px     = (bool) preg_match( '/^\d+(\.\d+)?px$/', $thickness ) && (float) $thickness > 1;
+		$has_color = '' !== (string) ( $props['color'] ?? '' );
+		$is_thick  = $is_px && $has_color && $ctx->caps->has_feature( 'block_custom_css' );
+		if ( $is_thick ) {
+			// Core draws a line with a color as its height (1px); a thicker line has the builder's height.
+			$attrs['style']['css'] = BlockCss::merge( (string) ( $attrs['style']['css'] ?? '' ), '& { height:' . $thickness . ';border-width:0; }' );
+		}
 		$attrs = $ctx->styled( $node, 'core/separator', $attrs );
 		$line  = $ctx->make( 'core/separator', $attrs );
 		if ( ! $is_short ) {
@@ -2561,6 +2792,18 @@ final class CoreBuilders {
 		if ( $is_share ) {
 			$attrs = array(
 				'style'  => array( 'spacing' => array( 'padding' => array( 'top' => $height ) ) ),
+				'layout' => array( 'type' => 'default' ),
+			);
+			return array( $ctx->make( 'core/group', $ctx->styled( $node, 'core/group', $attrs ) ) );
+		}
+		// A spacer with a background (an image area): a group keeps the background, the height becomes its minimum.
+		$base           = $node->styles->get( 'base' );
+		$has_image      = '' !== (string) ( $base['background.image'] ?? '' );
+		$has_color      = '' !== (string) ( $base['color.background'] ?? '' );
+		$has_background = $has_image || $has_color;
+		if ( $has_background ) {
+			$attrs = array(
+				'style'  => array( 'dimensions' => array( 'minHeight' => '' !== $height ? $height : '50px' ) ),
 				'layout' => array( 'type' => 'default' ),
 			);
 			return array( $ctx->make( 'core/group', $ctx->styled( $node, 'core/group', $attrs ) ) );
@@ -2601,7 +2844,21 @@ final class CoreBuilders {
 			'className'        => 'wp-embed-aspect-16-9 wp-has-aspect-ratio',
 		);
 		$attrs = $ctx->styled( $node, 'core/embed', $attrs );
-		return array( $ctx->make( 'core/embed', $attrs ) );
+		$embed = $ctx->make( 'core/embed', $attrs );
+		$width = (string) ( $node->props['max_width'] ?? '' );
+		if ( 1 !== preg_match( '/^\d+(\.\d+)?px$/', $width ) ) {
+			return array( $embed );
+		}
+		// The embed block has no width: a group with that content width holds it.
+		$layout = array(
+			'type'        => 'constrained',
+			'contentSize' => $width,
+		);
+		$side   = (string) ( $node->props['align'] ?? '' );
+		if ( in_array( $side, array( 'left', 'right' ), true ) ) {
+			$layout['justifyContent'] = $side;
+		}
+		return array( $ctx->make( 'core/group', array( 'layout' => $layout ), array( $embed ) ) );
 	}
 
 	/**
@@ -2824,7 +3081,32 @@ final class CoreBuilders {
 		$parts['panel']   = self::part_styles( $node, 'core/accordion-panel', $panel, array(), $ctx );
 
 		$parts['accordion']['style']['spacing']['blockGap'] = (string) ( $look['gap'] ?? '0px' );
+		$box       = (array) ( $look['icon_box'] ?? array() );
+		$has_box   = array() !== $box && empty( $look['no_icon'] );
+		$can_style = $ctx->caps->has_feature( 'block_custom_css' );
+		if ( $has_box && $can_style ) {
+			$parts['accordion']['style']['css'] = self::icon_box_css( $box );
+		}
 		return $parts;
+	}
+
+	/**
+	 * Block custom CSS for a box around the accordion icons (core has no
+	 * setting for it): the box color, the icon color and size, and the box
+	 * color of an open item.
+	 *
+	 * @param array<string, string> $box background, color, size, active.
+	 */
+	private static function icon_box_css( array $box ): string {
+		$icon   = '.wp-block-accordion-heading__toggle-icon';
+		$size   = (string) ( $box['size'] ?? '13px' );
+		$color  = (string) ( $box['color'] ?? '' );
+		$active = (string) ( $box['active'] ?? '' );
+		$css    = '& ' . $icon . '{box-sizing:content-box;width:' . $size . ';height:' . $size . ';padding:4.5px;font-size:' . $size . ';line-height:1;'
+			. 'background-color:' . (string) $box['background'] . ( '' !== $color ? ';color:' . $color : '' ) . '}';
+		// Core turns the icon of an open item; the box stays upright.
+		$css .= '& .is-open>.wp-block-accordion-heading ' . $icon . '{transform:none' . ( '' !== $active ? ';background-color:' . $active : '' ) . '}';
+		return $css;
 	}
 
 	/**
@@ -2941,7 +3223,7 @@ final class CoreBuilders {
 			);
 			if ( '' !== $size ) {
 				$box['style']['layout'] = array(
-					'selfStretch' => 'fixed',
+					'selfStretch' => self::fixed( $ctx ),
 					'flexSize'    => $size,
 				);
 			}
@@ -3236,7 +3518,7 @@ final class CoreBuilders {
 			if ( $is_part ) {
 				$image['width'] = $image_width;
 			}
-			$picture = $ctx->make( 'core/image', $side ? self::sized( $image, $image_width ) : $image );
+			$picture = $ctx->make( 'core/image', $side ? self::sized( $image, $image_width, $ctx ) : $image );
 			$aside   = $side ? $picture : null;
 			$inner   = $side ? array() : array( $picture );
 		}
@@ -3337,16 +3619,27 @@ final class CoreBuilders {
 	 *
 	 * @param array<string, mixed> $image Image attributes.
 	 * @param string               $width Share, e.g. 30%.
+	 * @param MapContext           $ctx   Context.
 	 * @return array<string, mixed>
 	 */
-	private static function sized( array $image, string $width ): array {
+	private static function sized( array $image, string $width, MapContext $ctx ): array {
 		if ( '' !== $width ) {
 			$image['style']['layout'] = array(
-				'selfStretch' => 'fixed',
+				'selfStretch' => self::fixed( $ctx ),
 				'flexSize'    => $width,
 			);
 		}
 		return $image;
+	}
+
+	/**
+	 * Width setting of a picture that keeps its width in a row: since
+	 * WordPress 7.1 `fixed` may shrink (“at most”), `fixedNoShrink` does not.
+	 *
+	 * @param MapContext $ctx Context.
+	 */
+	private static function fixed( MapContext $ctx ): string {
+		return $ctx->caps->has_feature( 'flex_fixed_no_shrink' ) ? 'fixedNoShrink' : 'fixed';
 	}
 
 	/**
@@ -3564,6 +3857,16 @@ final class CoreBuilders {
 	public static function post_grid( Node $node, MapContext $ctx ): array {
 		$props    = $node->props;
 		$template = array();
+		// A list of one plugin's posts shows nothing without that plugin, not other posts.
+		$post_type  = (string) ( $props['query']['post_type'] ?? '' );
+		$is_missing = ! empty( $props['own_type'] ) && ! post_type_exists( $post_type );
+		if ( $is_missing ) {
+			$ctx->note( 'list of ' . $post_type . ' left out: the post type is not registered' );
+			return array();
+		}
+		if ( ! empty( $props['note'] ) ) {
+			$ctx->note( (string) $props['note'] );
+		}
 		if ( ! empty( $props['image'] ) ) {
 			$template[] = $ctx->make( 'core/post-featured-image', array( 'isLink' => true ) );
 		}
@@ -3616,6 +3919,12 @@ final class CoreBuilders {
 			}
 			$html = $clean;
 		}
+		$is_elementor = 'elementor' === $node->source->builder;
+		$has_own_css  = '' !== $node->styles->custom_css();
+		if ( $is_elementor && $has_own_css ) {
+			// Elementor puts the HTML in a box of its own, which `selector *` rules style too (e.g. text-align).
+			$html = '<div>' . $html . '</div>';
+		}
 		$block  = $ctx->make( 'core/html', array( 'content' => $html ) );
 		$frames = array_filter( (array) ( $node->props['frame_heights'] ?? array() ) );
 		if ( array() === $frames ) {
@@ -3666,7 +3975,15 @@ final class CoreBuilders {
 		if ( $pattern <= 0 ) {
 			return $ctx->fallback( $node, 'pattern not converted' );
 		}
-		return array( $ctx->make( 'core/block', array( 'ref' => $pattern ) ) );
+		$reference    = $ctx->make( 'core/block', array( 'ref' => $pattern ) );
+		$is_top_level = ! str_contains( $node->path, '/' );
+		if ( $is_top_level ) {
+			return array( $reference );
+		}
+		// Inside a box: the pattern's full-width sections fill the box. In a
+		// constrained box core pulls them out by the page padding (past the
+		// screen edge when the box has padding of its own); a plain group does not.
+		return array( $ctx->make( 'core/group', array( 'layout' => array( 'type' => 'default' ) ), array( $reference ) ) );
 	}
 
 	/**

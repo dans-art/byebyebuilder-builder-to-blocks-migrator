@@ -143,11 +143,11 @@ final class AvadaGlobals {
 		if ( $is_var ) {
 			return $this->variable( $var[1], $var[2] ?? '' ) ?? $value;
 		}
-		$is_plain_hsla = preg_match( '/^hsla\(\s*var\(--awb-(color\d+)-h\)\s*,\s*var\(--awb-\1-s\)\s*,\s*var\(--awb-\1-l\)\s*,\s*var\(--awb-\1-a\)\s*\)$/', $value, $hsla );
+		$is_plain_hsla = preg_match( '/^hsla\(\s*var\(--awb-([a-z0-9_]+)-h\)\s*,\s*var\(--awb-\1-s\)\s*,\s*var\(--awb-\1-l\)\s*,\s*var\(--awb-\1-a\)\s*\)$/', $value, $hsla );
 		if ( $is_plain_hsla ) {
 			return $this->palette[ $hsla[1] ] ?? $value;
 		}
-		$is_hsla = str_starts_with( $value, 'hsla(' ) && str_contains( $value, 'var(--awb-color' );
+		$is_hsla = str_starts_with( $value, 'hsla(' ) && str_contains( $value, 'var(--awb-' );
 		if ( $is_hsla ) {
 			return $this->adjusted_color( $value ) ?? $value;
 		}
@@ -192,7 +192,7 @@ final class AvadaGlobals {
 	 * @param string $channel h, s, l or a.
 	 */
 	private function channel( string $part, string $channel ): ?float {
-		$pattern = '/^(?:calc\(\s*)?var\(\s*--awb-(color\d+)-' . $channel . '\s*\)\s*(?:([+-])\s*([\d.]+)\s*%?\s*)?\)?$/';
+		$pattern = '/^(?:calc\(\s*)?var\(\s*--awb-([a-z0-9_]+)-' . $channel . '\s*\)\s*(?:([+-])\s*([\d.]+)\s*%?\s*)?\)?$/';
 		if ( ! preg_match( $pattern, $part, $found ) ) {
 			return null;
 		}
@@ -283,7 +283,8 @@ final class AvadaGlobals {
 	 * @param string $field Suffix after the slug ('' for the color / font weight).
 	 */
 	private function variable( string $slug, string $field ): ?string {
-		$is_color = str_starts_with( $slug, 'color' );
+		// Palette slugs: color1–color8 and the user's own (custom_color_2, …).
+		$is_color = str_starts_with( $slug, 'color' ) || isset( $this->palette[ $slug ] );
 		if ( $is_color ) {
 			return '' === $field ? ( $this->palette[ $slug ] ?? null ) : null;
 		}

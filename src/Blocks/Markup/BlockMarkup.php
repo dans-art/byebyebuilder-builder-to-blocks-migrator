@@ -103,7 +103,7 @@ abstract class BlockMarkup {
 			$props['class'] = array_merge( array( (string) $opts['generated'] ), $props['class'] ?? array() );
 		}
 		// The editor adds the custom CSS class before the style support classes.
-		$has_css      = '' !== trim( (string) ( $attrs['style']['css'] ?? '' ) );
+		$has_css      = self::has_custom_css( (array) ( $attrs['style'] ?? array() ), $this->name(), $this->caps->has_feature( 'responsive_css' ) );
 		$supports_css = $this->caps->has_feature( 'block_custom_css' );
 		if ( $has_css && $supports_css ) {
 			self::add_classes( $props, array( 'has-custom-css' ) );
@@ -126,6 +126,43 @@ abstract class BlockMarkup {
 			$props['class'] = Html::classes( $props['class'] );
 		}
 		return $props;
+	}
+
+	/**
+	 * Whether the block has custom CSS the way the editor counts it (its
+	 * custom CSS support adds has-custom-css then): style.css; since 7.2 also
+	 * the CSS of a responsive viewport (@tablet, @mobile) and of a pseudo
+	 * state the block supports (:hover of buttons and navigation links), also
+	 * per viewport. 7.0 and 7.1 count style.css only.
+	 *
+	 * @param array<string, mixed> $style      Style attribute.
+	 * @param string               $block_name Block name.
+	 * @param bool                 $states     Whether viewport and pseudo state CSS count (7.2+).
+	 */
+	private static function has_custom_css( array $style, string $block_name, bool $states ): bool {
+		if ( ! $states ) {
+			return '' !== trim( (string) ( $style['css'] ?? '' ) );
+		}
+		$pseudo_states = in_array( $block_name, array( 'core/button', 'core/navigation-link' ), true ) ? array( ':hover', ':focus', ':focus-visible', ':active' ) : array();
+		$scopes        = array( $style );
+		foreach ( array( '@tablet', '@mobile' ) as $viewport ) {
+			if ( is_array( $style[ $viewport ] ?? null ) ) {
+				$scopes[] = $style[ $viewport ];
+			}
+		}
+		foreach ( $scopes as $scope ) {
+			$candidates = array( $scope['css'] ?? '' );
+			foreach ( $pseudo_states as $state ) {
+				$candidates[] = is_array( $scope[ $state ] ?? null ) ? ( $scope[ $state ]['css'] ?? '' ) : '';
+			}
+			foreach ( $candidates as $css ) {
+				$is_css = is_string( $css ) && '' !== trim( $css );
+				if ( $is_css ) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/**

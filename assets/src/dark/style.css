@@ -255,6 +255,36 @@ body.byebyebuilder-dark .components-menu-group + .components-menu-group {
 	border-top-color: var(--bbb-border);
 }
 
+/* Panels (e.g. the AI instructions of Pro) */
+body.byebyebuilder-dark .components-panel,
+body.byebyebuilder-dark .components-panel__body {
+	background: var(--bbb-surface);
+	border-color: var(--bbb-border);
+	color: var(--bbb-text);
+}
+
+body.byebyebuilder-dark .components-panel__body-toggle.components-button,
+body.byebyebuilder-dark .components-panel__body-toggle.components-button .components-panel__arrow {
+	color: var(--bbb-text);
+}
+
+body.byebyebuilder-dark .components-panel__body-toggle.components-button:hover,
+body.byebyebuilder-dark .components-panel__body-toggle.components-button:focus {
+	background: var(--bbb-surface-raised);
+}
+
+/* Preformatted text and disclosure summaries */
+body.byebyebuilder-dark .byebyebuilder-wrap pre {
+	background: var(--bbb-bg);
+	color: var(--bbb-text);
+	border: 1px solid var(--bbb-border);
+	padding: 8px 12px;
+}
+
+body.byebyebuilder-dark .byebyebuilder-wrap summary {
+	color: var(--bbb-text);
+}
+
 /* Progress and range rails */
 body.byebyebuilder-dark .components-progress-bar__track,
 body.byebyebuilder-dark .components-range-control__rail {

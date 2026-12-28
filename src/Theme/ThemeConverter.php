@@ -15,9 +15,12 @@ use ByeByeBuilder\Blocks\Serializer;
 use ByeByeBuilder\Capabilities\Capabilities;
 use ByeByeBuilder\Convert\Converter;
 use ByeByeBuilder\Data\Items;
+use ByeByeBuilder\IR\Document;
 use ByeByeBuilder\Log\Logger;
 use ByeByeBuilder\Source\PlainTemplates;
 use ByeByeBuilder\Source\SourceAdapter;
+use ByeByeBuilder\Source\VirtualParts;
+use ByeByeBuilder\Types\BuilderTypes;
 use ByeByeBuilder\Write\Writer;
 
 defined( 'ABSPATH' ) || exit;
@@ -109,6 +112,7 @@ final class ThemeConverter {
 			$parts = array_merge( $parts, $adapter->theme_parts() );
 		}
 		$plan = ( new TemplatePlanner( $this->theme->template_slugs(), self::static_front() ) )->plan( $parts );
+		$plan = self::with_plain_items( $plan );
 		if ( ! self::owns_frame( $plan ) ) {
 			return $plan;
 		}
@@ -127,6 +131,32 @@ final class ThemeConverter {
 			);
 		}
 		ksort( $plan->templates );
+		return $plan;
+	}
+
+	/**
+	 * Builder items that become posts but keep the theme's plain single
+	 * design (e.g. Avada FAQs) get a template of their own when the
+	 * builder made a layout for posts, which would otherwise show them.
+	 *
+	 * @param TemplatePlan $plan Plan.
+	 */
+	private static function with_plain_items( TemplatePlan $plan ): TemplatePlan {
+		$posts       = $plan->templates['single-post'] ?? null;
+		$has_layout  = null !== $posts && ( null !== $posts['body'] || null !== $posts['title_bar'] );
+		$plain_types = $has_layout ? BuilderTypes::plain_templates() : array();
+		foreach ( $plain_types as $slug => $plain ) {
+			if ( isset( $plan->templates[ $slug ] ) ) {
+				continue;
+			}
+			$plan->templates[ $slug ] = array(
+				'slug'      => $slug,
+				'header'    => $posts['header'],
+				'footer'    => $posts['footer'],
+				'title_bar' => null,
+				'body'      => null,
+			);
+		}
 		return $plan;
 	}
 
@@ -154,7 +184,7 @@ final class ThemeConverter {
 				'slug'   => $slug,
 				'title'  => $part->title,
 				'area'   => $planned['area'],
-				'source' => $part->id,
+				'source' => max( 0, $part->id ),
 				'markup' => $this->without_hooked_blocks( 'wp_template_part', (string) $slug, $markup, (string) $planned['area'] ),
 				'errors' => array_merge( $this->errors[ $part->id ] ?? array(), Serializer::round_trip_errors( $markup, $blocks ) ),
 			);
@@ -173,7 +203,7 @@ final class ThemeConverter {
 				$hidden = array_values( array_unique( array_merge( $hidden, array( 'core/post-title', 'core/post-featured-image' ) ) ) );
 			}
 			$built              = $builder->build( $template, $this->converted, $hidden, $this->content_padding( $slug, $template ), self::owns_frame( $plan ), $this->plain( $slug, $template ) );
-			$source             = self::source( $template, $plan );
+			$source             = max( 0, self::source( $template, $plan ) );
 			$templates[ $slug ] = array(
 				'slug'   => $slug,
 				'title'  => self::title( $slug ),
@@ -300,6 +330,9 @@ final class ThemeConverter {
 		foreach ( $built['templates'] as $template ) {
 			$objects[] = array( 'wp_template', $template );
 		}
+		foreach ( $this->carried_templates( array_keys( $built['templates'] ) ) as $template ) {
+			$objects[] = array( 'wp_template', $template );
+		}
 		foreach ( $objects as [ $post_type, $object ] ) {
 			$outcome = $this->write( $post_type, $object, $dry_run );
 			++$counts[ $outcome['status'] ];
@@ -308,6 +341,103 @@ final class ThemeConverter {
 			}
 		}
 		return $counts;
+	}
+
+	/**
+	 * Block templates made in the template editor for the current theme that
+	 * posts use as their own template (`_wp_page_template`), e.g. a page
+	 * without the builder's header. They belong to the current theme only, so
+	 * the posts would lose them with the switch: they go to the target theme
+	 * as they are. Templates the target theme has a file for, or that were
+	 * just built, are left out.
+	 *
+	 * @param array<int, string> $built Slugs of the templates built in this run.
+	 * @return array<int, array<string, mixed>> Built-like templates for write().
+	 */
+	public function carried_templates( array $built ): array {
+		$current     = get_stylesheet();
+		$is_same     = $current === $this->theme->stylesheet;
+		$used        = $is_same ? array() : self::used_page_templates();
+		$theme_files = $this->theme->template_slugs();
+		$templates   = array();
+		foreach ( $used as $slug ) {
+			$is_built = in_array( $slug, $built, true );
+			$has_file = in_array( $slug, $theme_files, true );
+			$saved    = ( $is_built || $has_file ) ? null : self::saved_template( $slug, $current );
+			if ( null === $saved ) {
+				continue;
+			}
+			$templates[] = array(
+				'slug'   => $slug,
+				'title'  => '' !== $saved->post_title ? $saved->post_title : self::title( $slug ),
+				'source' => $saved->ID,
+				'base'   => '',
+				'markup' => self::without_theme( $saved->post_content ),
+				'errors' => array(),
+			);
+		}
+		return $templates;
+	}
+
+	/**
+	 * Template markup whose template parts no longer name the current theme:
+	 * after the switch they are looked up in the target theme.
+	 *
+	 * @param string $markup Template markup.
+	 */
+	private static function without_theme( string $markup ): string {
+		$names_theme = str_contains( $markup, 'wp:template-part' ) && str_contains( $markup, '"theme"' );
+		if ( ! $names_theme ) {
+			return $markup;
+		}
+		return traverse_and_serialize_blocks( parse_blocks( $markup ), '_remove_theme_attribute_from_template_part_block' );
+	}
+
+	/**
+	 * Own templates published posts use (`_wp_page_template`, not default).
+	 *
+	 * @return array<int, string> Template slugs.
+	 */
+	private static function used_page_templates(): array {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- One lookup per theme conversion.
+		$slugs   = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT DISTINCT m.meta_value FROM {$wpdb->postmeta} m
+				INNER JOIN {$wpdb->posts} p ON p.ID = m.post_id
+				WHERE m.meta_key = %s AND p.post_status = %s AND m.meta_value NOT IN ( '', 'default' )",
+				'_wp_page_template',
+				'publish'
+			)
+		);
+		$is_slug = static fn( string $slug ): bool => 1 === preg_match( '/^[a-z0-9_-]+$/', $slug );
+		return array_values( array_filter( array_map( 'strval', (array) $slugs ), $is_slug ) );
+	}
+
+	/**
+	 * A published template saved for a theme, or null.
+	 *
+	 * @param string $slug       Template slug.
+	 * @param string $stylesheet Theme.
+	 */
+	private static function saved_template( string $slug, string $stylesheet ): ?\WP_Post {
+		$posts = get_posts(
+			array(
+				'post_type'      => 'wp_template',
+				'post_status'    => 'publish',
+				'post_name__in'  => array( $slug ),
+				'posts_per_page' => 1,
+				'no_found_rows'  => true,
+				'tax_query'      => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- One lookup per used template.
+					array(
+						'taxonomy' => 'wp_theme',
+						'field'    => 'name',
+						'terms'    => $stylesheet,
+					),
+				),
+			)
+		);
+		return $posts[0] ?? null;
 	}
 
 	/**
@@ -320,33 +450,47 @@ final class ThemeConverter {
 		if ( isset( $this->converted[ $part->id ] ) ) {
 			return $this->converted[ $part->id ];
 		}
-		$blocks     = array();
 		$adapter    = $this->adapters[ $part->builder ] ?? null;
-		$post       = get_post( $part->id );
-		$has_source = null !== $adapter && $post instanceof \WP_Post;
+		$is_virtual = $part->id < 0 && $adapter instanceof VirtualParts;
+		$document   = $is_virtual ? $adapter->part_document( $part ) : null;
+		$post       = $is_virtual ? self::unsaved_section() : get_post( $part->id );
+		$has_source = null !== $adapter && $post instanceof \WP_Post && ( ! $is_virtual || null !== $document );
 		if ( ! $has_source ) {
 			$this->errors[ $part->id ]    = array( 'source not found' );
 			$this->converted[ $part->id ] = array();
 			return array();
 		}
-		$this->converted[ $part->id ] = $this->convert_post( $adapter, $post, $part->id );
+		$this->converted[ $part->id ] = $this->convert_post( $adapter, $post, $part->id, $document );
 		return $this->converted[ $part->id ];
+	}
+
+	/**
+	 * Post that stands in for a part without a post of its own.
+	 */
+	private static function unsaved_section(): \WP_Post {
+		$section = new \stdClass();
+
+		$section->ID           = 0;
+		$section->post_type    = 'wp_template_part';
+		$section->post_content = '';
+		return new \WP_Post( $section );
 	}
 
 	/**
 	 * Converts a section of a template.
 	 *
-	 * @param SourceAdapter $adapter Builder.
-	 * @param \WP_Post      $post    Section.
-	 * @param int           $id      ID its errors are kept under.
+	 * @param SourceAdapter $adapter  Builder.
+	 * @param \WP_Post      $post     Section.
+	 * @param int           $id       ID its errors are kept under.
+	 * @param Document|null $document Content, when it is not read from the post.
 	 * @return array<int, Block>
 	 */
-	private function convert_post( SourceAdapter $adapter, \WP_Post $post, int $id ): array {
+	private function convert_post( SourceAdapter $adapter, \WP_Post $post, int $id, ?Document $document = null ): array {
 		$blocks = array();
 		try {
 			$this->menus ??= new Menus( $this->run_id, $this->run_id > 0 && ! $this->dry_run );
 			$converter     = Converter::create( $adapter, $this->theme->stylesheet, $this->migrate_css, $this->patterns, $this->target_wp, $this->menus )->with_parts( $this->part_map );
-			$result        = $converter->convert( $adapter->parse( $post ), $post );
+			$result        = $converter->convert( $document ?? $adapter->parse( $post ), $post );
 			$blocks        = $result->blocks;
 			if ( ! $result->is_valid() ) {
 				$this->errors[ $id ] = $result->errors;
@@ -367,8 +511,9 @@ final class ThemeConverter {
 	 */
 	private function plain( string $slug, array $template ): array {
 		$is_planned = null !== $template['body'] || null !== $template['title_bar'];
+		$design     = BuilderTypes::plain_templates()[ $slug ] ?? $slug;
 		foreach ( $is_planned ? array() : $this->adapters as $adapter ) {
-			$section = $adapter instanceof PlainTemplates ? $adapter->plain_template( $slug ) : null;
+			$section = $adapter instanceof PlainTemplates ? $adapter->plain_template( $design ) : null;
 			if ( null !== $section ) {
 				return $this->convert_post( $adapter, $section, 0 );
 			}
@@ -435,7 +580,15 @@ final class ThemeConverter {
 				'note'   => sprintf( '%s "%s" was not created: %s', $built_type, $slug, implode( '; ', array_slice( (array) $built['errors'], 0, 2 ) ) ),
 			);
 		}
-		$existing = $this->existing( $post_type, $slug );
+		$existing  = $this->existing( $post_type, $slug );
+		$is_unused = null !== $existing && 'publish' !== get_post_status( $existing );
+		if ( $is_unused ) {
+			// WordPress shows published templates only: the posts would not get this one.
+			return array(
+				'status' => 'failed',
+				'note'   => sprintf( '%s "%s" exists for %s as %s and was kept: publish or delete it, then run again', $built_type, $slug, $this->theme->name(), (string) get_post_status( $existing ) ),
+			);
+		}
 		if ( null !== $existing ) {
 			// Created by an earlier run: nothing to report.
 			$is_ours = self::is_ours( $existing );
@@ -469,6 +622,26 @@ final class ThemeConverter {
 			);
 		}
 		wp_set_post_terms( $id, $this->theme->stylesheet, 'wp_theme' );
+		// WordPress checks a new template's slug against the active theme, so a
+		// template of the same name there gets "-2": it is unique in the target theme.
+		$is_renamed = get_post_field( 'post_name', $id ) !== $slug;
+		if ( $is_renamed ) {
+			wp_update_post(
+				array(
+					'ID'        => $id,
+					'post_name' => $slug,
+				)
+			);
+		}
+		$keeps_slug = get_post_field( 'post_name', $id ) === $slug;
+		if ( ! $keeps_slug ) {
+			// Under another slug the posts and templates that name it would not find it.
+			wp_delete_post( $id, true );
+			return array(
+				'status' => 'failed',
+				'note'   => sprintf( '%s "%s" could not keep its slug in %s', $built_type, $slug, $this->theme->name() ),
+			);
+		}
 		if ( 'wp_template_part' === $post_type ) {
 			wp_set_post_terms( $id, (string) $built['area'], 'wp_template_part_area' );
 		}
@@ -518,7 +691,7 @@ final class ThemeConverter {
 			array(
 				'post_type'      => $post_type,
 				'post_status'    => array( 'publish', 'draft', 'private', 'pending', 'future' ),
-				'name'           => $slug,
+				'post_name__in'  => array( $slug ),
 				'posts_per_page' => 1,
 				'fields'         => 'ids',
 				'no_found_rows'  => true,

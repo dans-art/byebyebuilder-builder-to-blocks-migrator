@@ -141,8 +141,13 @@ final class AvadaDynamic {
 		}
 		$item['inner']            = $url;
 		$item['atts']['image_id'] = $id > 0 ? $id . '|full' : '';
-		$has_own_width            = '' !== trim( (string) ( $item['atts']['max_width'] ?? '' ) );
-		if ( ! $has_own_width && $width > 0 ) {
+		// Avada writes the logo width onto the <img>; the element's maximum only caps it.
+		$own_width        = trim( (string) ( $item['atts']['max_width'] ?? '' ) );
+		$is_pixels        = 1 === preg_match( '/^\d+(\.\d+)?(px)?$/', $own_width );
+		$own_pixels       = $is_pixels ? (float) $own_width : 0.0;
+		$own_is_narrower  = $own_pixels > 0 && $own_pixels < $width;
+		$takes_logo_width = $width > 0 && ! $own_is_narrower;
+		if ( $takes_logo_width ) {
 			$item['atts']['max_width'] = $width . 'px';
 		}
 		$has_alt = '' !== trim( (string) ( $item['atts']['alt'] ?? '' ) );

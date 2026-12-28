@@ -94,4 +94,15 @@ final class AvadaOptions {
 	public function is_on( string $key ): bool {
 		return in_array( strtolower( $this->value( $key ) ), array( '1', 'yes', 'on', 'true' ), true );
 	}
+
+	/**
+	 * Whether a list option (several checkboxes) has an entry.
+	 *
+	 * @param string $key   Option key.
+	 * @param string $entry Entry.
+	 */
+	public function lists( string $key, string $entry ): bool {
+		$list = $this->options[ $key ] ?? self::DEFAULTS[ $key ] ?? array();
+		return is_array( $list ) && in_array( $entry, $list, true );
+	}
 }

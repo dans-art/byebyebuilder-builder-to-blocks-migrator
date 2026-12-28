@@ -40,7 +40,8 @@ final class RichText {
 	}
 
 	/**
-	 * Colored text as the editor writes it: <mark> instead of <span>.
+	 * Colored text as the editor writes it: <mark> instead of <span>, with a
+	 * <span> for the font size inside it.
 	 *
 	 * @param string $html HTML.
 	 */
@@ -54,11 +55,17 @@ final class RichText {
 			'#<span\b([^>]*)>|</span>#i',
 			static function ( array $found ) use ( &$open ): string {
 				if ( ! isset( $found[1] ) ) {
-					return array_pop( $open ) ? '</mark>' : $found[0];
+					return array_pop( $open ) ?? $found[0];
 				}
 				$is_colored = 1 === preg_match( '/style=["\'][^"\']*(?<![\w-])color:\s*(#[0-9a-f]{3,8}|(?:rgb|hsl)a?\([\d.,%\s\/]+\))/i', $found[1], $color );
-				$open[]     = $is_colored;
-				return $is_colored ? '<mark style="background-color:rgba(0, 0, 0, 0);color:' . $color[1] . '" class="has-inline-color">' : $found[0];
+				if ( ! $is_colored ) {
+					$open[] = '</span>';
+					return $found[0];
+				}
+				$mark   = '<mark style="background-color:rgba(0, 0, 0, 0);color:' . $color[1] . '" class="has-inline-color">';
+				$size   = HtmlSanitizer::font_size( $found[1] );
+				$open[] = '' !== $size ? '</span></mark>' : '</mark>';
+				return '' !== $size ? $mark . '<span style="font-size:' . $size . '">' : $mark;
 			},
 			$html
 		);

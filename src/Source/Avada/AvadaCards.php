@@ -12,8 +12,8 @@ namespace ByeByeBuilder\Source\Avada;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Person, pricing table, progress bar and countdown have no block of their
- * own. Each becomes a container holding the titles, texts, pictures, buttons
+ * Person, pricing table, progress bar, countdown and flip boxes have no
+ * block of their own. Each becomes a container holding the titles, texts, pictures, buttons
  * and social icons Avada shows, so all of it stays editable.
  *
  * The parts are tree items like the ones of the ShortcodeParser; `box` holds
@@ -24,7 +24,7 @@ final class AvadaCards {
 	/**
 	 * Elements this class knows.
 	 */
-	public const TAGS = array( 'fusion_person', 'fusion_pricing_table', 'fusion_progress', 'fusion_countdown' );
+	public const TAGS = array( 'fusion_person', 'fusion_pricing_table', 'fusion_progress', 'fusion_countdown', 'fusion_flip_boxes' );
 
 	private const NO_PADDING = array(
 		'padding_top'    => '0px',
@@ -53,6 +53,7 @@ final class AvadaCards {
 			'fusion_person'        => $this->person( $atts, (string) ( $item['inner'] ?? '' ) ),
 			'fusion_pricing_table' => $this->pricing_table( $atts, $children ),
 			'fusion_progress'      => $this->progress( $atts, (string) ( $item['inner'] ?? '' ) ),
+			'fusion_flip_boxes'    => $this->flip_boxes( $atts, $children ),
 			default                => $this->countdown( $atts ),
 		};
 		$around = array_intersect_key( $atts, array_flip( array( 'class', 'id', 'hide_on_mobile', 'animation_type' ) ) );
@@ -128,6 +129,122 @@ final class AvadaCards {
 		return array(
 			'atts'     => array(),
 			'children' => $children,
+		);
+	}
+
+	/**
+	 * Flip boxes: a grid of cards. Nothing turns around in a core block, so
+	 * each card shows its front with the content of its back below it, and
+	 * no text gets lost.
+	 *
+	 * @param array<string, string>            $atts  Attributes.
+	 * @param array<int, array<string, mixed>> $boxes Flip boxes.
+	 * @return array<string, mixed>
+	 */
+	private function flip_boxes( array $atts, array $boxes ): array {
+		$cards = array_map( fn( array $box ): array => $this->flip_box( (array) $box['atts'], (array) $box['children'] ), $boxes );
+		$count = max( 1, min( 6, count( $cards ), (int) ( $atts['columns'] ?? 1 ) ) );
+		return array(
+			'atts'     => array( 'margin_bottom' => '20px' ),
+			'children' => $cards,
+			'box'      => $count > 1 ? array(
+				'layout'  => 'grid',
+				'columns' => $count,
+				'gap'     => '30px',
+			) : array(),
+		);
+	}
+
+	/**
+	 * One flip box: picture or icon, front title and text, back title and content.
+	 *
+	 * @param array<string, string>            $atts  Attributes.
+	 * @param array<int, array<string, mixed>> $inner Content of the back (texts and elements).
+	 * @return array<string, mixed>
+	 */
+	private function flip_box( array $atts, array $inner ): array {
+		$heading  = $this->color( $atts, 'title_front_color', 'flip_boxes_front_heading' );
+		$text     = $this->color( $atts, 'text_front_color', 'flip_boxes_front_text' );
+		$children = array();
+		$image    = (string) ( $atts['image'] ?? '' );
+		$icon     = (string) ( $atts['icon'] ?? '' );
+		if ( '' !== $image ) {
+			$width      = (string) ( $atts['image_max_width'] ?? '' );
+			$children[] = self::item(
+				'fusion_imageframe',
+				array(
+					'image_id'  => (string) ( $atts['image_id'] ?? '' ),
+					'align'     => 'center',
+					'max_width' => is_numeric( $width ) ? $width . 'px' : $width,
+				),
+				$image
+			);
+		} elseif ( '' !== $icon ) {
+			$children[] = self::item(
+				'fusion_fontawesome',
+				array(
+					'icon'       => $icon,
+					'alignment'  => 'center',
+					'iconcolor'  => (string) ( $atts['icon_color'] ?? '' ),
+					'size'       => (string) ( $atts['icon_size'] ?? '' ),
+					'margin_top' => '0px',
+				)
+			);
+		}
+		$titles = array(
+			'front' => array( (string) ( $atts['title_front'] ?? '' ), $heading ),
+			'back'  => array( (string) ( $atts['title_back'] ?? '' ), $this->color( $atts, 'title_back_color', 'flip_boxes_front_heading' ) ),
+		);
+		$front  = trim( (string) ( $atts['text_front'] ?? '' ) );
+		foreach ( $titles as $side => [ $title, $color ] ) {
+			if ( '' !== trim( $title ) ) {
+				$children[] = self::item(
+					'fusion_title',
+					array(
+						'size'          => '2',
+						'font_size'     => '18px',
+						'content_align' => 'center',
+						'text_color'    => $color,
+						'margin_top'    => '0px',
+						'margin_bottom' => '10px',
+					),
+					$title
+				);
+			}
+			if ( 'front' === $side && '' !== $front ) {
+				$children[] = self::text( $front, array( 'content_alignment' => 'center' ) );
+			}
+		}
+		foreach ( $inner as $part ) {
+			$is_text = '#text' === ( $part['tag'] ?? '' );
+			$words   = $is_text ? trim( (string) ( $part['raw'] ?? '' ) ) : '';
+			if ( $is_text && '' !== $words ) {
+				$children[] = self::text( $words, array( 'content_alignment' => 'center' ) );
+			} elseif ( ! $is_text ) {
+				$children[] = $part;
+			}
+		}
+		$radius = $this->setting( $atts, 'border_radius', 'flip_boxes_border_radius' );
+		$size   = $this->setting( $atts, 'border_size', 'flip_boxes_border_size' );
+		return self::box(
+			array(
+				'background_color' => $this->color( $atts, 'background_color_front', 'flip_boxes_front_bg' ),
+				'text_color'       => $text,
+				'border_size'      => is_numeric( $size ) ? $size . 'px' : $size,
+				'border_color'     => $this->color( $atts, 'border_color', 'flip_boxes_border_color' ),
+				'border_style'     => 'solid',
+				'border_radius'    => $radius,
+				'padding_top'      => '27px',
+				'padding_right'    => '20px',
+				'padding_bottom'   => '27px',
+				'padding_left'     => '20px',
+			),
+			$children,
+			array(
+				'layout'    => 'flex',
+				'direction' => 'column',
+				'gap'       => '10px',
+			)
 		);
 	}
 

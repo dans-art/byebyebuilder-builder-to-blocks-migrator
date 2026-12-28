@@ -111,8 +111,51 @@ final class ThemeBuilders {
 			// Where the button that opens the menu stands on phones.
 			$attrs['style']['@mobile']['layout']['justifyContent'] = $button;
 		}
-		$attrs  = $ctx->styled( $node, 'core/navigation', $attrs );
+		$icon_color = (string) ( $props['icon_color'] ?? '' );
+		if ( '' !== $icon_color ) {
+			// Only the button that opens the menu shows: it has the color of the builder's icons.
+			$attrs['customTextColor'] = $icon_color;
+		}
+		$overlay_colors = array(
+			'customOverlayBackgroundColor' => (string) ( $props['overlay_bg'] ?? '' ),
+			'customOverlayTextColor'       => (string) ( $props['overlay_text'] ?? '' ),
+		);
+		$attrs          = array_merge( $attrs, array_filter( $overlay_colors ) );
+		$attrs          = $ctx->styled( $node, 'core/navigation', $attrs );
+		$fills_row      = ! empty( $props['fill'] ) && ! isset( $attrs['style']['layout']['selfStretch'] );
+		if ( $fills_row ) {
+			$attrs['style']['layout']['selfStretch'] = 'fill';
+		}
+		$icon_size   = $ctx->caps->has_feature( 'block_custom_css' ) ? (string) ( $props['icon_size'] ?? '' ) : '';
+		$attrs       = self::with_icon_size( $attrs, '.wp-block-navigation__responsive-container-open svg,& .wp-block-navigation__responsive-container-close svg', $icon_size );
+		$has_divider = is_array( $props['divider'] ?? null ) && $ctx->caps->has_feature( 'block_custom_css' );
+		if ( $has_divider ) {
+			$attrs = self::with_divider( $attrs, (array) $props['divider'], $gap );
+		}
 		$menu   = $ctx->make( 'core/navigation', $attrs, $inner );
+		$beside = self::beside_menu( (array) ( $props['beside'] ?? array() ), $icon_color, $ctx, $icon_size );
+		if ( array() !== $beside ) {
+			$row        = array(
+				'style'  => array( 'spacing' => array( 'blockGap' => '10px' ) ),
+				'layout' => array(
+					'type'              => 'flex',
+					'flexWrap'          => 'nowrap',
+					'justifyContent'    => '' !== $justify ? $justify : 'right',
+					'verticalAlignment' => 'center',
+				),
+			);
+			$visibility = $attrs['metadata']['blockVisibility'] ?? null;
+			if ( null !== $visibility ) {
+				// The icons beside the menu are hidden with it.
+				$row['metadata']['blockVisibility'] = $visibility;
+				unset( $attrs['metadata']['blockVisibility'] );
+				if ( array() === $attrs['metadata'] ) {
+					unset( $attrs['metadata'] );
+				}
+				$menu = $ctx->make( 'core/navigation', $attrs, $inner );
+			}
+			$menu = $ctx->make( 'core/group', $row, array_merge( $beside, array( $menu ) ) );
+		}
 		$height = self::pixels( (string) ( $props['min_height'] ?? '' ) );
 		if ( '' === $height || 0.0 === (float) $height ) {
 			return array( $menu );
@@ -128,6 +171,106 @@ final class ThemeBuilders {
 			),
 		);
 		return array( $ctx->make( 'core/group', $bar, array( $menu ) ) );
+	}
+
+	/**
+	 * The builder's icon size for icons a core block draws at its own fixed
+	 * size (block custom CSS, decided 2026-12-27).
+	 *
+	 * @param array<string, mixed> $attrs    Block attributes.
+	 * @param string               $selector Icon inside the block (after `& `).
+	 * @param string               $size     Size ('' = unchanged).
+	 * @return array<string, mixed>
+	 */
+	private static function with_icon_size( array $attrs, string $selector, string $size ): array {
+		if ( '' === $size ) {
+			return $attrs;
+		}
+		$rule = '& ' . $selector . '{width:' . $size . ';height:' . $size . '}';
+
+		$attrs['style']['css'] = BlockCss::merge( (string) ( $attrs['style']['css'] ?? '' ), $rule );
+		return $attrs;
+	}
+
+	/**
+	 * A line between the links of the menu bar, in the middle of the space
+	 * between them (block custom CSS; core navigation has no divider). The
+	 * open mobile menu stacks its links and shows no lines.
+	 *
+	 * @param array<string, mixed> $attrs   Block attributes.
+	 * @param array<string, mixed> $divider color, width, height, style.
+	 * @param string               $gap     Space between the links ('' = the block's own).
+	 * @return array<string, mixed>
+	 */
+	private static function with_divider( array $attrs, array $divider, string $gap ): array {
+		$color  = (string) ( $divider['color'] ?? '' );
+		$width  = (string) ( $divider['width'] ?? '' );
+		$height = (string) ( $divider['height'] ?? '' );
+		$style  = (string) ( $divider['style'] ?? '' );
+		$space  = '' !== $gap ? $gap : 'var(--wp--style--block-gap,2em)';
+		$width  = '' !== $width ? $width : '2px';
+		$item   = '& .wp-block-navigation__container>.wp-block-navigation-item';
+		$rules  = $item . '{position:relative}'
+			. $item . ':not(:last-child)::after{content:"";position:absolute;top:50%;'
+			. 'right:calc((' . $space . ' + ' . $width . ') / -2);'
+			. 'height:' . ( '' !== $height ? $height : '35%' ) . ';transform:translateY(-50%);'
+			. 'border-inline-start:' . $width . ' ' . ( '' !== $style ? $style : 'solid' ) . ' ' . ( '' !== $color ? $color : 'currentColor' ) . '}'
+			. '& .is-menu-open .wp-block-navigation__container>.wp-block-navigation-item::after{content:none}';
+
+		$attrs['style']['css'] = BlockCss::merge( (string) ( $attrs['style']['css'] ?? '' ), $rules );
+		return $attrs;
+	}
+
+	/**
+	 * Icon items that stand beside a menu button (search, cart, account), in
+	 * the color of the builder's icons. Items without a block on the site are
+	 * left out.
+	 *
+	 * @param array<int, mixed> $roles Roles in menu order.
+	 * @param string            $color Icon color.
+	 * @param MapContext        $ctx   Context.
+	 * @param string            $size  Icon size ('' = the block's own).
+	 * @return array<int, Block>
+	 */
+	private static function beside_menu( array $roles, string $color, MapContext $ctx, string $size = '' ): array {
+		$icons    = array(
+			'core/search'           => '.wp-block-search__button svg',
+			'woocommerce/mini-cart' => '.wc-block-mini-cart__icon',
+		);
+		$registry = \WP_Block_Type_Registry::get_instance();
+		$blocks   = array();
+		foreach ( $roles as $role ) {
+			$block = match ( (string) $role ) {
+				'search'  => array(
+					'core/search',
+					array(
+						'label'          => __( 'Search', 'byebyebuilder-builder-to-blocks-migrator' ),
+						'showLabel'      => false,
+						'buttonPosition' => 'button-only',
+						'buttonUseIcon'  => true,
+					),
+				),
+				'cart'    => array( 'woocommerce/mini-cart', array() ),
+				'account' => array( 'woocommerce/customer-account', array( 'displayStyle' => 'icon_only' ) ),
+				default   => null,
+			};
+			if ( null === $block || ! $registry->is_registered( $block[0] ) ) {
+				continue;
+			}
+			$attrs = $block[1];
+			if ( '' !== $color && 'core/search' === $block[0] ) {
+				$attrs['style']['color'] = array(
+					'text'       => $color,
+					'background' => 'transparent',
+				);
+			}
+			if ( '' !== $color && 'core/search' !== $block[0] ) {
+				$attrs['style']['color']['text'] = $color;
+			}
+			$attrs    = isset( $icons[ $block[0] ] ) ? self::with_icon_size( $attrs, $icons[ $block[0] ], $size ) : $attrs;
+			$blocks[] = $ctx->make( $block[0], $attrs );
+		}
+		return $blocks;
 	}
 
 	/**
@@ -528,7 +671,7 @@ final class ThemeBuilders {
 		if ( '' !== $justify ) {
 			$attrs['layout']['justifyContent'] = $justify;
 		}
-		$attrs = $ctx->styled( $node, 'core/group', $attrs );
+		$attrs = CoreBuilders::with_link_color( $node, $ctx->styled( $node, 'core/group', $attrs ) );
 		return array( $ctx->make( 'core/group', $attrs, $blocks ) );
 	}
 
@@ -592,7 +735,7 @@ final class ThemeBuilders {
 	/**
 	 * One meta item, or null (dropped and reported).
 	 *
-	 * @param string     $item Item: author, date, modified, time or terms:{taxonomy}.
+	 * @param string     $item Item: author, date, modified, time, read_time or terms:{taxonomy}.
 	 * @param MapContext $ctx  Context.
 	 * @param string     $label Words in front ('' = none).
 	 * @param string     $format Date format ('' = the site's).
@@ -617,12 +760,27 @@ final class ThemeBuilders {
 				return $ctx->can_make( 'core/post-comments-link' ) ? $ctx->make( 'core/post-comments-link' ) : null;
 			case 'time':
 				return $ctx->make( 'core/post-date', array( 'format' => (string) get_option( 'time_format', 'H:i' ) ) );
+			case 'read_time':
+				return self::reading_time( $ctx );
 			case 'modified':
 				return self::labelled_item( $ctx->make( 'core/post-date', self::modified_attrs( $ctx ) + $date ), $label, $ctx );
 			default:
 				$ctx->drop( 'meta ' . $item );
 				return null;
 		}
+	}
+
+	/**
+	 * Reading time (core/post-time-to-read, WordPress 6.5+), or null (dropped).
+	 *
+	 * @param MapContext $ctx Context.
+	 */
+	private static function reading_time( MapContext $ctx ): ?Block {
+		if ( ! $ctx->can_make( 'core/post-time-to-read' ) ) {
+			$ctx->drop( 'meta read_time' );
+			return null;
+		}
+		return $ctx->make( 'core/post-time-to-read' );
 	}
 
 	/**

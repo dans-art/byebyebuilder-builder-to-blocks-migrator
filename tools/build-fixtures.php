@@ -56,7 +56,7 @@ function byebyebuilder_build_fixtures( bool $check ): bool {
 	$root     = dirname( __DIR__ );
 	$fixtures = require $root . '/tests/fixtures/blocks/fixtures.php';
 	$ok       = true;
-	foreach ( array( '6.6', '6.7', '6.8', '6.9', '7.0', '7.1' ) as $branch ) {
+	foreach ( array( '6.6', '6.7', '6.8', '6.9', '7.0', '7.1', '7.2' ) as $branch ) {
 		$caps    = Capabilities::for_site( $branch );
 		$factory = new Factory( $caps );
 		$out     = array();

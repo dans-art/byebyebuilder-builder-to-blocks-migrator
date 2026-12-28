@@ -250,10 +250,12 @@ final class ExpressRun {
 		}
 		$posts   = array_values( array_map( 'intval', (array) ( $options['posts'] ?? array() ) ) );
 		$post_id = (int) ( $posts[ $offset ] ?? 0 );
+		// get_the_title() returns HTML (– as &#8211;); the screen shows the title as text.
+		$title = $post_id > 0 ? html_entity_decode( wp_strip_all_tags( get_the_title( $post_id ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : '';
 		return array(
 			'done'    => min( $offset, count( $posts ) ),
 			'total'   => count( $posts ),
-			'current' => $post_id > 0 ? wp_strip_all_tags( get_the_title( $post_id ) ) : '',
+			'current' => $title,
 		);
 	}
 

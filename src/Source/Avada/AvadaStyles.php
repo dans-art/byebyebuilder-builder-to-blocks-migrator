@@ -71,6 +71,11 @@ final class AvadaStyles {
 	private const NEUTRAL = array( '', '0', '0px', 'default', 'none', 'no', 'initial', 'inherit', 'auto' );
 
 	/**
+	 * Properties where 0 is a value of its own (a line height of 0), not "unset".
+	 */
+	private const ZERO_IS_SET = array( 'typography.lineHeight' );
+
+	/**
 	 * Properties whose neutral defaults are not the generic ones.
 	 */
 	private const NEUTRAL_BY_PROPERTY = array(
@@ -126,6 +131,23 @@ final class AvadaStyles {
 			$styles->set( 'hover', 'color.text', $colors->resolve( $hover_color ) );
 		}
 		return $styles;
+	}
+
+	/**
+	 * A background slideshow without a background image of its own shows
+	 * its first image (core has no background slideshow).
+	 *
+	 * @param array<string, string> $atts Attributes.
+	 * @return string Image URL, '' when there is no slideshow to stand in for.
+	 */
+	public static function first_slide( array $atts ): string {
+		$has_image = '' !== trim( (string) ( $atts['background_image'] ?? '' ) );
+		$ids       = array_filter( array_map( 'intval', explode( ',', (string) ( $atts['background_slider_images'] ?? '' ) ) ) );
+		if ( $has_image || array() === $ids ) {
+			return '';
+		}
+		$url = wp_get_attachment_url( (int) reset( $ids ) );
+		return false !== $url ? $url : '';
 	}
 
 	/**
@@ -350,9 +372,11 @@ final class AvadaStyles {
 	 * @param string $value    Value.
 	 */
 	private static function is_neutral( string $property, string $value ): bool {
-		$value   = strtolower( trim( $value ) );
-		$neutral = array_merge( self::NEUTRAL, self::NEUTRAL_BY_PROPERTY[ $property ] ?? array() );
-		return in_array( $value, $neutral, true );
+		$value     = strtolower( trim( $value ) );
+		$is_zero   = '0' === $value;
+		$zero_kept = $is_zero && in_array( $property, self::ZERO_IS_SET, true );
+		$neutral   = array_merge( self::NEUTRAL, self::NEUTRAL_BY_PROPERTY[ $property ] ?? array() );
+		return ! $zero_kept && in_array( $value, $neutral, true );
 	}
 
 	/**

@@ -146,8 +146,15 @@ const categoryLabel = ( line ) => {
  * @param {Array} rows Dry-run rows.
  */
 const downloadCsv = ( rows ) => {
-	const quote = ( value ) =>
-		`"${ String( value ?? '' ).replace( /"/g, '""' ) }"`;
+	// Titles come from authors: a leading =, +, -, @, tab or CR would start a
+	// formula in a spreadsheet, so such a cell gets a ' in front (as ReportExporter does).
+	const literal = ( value ) => {
+		const text = String( value ?? '' );
+		const isFormula =
+			typeof value === 'string' && /^[=+\-@\t\r]/.test( text );
+		return isFormula ? `'${ text }` : text;
+	};
+	const quote = ( value ) => `"${ literal( value ).replace( /"/g, '""' ) }"`;
 	const lines = [ [ 'category', 'builder', 'name', 'count', 'size' ] ];
 	rows.forEach( ( row ) =>
 		lines.push( [

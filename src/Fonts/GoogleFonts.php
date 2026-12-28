@@ -18,6 +18,14 @@ defined( 'ABSPATH' ) || exit;
 final class GoogleFonts {
 
 	/**
+	 * Families Google renamed, which builders still offer under the old name
+	 * (Google's CSS API still serves them; the collection only lists the new one).
+	 */
+	private const RENAMED = array(
+		'spartan' => 'league spartan',
+	);
+
+	/**
 	 * Only host files are fetched from.
 	 */
 	private const HOST = 'fonts.gstatic.com';
@@ -50,7 +58,18 @@ final class GoogleFonts {
 	 */
 	public function find( string $name ): ?array {
 		$this->families ??= $this->load();
-		return $this->families[ strtolower( $name ) ] ?? null;
+		$key              = strtolower( $name );
+		$found            = $this->families[ $key ] ?? null;
+		$renamed          = self::RENAMED[ $key ] ?? '';
+		$has_new_name     = null === $found && isset( $this->families[ $renamed ] );
+		if ( $has_new_name ) {
+			// The same design under its new name, installed under the name the site uses.
+			$found               = $this->families[ $renamed ];
+			$found['name']       = $name;
+			$found['slug']       = sanitize_title( $name );
+			$found['fontFamily'] = sprintf( '"%s", sans-serif', str_replace( '"', '', $name ) );
+		}
+		return $found;
 	}
 
 	/**

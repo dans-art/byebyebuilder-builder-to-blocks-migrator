@@ -47,6 +47,9 @@ final class ElementorElements {
 		'google_maps'      => 'raw_html',
 		'shortcode'        => 'shortcode',
 		'form'             => 'form',
+		'star-rating'      => 'text',
+		// Royal Elementor Addons' before/after slider: its first image (the slider needs a script).
+		'wpr-before-after' => 'image',
 	);
 
 	/**

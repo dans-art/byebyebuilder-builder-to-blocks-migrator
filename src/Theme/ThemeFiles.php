@@ -163,7 +163,7 @@ final class ThemeFiles {
 			array(
 				'post_type'      => 'wp_template',
 				'post_status'    => array( 'publish', 'draft', 'auto-draft' ),
-				'name'           => $slug,
+				'post_name__in'  => array( $slug ),
 				'posts_per_page' => 1,
 				'fields'         => 'ids',
 				'no_found_rows'  => true,

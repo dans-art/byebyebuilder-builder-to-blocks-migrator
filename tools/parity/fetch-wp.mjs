@@ -12,7 +12,7 @@ export const PLUGIN_ROOT = join( dirname( fileURLToPath( import.meta.url ) ), '.
 export const CACHE_DIR = join( PLUGIN_ROOT, '.cache/wp' );
 
 /** WordPress branches the plugin supports. */
-export const BRANCHES = [ '6.6', '6.7', '6.8', '6.9', '7.0', '7.1' ];
+export const BRANCHES = [ '6.6', '6.7', '6.8', '6.9', '7.0', '7.1', '7.2' ];
 
 async function latestPatch( branch ) {
 	const res = await fetch( 'https://api.wordpress.org/core/stable-check/1.0/' );

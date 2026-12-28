@@ -115,7 +115,11 @@ final class CoreMappers {
 	private const QUERY_ARGS_SUPPORTED = array(
 		'number_posts',
 		'cat_slug',
+		'exclude_cats',
+		'cat_taxonomy',
 		'tag_slug',
+		'exclude_tags',
+		'tag_taxonomy',
 		'offset',
 		'orderby',
 		'order',
@@ -357,13 +361,18 @@ final class CoreMappers {
 	}
 
 	/**
-	 * Post grid: core/query unless the query cannot be expressed.
+	 * Post grid: core/query unless the query cannot be expressed. Left-out
+	 * categories and tags need the query block's exclude terms.
 	 *
-	 * @param Node $node Node.
+	 * @param Node         $node Node.
+	 * @param Capabilities $caps Capabilities.
 	 */
-	public static function post_grid( Node $node ): MapPlan {
+	public static function post_grid( Node $node, Capabilities $caps ): MapPlan {
 		$query       = array_filter( (array) ( $node->props['query'] ?? array() ), static fn( $value ): bool => '' !== $value && null !== $value );
-		$unsupported = array_diff( array_keys( $query ), self::QUERY_ARGS_SUPPORTED );
+		$supported   = self::QUERY_ARGS_SUPPORTED;
+		$can_exclude = $caps->has_feature( 'query_tax_include' );
+		$supported   = $can_exclude ? $supported : array_diff( $supported, array( 'exclude_cats', 'exclude_tags' ) );
+		$unsupported = array_diff( array_keys( $query ), $supported );
 		if ( array() === $unsupported ) {
 			return new MapPlan( MapPlan::MAPPED, 'core/query' );
 		}

@@ -32,7 +32,9 @@ final class BuilderTypes {
 	public const OBJECT_TYPE = 'term';
 
 	/**
-	 * Post type → new type, parent category, template and taxonomies.
+	 * Post type → new type, parent category, template, taxonomies, and the
+	 * template the builder's theme shows single items with when no layout
+	 * of the builder is made for them ('' = their own design).
 	 */
 	private const TYPES = array(
 		'avada_portfolio' => array(
@@ -44,18 +46,21 @@ final class BuilderTypes {
 				'portfolio_skills'   => 'post_tag',
 				'portfolio_tags'     => 'post_tag',
 			),
+			'plain'      => '',
 		),
 		'avada_faq'       => array(
 			'to'         => 'post',
 			'parent'     => 'FAQ',
 			'template'   => 'single-faq-item',
 			'taxonomies' => array( 'faq_category' => 'category' ),
+			'plain'      => 'single',
 		),
 		'e-landing-page'  => array(
 			'to'         => 'page',
 			'parent'     => '',
 			'template'   => '',
 			'taxonomies' => array(),
+			'plain'      => '',
 		),
 	);
 
@@ -82,6 +87,23 @@ final class BuilderTypes {
 	 */
 	public static function template( string $type ): string {
 		return self::TYPES[ $type ]['template'] ?? '';
+	}
+
+	/**
+	 * Single templates of the types the builder's theme shows in its plain
+	 * single design, with that design's template slug.
+	 *
+	 * @return array<string, string> Template slug → plain template slug.
+	 */
+	public static function plain_templates(): array {
+		$plain = array();
+		foreach ( self::TYPES as $type => $settings ) {
+			$has_items = post_type_exists( $type ) && (int) ( wp_count_posts( $type )->publish ?? 0 ) > 0;
+			if ( '' !== $settings['plain'] && $has_items ) {
+				$plain[ $settings['template'] ] = $settings['plain'];
+			}
+		}
+		return $plain;
 	}
 
 	/**

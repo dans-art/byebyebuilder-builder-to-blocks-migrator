@@ -68,10 +68,19 @@ final class QueryArgs {
 		if ( $unknown_order ) {
 			$ctx->drop( 'order by ' . $order_by );
 		}
-		$terms = array_filter(
+		// Avada names categories by slug; a portfolio uses its own taxonomies.
+		$cat_taxonomy = (string) ( $props['cat_taxonomy'] ?? 'category' );
+		$tag_taxonomy = (string) ( $props['tag_taxonomy'] ?? 'post_tag' );
+		$terms        = array_filter(
 			array(
-				'category' => self::term_ids( (string) ( $props['cat_slug'] ?? '' ), 'category', $ctx ),
-				'post_tag' => self::term_ids( (string) ( $props['tag_slug'] ?? '' ), 'post_tag', $ctx ),
+				$cat_taxonomy => self::term_ids( (string) ( $props['cat_slug'] ?? '' ), $cat_taxonomy, $ctx ),
+				$tag_taxonomy => self::term_ids( (string) ( $props['tag_slug'] ?? '' ), $tag_taxonomy, $ctx ),
+			)
+		);
+		$left_out     = array_filter(
+			array(
+				$cat_taxonomy => self::term_ids( (string) ( $props['exclude_cats'] ?? '' ), $cat_taxonomy, $ctx ),
+				$tag_taxonomy => self::term_ids( (string) ( $props['exclude_tags'] ?? '' ), $tag_taxonomy, $ctx ),
 			)
 		);
 		foreach ( (array) ( $props['term_ids'] ?? array() ) as $taxonomy => $ids ) {
@@ -90,6 +99,9 @@ final class QueryArgs {
 			$ctx->drop( 'query exclude current post' );
 		}
 		$others_terms = array_filter( (array) ( $props['not_term_ids'] ?? array() ) );
+		foreach ( self::moved_terms( $post_type, $left_out, false ) as $taxonomy => $ids ) {
+			$others_terms[ $taxonomy ] = array_values( array_unique( array_merge( (array) ( $others_terms[ $taxonomy ] ?? array() ), $ids ) ) );
+		}
 		if ( array() !== $others_terms && $uses_include ) {
 			// phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- Query block attribute, not a query.
 			$query['taxQuery']['exclude'] = array_map( static fn( mixed $ids ): array => array_values( array_map( 'intval', (array) $ids ) ), $others_terms );
@@ -101,7 +113,8 @@ final class QueryArgs {
 		$is_blog    = 'post' === $post_type && array() !== $others;
 		$can_filter = $uses_include && ! isset( $terms['category'] );
 		if ( $is_blog && $can_filter ) {
-			$query['taxQuery']['exclude']['category'] = $others;
+			$excluded                                 = (array) ( $query['taxQuery']['exclude']['category'] ?? array() );
+			$query['taxQuery']['exclude']['category'] = array_values( array_unique( array_merge( array_map( 'intval', $excluded ), $others ) ) );
 		}
 		return $query;
 	}
@@ -123,11 +136,12 @@ final class QueryArgs {
 	 * Terms of the query after builder types became posts: their terms'
 	 * new categories and tags, or else the category all items of the type share.
 	 *
-	 * @param string                         $post_type Post type in the builder.
-	 * @param array<string, array<int, int>> $terms     Taxonomy → term IDs.
+	 * @param string                         $post_type  Post type in the builder.
+	 * @param array<string, array<int, int>> $terms      Taxonomy → term IDs.
+	 * @param bool                           $with_parent Fall back to the category all items share.
 	 * @return array<string, array<int, int>>
 	 */
-	private static function moved_terms( string $post_type, array $terms ): array {
+	private static function moved_terms( string $post_type, array $terms, bool $with_parent = true ): array {
 		$parent = BuilderTypes::parent_term( $post_type );
 		if ( 0 === $parent ) {
 			return $terms;
@@ -142,7 +156,8 @@ final class QueryArgs {
 				}
 			}
 		}
-		return isset( $moved['category'] ) ? $moved : $moved + array( 'category' => array( $parent ) );
+		$needs_parent = $with_parent && ! isset( $moved['category'] );
+		return $needs_parent ? $moved + array( 'category' => array( $parent ) ) : $moved;
 	}
 
 	/**

@@ -27,6 +27,10 @@ use ByeByeBuilder\Source\ParseException;
 use ByeByeBuilder\Source\SliderPlugins;
 use ByeByeBuilder\Source\Avada\AvadaAdapter;
 use ByeByeBuilder\Source\SourceAdapter;
+use ByeByeBuilder\Source\VirtualParts;
+use ByeByeBuilder\Theme\Condition;
+use ByeByeBuilder\Theme\ConditionMapper;
+use ByeByeBuilder\Theme\ThemePart;
 use ByeByeBuilder\Theme\ThemeCss;
 
 defined( 'ABSPATH' ) || exit;
@@ -34,7 +38,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Reads the _elementor_data JSON tree into IR.
  */
-final class ElementorAdapter implements SourceAdapter {
+final class ElementorAdapter implements SourceAdapter, VirtualParts {
 
 	/**
 	 * Rendered builder HTML per post ID (rendered once per post).
@@ -380,7 +384,9 @@ final class ElementorAdapter implements SourceAdapter {
 			$name                    = $stands_for;
 			$settings['__dynamic__'] = array();
 		}
-		$settings     = $this->defaults()->apply( $widget, $settings );
+		// Elements the plugin writes itself (Hello's header and footer) set their whole look.
+		$is_written   = isset( $element['theme_props'] );
+		$settings     = $is_written ? $settings : $this->defaults()->apply( $widget, $settings );
 		$source       = new SourceInfo( 'elementor', $name, (string) ( $element['id'] ?? '' ), $this->version );
 		$is_container = 'container' === $el_type;
 		$settings     = $is_container ? $this->defaults()->container( $settings ) : $settings;
@@ -394,6 +400,11 @@ final class ElementorAdapter implements SourceAdapter {
 
 		if ( 'counter' === $widget ) {
 			return $this->counter( $settings, $element, $path, $source, $styles, $vis );
+		}
+		if ( 'star-rating' === $widget ) {
+			$user = array();
+			$this->user_attributes( $settings, $user );
+			return self::star_rating( $settings, $element, $path, $source, $styles, $vis, $user );
 		}
 		if ( 'progress' === $widget ) {
 			return $this->progress( $settings, $element, $path, $source, $styles, $vis );
@@ -438,6 +449,13 @@ final class ElementorAdapter implements SourceAdapter {
 		 * @param array<string, mixed> $element  Raw element.
 		 */
 		$props = (array) apply_filters( 'byebyebuilder_elementor_props', $props, $type, $widget, $settings, $element );
+		// Elements written by the plugin itself (Hello's header and footer) bring their props along; theme elements name their kind.
+		$theme_props = (array) ( $element['theme_props'] ?? array() );
+		$props       = array_merge( $props, $theme_props );
+		$is_own      = isset( $theme_props['kind'] );
+		if ( $is_own ) {
+			$type = 'theme_element';
+		}
 		$this->user_attributes( $settings, $props );
 		$is_built_box = 'container' === $type && 'widget' === $el_type;
 		if ( $is_built_box ) {
@@ -452,7 +470,7 @@ final class ElementorAdapter implements SourceAdapter {
 		if ( in_array( $widget, ElementorElements::NEEDS_JS, true ) ) {
 			$props['needs_js'] = true;
 		}
-		if ( in_array( $widget, ElementorElements::PRO_WIDGETS, true ) ) {
+		if ( in_array( $widget, ElementorElements::PRO_WIDGETS, true ) && ! $is_own ) {
 			$props['requires_pro'] = true;
 		}
 		$is_unmapped   = 'unknown' === $type;
@@ -583,6 +601,46 @@ final class ElementorAdapter implements SourceAdapter {
 		$url  = (string) ( $settings['link']['url'] ?? '' );
 		$text = '' !== $url ? '<a href="' . esc_url( $url ) . '">' . $text . '</a>' : $text;
 		return '' !== $text ? '<p>' . $text . '</p>' : '';
+	}
+
+	/**
+	 * Star rating: a paragraph of star characters in the stars' color, the
+	 * unmarked ones in theirs, with the rating for screen readers.
+	 *
+	 * @param array<string, mixed> $settings Settings with globals resolved.
+	 * @param array<string, mixed> $element  Raw element.
+	 * @param string               $path     Path.
+	 * @param SourceInfo           $source   Source.
+	 * @param StyleSet             $styles   Wrapper styles.
+	 * @param Visibility           $vis      Visibility.
+	 * @param array<string, mixed> $user     Class and anchor the user gave the widget.
+	 */
+	private static function star_rating( array $settings, array $element, string $path, SourceInfo $source, StyleSet $styles, Visibility $vis, array $user = array() ): Node {
+		$scale    = max( 1, (int) ( $settings['rating_scale'] ?? 5 ) );
+		$rating   = (float) ( $settings['rating'] ?? $scale );
+		$marked   = (int) min( $scale, max( 0, round( $rating ) ) );
+		$unmarked = $scale - $marked;
+		// Elementor's own color of the unmarked stars.
+		$color = self::or_default( ElementorStyles::scalar( $settings['stars_unmarked_color'] ?? null ), '#ccd6df' );
+		$rest  = str_repeat( '&#9733;', $unmarked );
+		$rest  = $unmarked > 0 ? '<span style="color:' . esc_attr( $color ) . '">' . $rest . '</span>' : $rest;
+		/* translators: 1: rating, 2: highest rating. */
+		$label = sprintf( __( 'Rated %1$s out of %2$s', 'byebyebuilder-builder-to-blocks-migrator' ), (string) ( $rating + 0 ), (string) $scale );
+		$title = trim( (string) ( $settings['title'] ?? '' ) );
+		$html  = '<p>' . ( '' !== $title ? esc_html( $title ) . ' ' : '' ) . '<span role="img" aria-label="' . esc_attr( $label ) . '">' . str_repeat( '&#9733;', $marked ) . $rest . '</span></p>';
+		$looks = array(
+			'typography.fontSize'      => ElementorStyles::scalar( $settings['icon_size'] ?? null ),
+			'typography.letterSpacing' => ElementorStyles::scalar( $settings['icon_space'] ?? null ),
+			'typography.lineHeight'    => '1',
+			// Elementor's own star color.
+			'color.text'               => self::or_default( ElementorStyles::scalar( $settings['stars_color'] ?? null ), '#f0ad4e' ),
+		);
+		foreach ( $looks as $property => $value ) {
+			if ( '' !== $value ) {
+				$styles->set( 'base', $property, $value );
+			}
+		}
+		return new Node( 'text', $source, array( 'html' => $html ) + $user, $styles, $vis, array(), $element, $path );
 	}
 
 	/**
@@ -1148,6 +1206,8 @@ final class ElementorAdapter implements SourceAdapter {
 			if ( '' === $widths['width'] ) {
 				return $child_nodes;
 			}
+			$widths    = self::overlapping_widths( $settings, $widths );
+			$z_index   = (string) ( $settings['_z_index'] ?? '' );
 			$source    = new SourceInfo( $child->source->builder, $child->source->element, $child->source->id . '-box', $child->source->version );
 			$wrapped[] = new Node(
 				'container',
@@ -1157,13 +1217,57 @@ final class ElementorAdapter implements SourceAdapter {
 					'direction'  => 'column',
 					'self_align' => (string) ( $settings['_flex_align_self'] ?? '' ),
 					'no_shrink'  => in_array( $settings['_flex_size'] ?? '', array( 'none', 'grow' ), true ),
-				) + $widths,
+				) + ( is_numeric( $z_index ) ? array( 'z_index' => (string) (int) $z_index ) : array() ) + $widths,
 				visibility: $child->visibility,
 				children: array( $child ),
 				path: $child->path
 			);
 		}
 		return $wrapped;
+	}
+
+	/**
+	 * Room an element takes in its row: a negative side margin in px lets the
+	 * next element move under it (an image overlapping a box), so the box
+	 * around it is that much narrower. The element keeps its own width.
+	 * A screen without a width of its own takes the element's width of the
+	 * larger screen, with its own margins: written out where that room is
+	 * not the one it would take over.
+	 *
+	 * @param array<string, mixed>  $settings Settings.
+	 * @param array<string, string> $widths   Widths: width, tablet_width, mobile_width.
+	 * @return array<string, string>
+	 */
+	private static function overlapping_widths( array $settings, array $widths ): array {
+		$margin    = array();
+		$inherited = '';
+		$shown     = '';
+		foreach ( array(
+			'width'        => '',
+			'tablet_width' => '_tablet',
+			'mobile_width' => '_mobile',
+		) as $key => $suffix ) {
+			$own       = (array) ( $settings[ '_margin' . $suffix ] ?? array() );
+			$margin    = array() !== $own ? $own : $margin;
+			$own_width = (string) ( $widths[ $key ] ?? '' );
+			$width     = '' !== $own_width ? $own_width : $inherited;
+			$inherited = $width;
+			$is_px     = 'px' === ( $margin['unit'] ?? 'px' ) && str_ends_with( $width, 'px' );
+			$taken     = 0.0;
+			foreach ( array( 'left', 'right' ) as $side ) {
+				$value  = (float) ( $margin[ $side ] ?? 0 );
+				$taken += $value < 0 ? $value : 0.0;
+			}
+			$room        = (float) $width + $taken;
+			$is_narrower = $is_px && $taken < 0 && $room > 0;
+			$room_here   = $is_narrower ? $room . 'px' : $width;
+			$is_taken    = '' === $own_width && $room_here === $shown;
+			if ( '' !== $room_here && ! $is_taken ) {
+				$widths[ $key ] = $room_here;
+			}
+			$shown = '' !== $room_here ? $room_here : $shown;
+		}
+		return $widths;
 	}
 
 	/**
@@ -1260,6 +1364,12 @@ final class ElementorAdapter implements SourceAdapter {
 		$width = self::px_setting( $settings['width'] ?? null );
 		if ( $width > 0 ) {
 			return $width;
+		}
+		// rem: the browser's root font size (16px).
+		$own    = is_array( $settings['width'] ?? null ) ? $settings['width'] : array();
+		$is_rem = 'rem' === ( $own['unit'] ?? '' ) && (float) ( $own['size'] ?? 0 ) > 0;
+		if ( $is_rem ) {
+			return (int) round( (float) $own['size'] * 16 );
 		}
 		$image_size = (string) ( $settings['image_size'] ?? 'full' );
 		$subsizes   = wp_get_registered_image_subsizes();
@@ -1381,6 +1491,11 @@ final class ElementorAdapter implements SourceAdapter {
 					'trailing_margin' => $space,
 				) : array() );
 			case 'image':
+				$is_comparison = ! isset( $settings['image'] ) && isset( $settings['image_upload_1'] );
+				if ( $is_comparison ) {
+					$settings['image'] = $settings['image_upload_1'];
+					return array( 'note' => 'before/after slider: shows its first image' ) + $this->image_props( $settings );
+				}
 				return $this->image_props( $settings );
 			case 'button':
 				return array(
@@ -1637,6 +1752,8 @@ final class ElementorAdapter implements SourceAdapter {
 			'is_sticky'    => 'top' === ( $settings['sticky'] ?? '' ),
 			'self_align'   => (string) ( $settings['_flex_align_self'] ?? '' ),
 			'no_shrink'    => 'none' === ( $settings['_flex_size'] ?? '' ),
+			// Content reaching out of the box is cut off at its edges.
+			'overflow'     => 'hidden' === ( $settings['overflow'] ?? '' ) ? 'hidden' : '',
 		);
 		foreach ( array( 'tablet', 'mobile' ) as $state ) {
 			$props[ 'justify_' . $state ] = (string) ( $settings[ 'flex_justify_content_' . $state ] ?? '' );
@@ -2435,6 +2552,161 @@ final class ElementorAdapter implements SourceAdapter {
 		 *
 		 * @param array<int, \ByeByeBuilder\Theme\ThemePart> $parts Parts.
 		 */
-		return (array) apply_filters( 'byebyebuilder_elementor_theme_parts', array() );
+		$parts = (array) apply_filters( 'byebyebuilder_elementor_theme_parts', array() );
+		return array_merge( $parts, $this->hello_parts( $parts ) );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @param ThemePart $part Part.
+	 */
+	public function part_document( ThemePart $part ): ?Document {
+		$is_hello = in_array( $part->id, array( HelloTheme::HEADER_ID, HelloTheme::FOOTER_ID ), true );
+		if ( ! $is_hello ) {
+			return null;
+		}
+		return new Document( 0, $this->id(), '', $this->nodes( $this->hello_elements( $part->role ), '' ) );
+	}
+
+	/**
+	 * Header and footer of the Hello Elementor theme, for the whole site.
+	 * Theme Builder parts with conditions of their own take their place there.
+	 *
+	 * @param array<int, mixed> $builder_parts Theme Builder parts.
+	 * @return array<int, ThemePart>
+	 */
+	private function hello_parts( array $builder_parts ): array {
+		if ( HelloTheme::TEMPLATE !== get_template() ) {
+			return array();
+		}
+		$roles = array();
+		foreach ( $builder_parts as $part ) {
+			if ( $part instanceof ThemePart ) {
+				$roles[] = $part->role;
+			}
+		}
+		$titles = array(
+			ThemePart::HEADER => __( 'Header (Hello Elementor)', 'byebyebuilder-builder-to-blocks-migrator' ),
+			ThemePart::FOOTER => __( 'Footer (Hello Elementor)', 'byebyebuilder-builder-to-blocks-migrator' ),
+		);
+		$ids    = array(
+			ThemePart::HEADER => HelloTheme::HEADER_ID,
+			ThemePart::FOOTER => HelloTheme::FOOTER_ID,
+		);
+		$parts  = array();
+		foreach ( $ids as $role => $id ) {
+			$is_converted = in_array( $role, $roles, true );
+			// Theme Builder parts that are not converted (no ByeByeBuilder Pro) still hide Hello's own.
+			$is_hidden = ! $is_converted && self::theme_builder_covers( $role );
+			if ( $is_hidden || array() === $this->hello_elements( $role ) ) {
+				continue;
+			}
+			$conditions = array_merge( array( new Condition( true, 'site', 'Hello Elementor ' . $role ) ), $this->canvas_excludes() );
+			$parts[]    = new ThemePart( $id, $this->id(), $role, $titles[ $role ], $conditions, -1 );
+		}
+		return $parts;
+	}
+
+	/**
+	 * Posts on Elementor's Canvas page template: they show no header or footer.
+	 * Posts built with Elementor without a template of their own are on it
+	 * too when the site's default page layout is Canvas (see page_settings()).
+	 *
+	 * @return array<int, Condition>
+	 */
+	private function canvas_excludes(): array {
+		$own        = array(
+			'key'   => '_wp_page_template',
+			'value' => 'elementor_canvas',
+		);
+		$is_default = 'elementor_canvas' === (string) ( $this->kit_settings()['default_page_template'] ?? '' );
+		$inherited  = array(
+			'relation' => 'AND',
+			array(
+				'key'   => '_elementor_edit_mode',
+				'value' => 'builder',
+			),
+			array(
+				'relation' => 'OR',
+				array(
+					'key'     => '_wp_page_template',
+					'compare' => 'NOT EXISTS',
+				),
+				array(
+					'key'     => '_wp_page_template',
+					'value'   => array( '', 'default' ),
+					'compare' => 'IN',
+				),
+			),
+		);
+		$ids        = get_posts(
+			array(
+				'post_type'      => 'any',
+				'post_status'    => 'publish',
+				'posts_per_page' => -1,
+				'fields'         => 'ids',
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- One lookup per theme conversion.
+				'meta_query'     => $is_default ? array(
+					'relation' => 'OR',
+					$own,
+					$inherited,
+				) : array( $own ),
+			)
+		);
+		$conditions = array();
+		foreach ( $ids as $id ) {
+			$type         = (string) get_post_type( (int) $id );
+			$conditions[] = ConditionMapper::resolve( new Condition( false, 'singular:' . $type . ':' . $id, 'exclude/singular/' . $type . '/' . $id ) );
+		}
+		return $conditions;
+	}
+
+	/**
+	 * Elements of Hello's header or footer.
+	 *
+	 * @param string $role Header or footer.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function hello_elements( string $role ): array {
+		$location  = ThemePart::HEADER === $role ? 'menu-1' : 'menu-2';
+		$locations = get_nav_menu_locations();
+		$menu      = wp_get_nav_menu_object( (int) ( $locations[ $location ] ?? 0 ) );
+		$has_items = $menu instanceof \WP_Term && $menu->count > 0;
+		$site      = array(
+			'has_logo' => has_custom_logo(),
+			'name'     => (string) get_bloginfo( 'name' ),
+			'tagline'  => (string) get_bloginfo( 'description' ),
+			'menu'     => $has_items ? $menu->term_id : 0,
+			'dynamic'  => self::hello_header_footer_is_on(),
+		);
+		return HelloTheme::elements( $role, $this->kit_settings(), $site );
+	}
+
+	/**
+	 * Whether Hello's Header & Footer feature (an Elementor experiment) is on.
+	 */
+	private static function hello_header_footer_is_on(): bool {
+		$experiments = class_exists( '\Elementor\Plugin' ) ? ( \Elementor\Plugin::$instance->experiments ?? null ) : null;
+		$can_ask     = is_object( $experiments ) && method_exists( $experiments, 'is_feature_active' );
+		if ( $can_ask ) {
+			return (bool) $experiments->is_feature_active( 'hello-theme-header-footer' );
+		}
+		return 'inactive' !== get_option( 'elementor_experiment-hello-theme-header-footer', 'default' );
+	}
+
+	/**
+	 * Whether an Elementor Pro Theme Builder template shows on the whole site at this location.
+	 *
+	 * @param string $location Header or footer.
+	 */
+	private static function theme_builder_covers( string $location ): bool {
+		$conditions = (array) get_option( 'elementor_pro_theme_builder_conditions', array() );
+		foreach ( (array) ( $conditions[ $location ] ?? array() ) as $template_conditions ) {
+			if ( in_array( 'include/general', (array) $template_conditions, true ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 }

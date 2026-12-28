@@ -36,6 +36,62 @@ final class AvadaMaps {
 	private const MAX_ZOOM = 18;
 
 	/**
+	 * Props of a raw_html node for a Google map. Google's embedded map, as
+	 * wide and high as the element. Where the site asks visitors before it
+	 * loads Google Maps (Avada's privacy embeds), nothing is loaded from
+	 * Google: a box as large as the map links to it instead.
+	 *
+	 * @param array<string, string> $atts    Element attributes.
+	 * @param AvadaOptions          $options Global Options.
+	 * @return array<string, mixed>
+	 */
+	public static function google( array $atts, AvadaOptions $options ): array {
+		$address = trim( (string) strtok( (string) ( $atts['address'] ?? '' ), '|' ) );
+		if ( '' === $address ) {
+			return array( 'html' => '' );
+		}
+		$height = self::css_size( (string) ( $atts['height'] ?? '' ), '300px' );
+		$width  = self::css_size( (string) ( $atts['width'] ?? '' ), '100%' );
+		$zoom   = (int) ( $atts['zoom'] ?? 14 );
+		$box    = 'display:block;width:100%;max-width:' . $width . ';height:' . $height . ';border:0';
+		$asks   = $options->is_on( 'privacy_embeds' ) && $options->lists( 'privacy_embed_types', 'gmaps' );
+		$link   = 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode( $address );
+		if ( $asks ) {
+			$background = $options->resolve( $options->value( 'privacy_bg_color' ) );
+			$color      = $options->resolve( $options->value( 'privacy_color' ) );
+			$look       = 'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1em;box-sizing:border-box;padding:20px;text-align:center;width:100%;max-width:' . $width . ';min-height:' . $height
+				. ( '' !== $background ? ';background:' . $background : '' ) . ( '' !== $color ? ';color:' . $color : '' );
+			return array(
+				'html' => sprintf(
+					'<div style="%1$s"><p style="margin:0">%2$s</p><p style="margin:0"><a href="%3$s" style="color:inherit">%4$s</a></p></div>',
+					esc_attr( $look ),
+					esc_html__( 'For privacy reasons, Google Maps is not loaded here.', 'byebyebuilder-builder-to-blocks-migrator' ),
+					esc_url( $link ),
+					esc_html__( 'Open the map on Google Maps', 'byebyebuilder-builder-to-blocks-migrator' )
+				),
+			);
+		}
+		$source = 'https://maps.google.com/maps?q=' . rawurlencode( $address ) . '&t=m&z=' . ( $zoom > 0 ? $zoom : 14 ) . '&output=embed&iwloc=near';
+		return array(
+			'html' => sprintf( '<iframe loading="lazy" src="%1$s" title="%2$s" style="%3$s"></iframe>', esc_url( $source ), esc_attr( $address ), esc_attr( $box ) ),
+		);
+	}
+
+	/**
+	 * A size with its unit (a bare number is in px).
+	 *
+	 * @param string $size     Size.
+	 * @param string $fallback Size where none is set.
+	 */
+	private static function css_size( string $size, string $fallback ): string {
+		$size = trim( $size );
+		if ( '' === $size ) {
+			return $fallback;
+		}
+		return is_numeric( $size ) ? $size . 'px' : $size;
+	}
+
+	/**
 	 * Props of a raw_html node for an OpenStreetMap element.
 	 *
 	 * @param array<string, string>            $atts    Element attributes.

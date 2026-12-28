@@ -404,6 +404,7 @@ final class StyleMapper {
 		// Media queries on the screen width go to the tablet and phone CSS (WP 7.2+).
 		$per_screen = $this->caps->has_feature( 'responsive_css' );
 		$block_css  = $per_screen ? BlockCss::convert_screens( $css, $this->breakpoints ) : BlockCss::convert( $css );
+		$block_css  = $this->with_overlay( $result, $block_css );
 		foreach ( array( 'tablet', 'mobile' ) as $screen ) {
 			$screen_css = (string) ( $block_css[ $screen ] ?? '' );
 			if ( '' !== $screen_css ) {
@@ -422,6 +423,82 @@ final class StyleMapper {
 		if ( $targets_builder ) {
 			$result->note( 'custom CSS targets builder classes' );
 		}
+	}
+
+	/**
+	 * Block CSS of every screen with the builder's overlay over its own
+	 * background image. The overlay is written inline and would hide those
+	 * images, so it moves into the CSS once one of them has it: the
+	 * desktop CSS keeps it as its own layer when it has no image.
+	 *
+	 * @param StyleResult           $result    Result.
+	 * @param array<string, string> $block_css css, tablet, mobile, rest.
+	 * @return array<string, string>
+	 */
+	private function with_overlay( StyleResult $result, array $block_css ): array {
+		$gradient = (string) ( $result->attrs['style']['background']['gradient'] ?? '' );
+		if ( '' === $gradient ) {
+			return $block_css;
+		}
+		$layered = $block_css;
+		foreach ( array( 'css', 'tablet', 'mobile' ) as $part ) {
+			$own = (string) ( $block_css[ $part ] ?? '' );
+			if ( '' !== $own ) {
+				$layered[ $part ] = self::under_overlay( $own, $gradient );
+			}
+		}
+		$has_layers = $layered !== $block_css;
+		if ( ! $has_layers ) {
+			return $block_css;
+		}
+		$base_layered = $layered['css'] !== $block_css['css'];
+		$has_image    = isset( $result->attrs['style']['background']['backgroundImage'] );
+		if ( ! $base_layered && $has_image ) {
+			// The inline image of the block wins over the screens' CSS anyway.
+			return $block_css;
+		}
+		if ( ! $base_layered ) {
+			$layered['css'] = 'background-image:' . $gradient . ';' . $layered['css'];
+		}
+		unset( $result->attrs['style']['background']['gradient'] );
+		return $layered;
+	}
+
+	/**
+	 * Block CSS whose own background image (on the block itself, not in a
+	 * nested rule) gets the overlay layer on top, as the builder lays its
+	 * overlay over the element's background; unchanged without one. A later
+	 * `background-image:none` removes the image, not the overlay.
+	 *
+	 * @param string $css      Block CSS.
+	 * @param string $gradient Overlay layer, e.g. linear-gradient(...).
+	 */
+	private static function under_overlay( string $css, string $gradient ): string {
+		$found = preg_match_all( '/(?<=^|[;\s])background-image\s*:\s*([^;{}]+)/', $css, $matches, PREG_OFFSET_CAPTURE );
+		if ( ! $found ) {
+			return $css;
+		}
+		$own = array();
+		foreach ( $matches[1] as $match ) {
+			$before = substr( $css, 0, (int) $match[1] );
+			if ( substr_count( $before, '{' ) === substr_count( $before, '}' ) ) {
+				$own[] = $match;
+			}
+		}
+		$has_image = array() !== array_filter( $own, static fn( array $found ): bool => str_contains( (string) $found[0], 'url(' ) );
+		if ( ! $has_image ) {
+			return $css;
+		}
+		foreach ( array_reverse( $own ) as $match ) {
+			$value    = trim( (string) $match[0] );
+			$is_image = str_contains( $value, 'url(' );
+			$is_reset = 'none' === strtolower( $value );
+			$layer    = $is_image ? $gradient . ', ' . $value : $gradient;
+			if ( $is_image || $is_reset ) {
+				$css = substr_replace( $css, $layer, (int) $match[1], strlen( (string) $match[0] ) );
+			}
+		}
+		return $css;
 	}
 
 	/**

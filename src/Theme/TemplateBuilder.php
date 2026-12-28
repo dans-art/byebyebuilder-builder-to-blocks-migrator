@@ -101,10 +101,12 @@ final class TemplateBuilder {
 			);
 			$body  = array( $this->factory->make( 'core/group', $inner, $body ) );
 		}
+		// Builders put the content right below the header, without the block theme's gap.
 		$blocks[] = $this->factory->make(
 			'core/group',
 			array(
 				'tagName' => 'main',
+				'style'   => array( 'spacing' => array( 'margin' => array( 'top' => '0' ) ) ),
 				'layout'  => array( 'type' => 'default' ),
 			),
 			array_merge( $title_bar, $body )

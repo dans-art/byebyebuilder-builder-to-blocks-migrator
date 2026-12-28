@@ -106,7 +106,8 @@ final class Media {
 	/**
 	 * Width the builder shows the image at, in px, or null (natural size):
 	 * a px width (capped by the maximum), the px maximum when the image is
-	 * stretched (% width) or wider than it.
+	 * stretched (% width) or wider than it; a viewport or font width capped
+	 * by a px maximum is the smaller of both (min()).
 	 *
 	 * @param string $width     Builder width ('240px', '100%', '').
 	 * @param string $max_width Builder maximum width.
@@ -116,6 +117,12 @@ final class Media {
 		$width_px   = preg_match( '/^(\d+(?:\.\d+)?)px$/', trim( $width ), $found ) ? (float) $found[1] : 0.0;
 		$max_px     = preg_match( '/^(\d+(?:\.\d+)?)(px)?$/', trim( $max_width ), $limit ) ? (float) $limit[1] : 0.0;
 		$is_stretch = '' !== trim( $width ) && 0.0 === $width_px;
+		// Viewport and font units are lengths of their own: core/image keeps them as they are.
+		$is_length = (bool) preg_match( '/^[1-9]\d*(\.\d+)?(vw|em|rem)$/', trim( $width ) );
+		if ( $is_length ) {
+			// The maximum still holds: a px cap cannot be compared with these units before the page shows.
+			return $max_px > 0 ? 'min(' . trim( $width ) . ', ' . self::px( $max_px ) . ')' : trim( $width );
+		}
 		if ( $width_px > 0 ) {
 			$shown = $max_px > 0 ? min( $width_px, $max_px ) : $width_px;
 			return self::px( $shown );

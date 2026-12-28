@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Source\Avada;
 
+use ByeByeBuilder\Theme\Menus;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -41,9 +43,9 @@ final class AvadaTheme {
 	public static function props( string $tag, array $atts, ?AvadaOptions $options = null, string $subject = '' ): array {
 		$options = $options ?? new AvadaOptions( array(), new AvadaGlobals( array() ) );
 		$props   = match ( $tag ) {
-			'fusion_menu'                                       => self::menu( $atts ),
-			'fusion_post_cards'                                 => self::post_cards( $atts, false ),
-			'fusion_tb_post_card_archives'                      => self::post_cards( $atts, true ),
+			'fusion_menu'                                       => self::menu( $atts, $options ),
+			'fusion_post_cards'                                 => self::post_cards( $atts, false, $subject ),
+			'fusion_tb_post_card_archives'                      => self::post_cards( $atts, true, $subject ),
 			'fusion_tb_archives'                                => self::archives( $atts ),
 			'fusion_tb_content'                                 => self::content( $atts ),
 			'fusion_post_card_image'                            => self::card_image( $atts ),
@@ -77,6 +79,10 @@ final class AvadaTheme {
 				'kind' => 'omit',
 				'note' => 'sharing buttons left out, WordPress has no block for them',
 			),
+			'fusion_scroll_progress'                            => array(
+				'kind' => 'omit',
+				'note' => 'reading progress bar left out, it needs the theme\'s script',
+			),
 			default                                             => array( 'kind' => 'simple' ),
 		};
 		return $props + array( 'widget' => $tag );
@@ -101,22 +107,45 @@ final class AvadaTheme {
 	/**
 	 * Menu element.
 	 *
-	 * @param array<string, string> $atts Attributes.
+	 * @param array<string, string> $atts    Attributes.
+	 * @param AvadaOptions          $options Global Options.
 	 * @return array<string, mixed>
 	 */
-	private static function menu( array $atts ): array {
+	private static function menu( array $atts, AvadaOptions $options ): array {
+		$menu    = (string) ( $atts['menu'] ?? '' );
 		$is_open = 'always-expanded' === ( $atts['mobile_nav_mode'] ?? '' ) || 'never' === ( $atts['breakpoint'] ?? '' );
+		// The menu that is shown: an unknown one falls back to the first menu, as in ThemeBuilders::menu_ref().
+		$shown           = Menus::find( $menu ) ?? Menus::first();
+		$shown_menu      = null !== $shown ? (string) $shown->term_id : '';
+		$has_menu_button = AvadaMenuItems::has_menu_button( $shown_menu );
+		$overlay         = $is_open ? 'never' : 'mobile';
 		return array(
 			'kind'         => 'menu',
-			'menu'         => (string) ( $atts['menu'] ?? '' ),
+			'menu'         => $menu,
 			'orientation'  => 'column' === ( $atts['direction'] ?? 'row' ) ? 'vertical' : 'horizontal',
-			'overlay'      => $is_open ? 'never' : 'mobile',
+			'overlay'      => $has_menu_button ? 'always' : $overlay,
 			'button_place' => self::JUSTIFY[ (string) ( $atts['mobile_nav_button_align_hor'] ?? 'flex-start' ) ] ?? '',
 			'justify'      => self::JUSTIFY[ (string) ( $atts['justify_content'] ?? '' ) ] ?? '',
 			'gap'          => self::menu_gap( $atts ),
 			'min_height'   => (string) ( $atts['min_height'] ?? '' ),
 			'spread'       => 'space-evenly' === ( $atts['justify_content'] ?? '' ) || 'space-around' === ( $atts['justify_content'] ?? '' ),
+			'beside'       => AvadaMenuItems::beside_button( $shown_menu ),
+			'icon_color'   => $has_menu_button ? $options->resolve( (string) ( $atts['icons_color'] ?? '' ) ) : '',
+			'icon_size'    => $has_menu_button ? self::icon_size( (string) ( $atts['icons_size'] ?? '' ) ) : '',
+			// A flyout menu covers the screen in its submenu colors, like core's overlay.
+			'overlay_bg'   => $has_menu_button ? $options->resolve( (string) ( $atts['submenu_bg'] ?? '' ) ) : '',
+			'overlay_text' => $has_menu_button ? $options->resolve( (string) ( $atts['submenu_color'] ?? '' ) ) : '',
 		);
+	}
+
+	/**
+	 * Size of the menu's icons in pixels ('' when not a plain number).
+	 *
+	 * @param string $size Avada `icons_size`.
+	 */
+	private static function icon_size( string $size ): string {
+		$is_number = 1 === preg_match( '/^\d+(\.\d+)?(px)?$/', trim( $size ) );
+		return $is_number ? (float) $size . 'px' : '';
 	}
 
 	/**
@@ -261,11 +290,15 @@ final class AvadaTheme {
 	/**
 	 * Post Cards (own query) and Post Card Archives (inherited query).
 	 *
+	 * Related items, up-sells and cross-sells are of the shown post's type,
+	 * as in Avada: the type the layout section is for, when it is for one.
+	 *
 	 * @param array<string, string> $atts    Attributes.
 	 * @param bool                  $inherit Archive element.
+	 * @param string                $subject Post type the layout section is for ('' = any).
 	 * @return array<string, mixed>
 	 */
-	private static function post_cards( array $atts, bool $inherit ): array {
+	private static function post_cards( array $atts, bool $inherit, string $subject = '' ): array {
 		$source      = (string) ( $atts['source'] ?? 'posts' );
 		$layout      = (string) ( $atts['layout'] ?? 'grid' );
 		$unsupported = array();
@@ -279,6 +312,9 @@ final class AvadaTheme {
 		$has_pages   = in_array( $layout, array( 'grid', 'masonry', 'stacking' ), true );
 		$is_related  = ! $inherit && in_array( $source, array( 'related', 'up_sells', 'cross_sells' ), true );
 		$shows_terms = ! $inherit && 'terms' === $source;
+		$own_type    = (string) ( $atts['post_type'] ?? 'post' );
+		$is_shown    = $is_related && '' !== $subject;
+		$post_type   = $is_shown ? $subject : $own_type;
 		if ( $shows_terms ) {
 			$unsupported = array_diff( $unsupported, array( 'source terms' ) );
 		}
@@ -288,7 +324,7 @@ final class AvadaTheme {
 			'template'    => (int) ( $atts['post_card'] ?? 0 ),
 			'inherit'     => $inherit,
 			'query'       => $inherit ? array() : array(
-				'post_type'       => (string) ( $atts['post_type'] ?? 'post' ),
+				'post_type'       => $post_type,
 				'number_posts'    => $number,
 				'orderby'         => (string) ( $atts['orderby'] ?? 'date' ),
 				'order'           => (string) ( $atts['order'] ?? 'DESC' ),
@@ -382,8 +418,18 @@ final class AvadaTheme {
 		// A sign between the details becomes a thin line.
 		$has_line = '' !== trim( wp_strip_all_tags( (string) ( $atts['separator'] ?? '' ) ) );
 		$line     = $has_line ? $options->resolve( (string) ( $atts['text_color'] ?? '' ) ) : '';
+		$justify  = array(
+			'flex-start'    => 'left',
+			'left'          => 'left',
+			'center'        => 'center',
+			'flex-end'      => 'right',
+			'right'         => 'right',
+			'space-between' => 'space-between',
+		);
 		return array(
 			'kind'        => 'meta',
+			'link_color'  => $options->resolve( (string) ( $atts['link_color'] ?? '' ) ),
+			'justify'     => $justify[ (string) ( $atts['alignment'] ?? '' ) ] ?? '',
 			'divider'     => $line,
 			'item_gap'    => '' !== $line ? '10px' : '',
 			'prefixes'    => array_map( static fn( string $item ): string => 'author' === $item && isset( $atts['author_label'] ) ? (string) $atts['author_label'] : '', $items ),
