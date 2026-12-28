@@ -397,7 +397,9 @@ function FinaliseSummary( { run } ) {
  * Panels extensions add below the run checklist (`byebyebuilder.runPanels`),
  * e.g. Pro's AI phase that follows a convert run. Each gets `run` and
  * `onHold( id, reason )`: a reason keeps the next step closed while the
- * panel still works (shown above the button), '' opens it again.
+ * panel still works (shown above the button), '' opens it again. Holds
+ * belong to their panel: two panels may use the same id. A panel that
+ * loads its state after a reload holds until it knows it is done.
  *
  * @return {Array<Object>} Panels with id and component.
  */
@@ -435,6 +437,15 @@ export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 			return next;
 		} );
 	}, [] );
+	// One stable callback per panel, so its holds stay apart from the others'.
+	const panelHolds = useRef( {} );
+	const holdFor = ( panelId ) => {
+		if ( ! panelHolds.current[ panelId ] ) {
+			panelHolds.current[ panelId ] = ( id, reason ) =>
+				onHold( `${ panelId }/${ id }`, reason );
+		}
+		return panelHolds.current[ panelId ];
+	};
 
 	useEffect( () => {
 		let stopped = false;
@@ -540,7 +551,11 @@ export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 				runPanels().map( ( panel ) => {
 					const Panel = panel.component;
 					return (
-						<Panel key={ panel.id } run={ run } onHold={ onHold } />
+						<Panel
+							key={ panel.id }
+							run={ run }
+							onHold={ holdFor( panel.id ) }
+						/>
 					);
 				} ) }
 			{ isRunning && (
@@ -554,7 +569,11 @@ export default function Run( { runId, onDone, doneLabel, onRestart } ) {
 			{ isFinished &&
 				isHeld &&
 				holdReasons.map( ( reason ) => (
-					<Notice key={ reason } status="info" isDismissible={ false }>
+					<Notice
+						key={ reason }
+						status="info"
+						isDismissible={ false }
+					>
 						{ reason }
 					</Notice>
 				) ) }

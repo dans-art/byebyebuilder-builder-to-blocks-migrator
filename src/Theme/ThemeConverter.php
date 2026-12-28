@@ -354,7 +354,7 @@ final class ThemeConverter {
 	 * @param array<int, string> $built Slugs of the templates built in this run.
 	 * @return array<int, array<string, mixed>> Built-like templates for write().
 	 */
-	private function carried_templates( array $built ): array {
+	public function carried_templates( array $built ): array {
 		$current     = get_stylesheet();
 		$is_same     = $current === $this->theme->stylesheet;
 		$used        = $is_same ? array() : self::used_page_templates();
@@ -372,11 +372,25 @@ final class ThemeConverter {
 				'title'  => '' !== $saved->post_title ? $saved->post_title : self::title( $slug ),
 				'source' => $saved->ID,
 				'base'   => '',
-				'markup' => $saved->post_content,
+				'markup' => self::without_theme( $saved->post_content ),
 				'errors' => array(),
 			);
 		}
 		return $templates;
+	}
+
+	/**
+	 * Template markup whose template parts no longer name the current theme:
+	 * after the switch they are looked up in the target theme.
+	 *
+	 * @param string $markup Template markup.
+	 */
+	private static function without_theme( string $markup ): string {
+		$names_theme = str_contains( $markup, 'wp:template-part' ) && str_contains( $markup, '"theme"' );
+		if ( ! $names_theme ) {
+			return $markup;
+		}
+		return traverse_and_serialize_blocks( parse_blocks( $markup ), '_remove_theme_attribute_from_template_part_block' );
 	}
 
 	/**
@@ -566,7 +580,15 @@ final class ThemeConverter {
 				'note'   => sprintf( '%s "%s" was not created: %s', $built_type, $slug, implode( '; ', array_slice( (array) $built['errors'], 0, 2 ) ) ),
 			);
 		}
-		$existing = $this->existing( $post_type, $slug );
+		$existing  = $this->existing( $post_type, $slug );
+		$is_unused = null !== $existing && 'publish' !== get_post_status( $existing );
+		if ( $is_unused ) {
+			// WordPress shows published templates only: the posts would not get this one.
+			return array(
+				'status' => 'failed',
+				'note'   => sprintf( '%s "%s" exists for %s as %s and was kept: publish or delete it, then run again', $built_type, $slug, $this->theme->name(), (string) get_post_status( $existing ) ),
+			);
+		}
 		if ( null !== $existing ) {
 			// Created by an earlier run: nothing to report.
 			$is_ours = self::is_ours( $existing );
@@ -609,6 +631,15 @@ final class ThemeConverter {
 					'ID'        => $id,
 					'post_name' => $slug,
 				)
+			);
+		}
+		$keeps_slug = get_post_field( 'post_name', $id ) === $slug;
+		if ( ! $keeps_slug ) {
+			// Under another slug the posts and templates that name it would not find it.
+			wp_delete_post( $id, true );
+			return array(
+				'status' => 'failed',
+				'note'   => sprintf( '%s "%s" could not keep its slug in %s', $built_type, $slug, $this->theme->name() ),
 			);
 		}
 		if ( 'wp_template_part' === $post_type ) {

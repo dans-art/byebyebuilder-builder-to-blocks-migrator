@@ -322,7 +322,8 @@ final class HelloTheme {
 			'menu'    => (string) $menu,
 			'overlay' => $overlay,
 		);
-		return self::widget( 'hello-menu', 'nav-menu', self::part( $own, 'menu', 'text_color' ), $props );
+		// The nav menu widget keeps only the fonts of its links (ElementorLook::own_settings()).
+		return self::widget( 'hello-menu', 'nav-menu', self::part( $own, 'menu', 'text_color', 'menu_typography' ), $props );
 	}
 
 	/**
@@ -347,14 +348,15 @@ final class HelloTheme {
 	 * @param array<string, mixed> $own   Area settings.
 	 * @param string               $part  Part, e.g. title or menu.
 	 * @param string               $color Widget color key.
+	 * @param string               $fonts Widget font group.
 	 * @return array<string, mixed>
 	 */
-	private static function part( array $own, string $part, string $color ): array {
+	private static function part( array $own, string $part, string $color, string $fonts = 'typography' ): array {
 		$settings = array();
 		$globals  = array();
 		$renamed  = static fn( string $key ): string => match ( true ) {
 			$part . '_color' === $key                            => $color,
-			str_starts_with( $key, $part . '_typography_' ) => 'typography_' . substr( $key, strlen( $part . '_typography_' ) ),
+			str_starts_with( $key, $part . '_typography_' ) => $fonts . '_' . substr( $key, strlen( $part . '_typography_' ) ),
 			default                                              => '',
 		};
 		foreach ( $own as $key => $value ) {

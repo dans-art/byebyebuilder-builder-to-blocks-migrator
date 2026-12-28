@@ -137,6 +137,16 @@ Yes, per site. Each site runs its own wizard.
 * Added: columns with the featured image as background keep it.
 * Added: Avada title lines, and search or cart icons beside a flyout menu button.
 * Fixed: blocks with custom CSS only for tablet or mobile no longer show “Attempt block recovery” in the editor on WordPress 7.2.
+* Fixed: images with a width in vw, em or rem keep their maximum width.
+* Fixed: an overlay stays over background images from custom CSS on phones and tablets, and where the CSS removes the image.
+* Fixed: hidden titles with a line and hidden menus with icons beside them hide the line and the icons too.
+* Fixed: post lists that leave out categories or tags keep doing so (kept as HTML where WordPress cannot), and keep them next to the categories of former portfolio items.
+* Fixed: an Avada FAQ whose answer shows the FAQ again no longer converts endlessly.
+* Fixed: Elementor star ratings keep their class and anchor, and unmarked stars are grey as in Elementor.
+* Fixed: Hello Elementor's menu keeps its font settings.
+* Fixed: columns with the featured image as background keep the place of their content and add no padding of their own.
+* Fixed: saved templates that pages use are listed in the WP-CLI preview, name no old theme for their template parts, and are reported when a draft of the same name blocks them.
+* Fixed: the cleanup CSV no longer lets a spreadsheet read a title as a formula.
 * Fixed: Avada portfolio and blog grids with excluded categories, menu buttons, palette colors, logo width, post meta link color.
 * Fixed: image widths in vw, em and rem, overlapping columns, renamed Google Fonts.
 * Added: separators keep their thickness, Avada accordion icons keep their box, before/after sliders show their first image, the Avada events list becomes a list of the events.

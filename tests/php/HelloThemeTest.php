@@ -167,6 +167,18 @@ final class HelloThemeTest extends TestCase {
 		$this->assertStringContainsString( '"justifyContent":"space-between"', $markup );
 	}
 
+	public function test_menu_keeps_its_font_size(): void {
+		$kit    = array(
+			'hello_header_menu_typography_typography' => 'custom',
+			'hello_header_menu_typography_font_size'  => array(
+				'unit' => 'px',
+				'size' => 19,
+			),
+		);
+		$markup = self::markup( HelloTheme::elements( 'header', $kit, self::SITE ) );
+		$this->assertMatchesRegularExpression( '/<!-- wp:navigation [^>]*"fontSize":"19px"/', $markup );
+	}
+
 	public function test_copyright_line_has_no_margin(): void {
 		$kit    = array( 'hello_footer_copyright_text' => 'Example' );
 		$markup = self::markup( HelloTheme::elements( 'footer', $kit, array( 'menu' => 0 ) + self::SITE ) );

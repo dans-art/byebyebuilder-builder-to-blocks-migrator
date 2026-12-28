@@ -176,6 +176,14 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 	private bool $in_flex = false;
 
 	/**
+	 * FAQ posts whose answers are being parsed: an answer that shows the
+	 * FAQ again is not parsed a second time.
+	 *
+	 * @var array<int, bool>
+	 */
+	private array $faq_active = array();
+
+	/**
 	 * Avada version of the post being parsed.
 	 *
 	 * @var string
@@ -1949,14 +1957,25 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 		$parser = new ShortcodeParser( \Closure::fromCallable( array( AvadaElements::class, 'is_builder_tag' ) ) );
 		$nodes  = array();
 		foreach ( $posts as $index => $post ) {
-			$here    = $path . '/' . $index;
-			$content = AvadaInlineTags::convert(
-				BuilderTypes::update_links( $post->post_content ),
-				fn( string $color ): string => $this->options()->resolve( $color ),
-				$this->options()->value( 'primary_color' )
-			);
-			$tree    = $parser->parse( $this->resolve_inline_styles( $content ) );
-			$nodes[] = new Node( 'container', $source, array( 'layout' => 'legacy' ), children: $this->nodes( $tree, $here ), path: $here );
+			$here      = $path . '/' . $index;
+			$is_active = isset( $this->faq_active[ $post->ID ] );
+			if ( $is_active ) {
+				$nodes[] = ( new Node( 'container', $source, array( 'layout' => 'legacy' ), path: $here ) )->add_note( 'FAQ answer that shows the FAQ again left out' );
+				continue;
+			}
+			$this->faq_active[ $post->ID ] = true;
+			try {
+				$content  = AvadaInlineTags::convert(
+					BuilderTypes::update_links( $post->post_content ),
+					fn( string $color ): string => $this->options()->resolve( $color ),
+					$this->options()->value( 'primary_color' )
+				);
+				$tree     = $parser->parse( $this->resolve_inline_styles( $content ) );
+				$children = $this->nodes( $tree, $here );
+			} finally {
+				unset( $this->faq_active[ $post->ID ] );
+			}
+			$nodes[] = new Node( 'container', $source, array( 'layout' => 'legacy' ), children: $children, path: $here );
 		}
 		return $nodes;
 	}

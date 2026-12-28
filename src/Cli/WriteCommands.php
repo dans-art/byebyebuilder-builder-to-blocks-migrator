@@ -419,13 +419,16 @@ final class WriteCommands {
 		}
 		$preview = new ThemeConverter( $adapters, 0, $theme, $css, PatternConverter::existing_map(), '' !== $target_wp ? $target_wp : null );
 		$plan    = $preview->plan();
-		$this->print_plan( $plan, $preview->build( $plan ) );
-		$nothing = array() === $plan->parts && array() === $plan->templates;
+		$built   = $preview->build( $plan );
+		// Saved templates that posts use go along (ThemeConverter::convert_all()): shown and counted here too.
+		$carried = $preview->carried_templates( array_keys( $built['templates'] ) );
+		$this->print_plan( $plan, $built, $carried );
+		$nothing = array() === $plan->parts && array() === $plan->templates && array() === $carried;
 		if ( $dry_run || $nothing ) {
 			WP_CLI::success( $nothing ? 'No Theme Builder parts or Layouts found.' : 'Dry run: nothing was written.' );
 			return;
 		}
-		WP_CLI::confirm( sprintf( 'Create %d template parts and %d templates for %s?', count( $plan->parts ), count( $plan->templates ), $theme ), $assoc_args );
+		WP_CLI::confirm( sprintf( 'Create %d template parts and %d templates for %s?', count( $plan->parts ), count( $plan->templates ) + count( $carried ), $theme ), $assoc_args );
 		$active = Runs::active( ConvertRun::LOCKING_TYPES );
 		if ( null !== $active ) {
 			WP_CLI::error( sprintf( 'Run %d (%s) is still running.', (int) $active['id'], (string) $active['type'] ) );
@@ -450,9 +453,10 @@ final class WriteCommands {
 	 * Prints planned template parts and templates.
 	 *
 	 * @param TemplatePlan                                                                                      $plan  Plan.
-	 * @param array{parts: array<string, array<string, mixed>>, templates: array<string, array<string, mixed>>} $built Built markup.
+	 * @param array{parts: array<string, array<string, mixed>>, templates: array<string, array<string, mixed>>} $built   Built markup.
+	 * @param array<int, array<string, mixed>>                                                                  $carried Saved templates that go along.
 	 */
-	private function print_plan( TemplatePlan $plan, array $built ): void {
+	private function print_plan( TemplatePlan $plan, array $built, array $carried = array() ): void {
 		$parts = array();
 		foreach ( $built['parts'] as $slug => $part ) {
 			$parts[] = array(
@@ -475,6 +479,16 @@ final class WriteCommands {
 				'body'      => null !== $planned['body'] ? (string) $planned['body']->id : ( '' !== $template['base'] ? 'theme ' . $template['base'] : '' ),
 				'title_bar' => null !== $planned['title_bar'] ? (string) $planned['title_bar']->id : '',
 				'errors'    => implode( '; ', array_slice( (array) $template['errors'], 0, 2 ) ),
+			);
+		}
+		foreach ( $carried as $template ) {
+			$templates[] = array(
+				'template'  => (string) $template['slug'],
+				'header'    => '–',
+				'footer'    => '–',
+				'body'      => sprintf( 'saved template %d', (int) $template['source'] ),
+				'title_bar' => '',
+				'errors'    => '',
 			);
 		}
 		if ( array() !== $templates ) {

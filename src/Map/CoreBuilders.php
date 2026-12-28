@@ -1927,23 +1927,36 @@ final class CoreBuilders {
 
 	/**
 	 * The featured image behind a column's content: a cover as high as the
-	 * column, with the column's rounded corners and its overlay.
+	 * column, with the column's rounded corners and its overlay. The column
+	 * keeps its padding; the cover adds none of its own.
 	 *
 	 * @param Node                 $node  Column.
 	 * @param array<string, mixed> $attrs The column's attributes.
 	 * @param MapContext           $ctx   Context.
+	 * @param string               $place Where the content stands: top, center, bottom ('' = the cover's middle).
 	 */
-	private static function column_cover( Node $node, array $attrs, MapContext $ctx ): Block {
-		$base   = $node->styles->get( 'base' );
-		$cover  = array(
+	private static function column_cover( Node $node, array $attrs, MapContext $ctx, string $place = '' ): Block {
+		$base     = $node->styles->get( 'base' );
+		$cover    = array(
 			'useFeaturedImage' => true,
 			'dimRatio'         => 0,
 			'isDark'           => false,
 			'minHeight'        => 100,
 			'minHeightUnit'    => '%',
 			'layout'           => array( 'type' => 'default' ),
-			'style'            => array( 'color' => array( 'text' => 'inherit' ) ),
+			'style'            => array(
+				'color'   => array( 'text' => 'inherit' ),
+				'spacing' => array( 'padding' => array_fill_keys( array( 'top', 'right', 'bottom', 'left' ), '0px' ) ),
+			),
 		);
+		$position = match ( $place ) {
+			'top'    => 'top center',
+			'bottom' => 'bottom center',
+			default  => '',
+		};
+		if ( '' !== $position ) {
+			$cover['contentPosition'] = $position;
+		}
 		$cover  = array_merge( $cover, self::cover_overlay( (string) ( $base['background.gradient'] ?? '' ) ) );
 		$radius = $attrs['style']['border']['radius'] ?? null;
 		if ( null !== $radius ) {
@@ -2015,9 +2028,11 @@ final class CoreBuilders {
 		}
 		$has_featured = ! empty( $node->props['featured_background'] );
 		if ( $has_featured ) {
-			// The image fills the whole column: the column stretches to its row.
+			// The content keeps its place in the column; the image fills the whole column, which stretches to its row.
+			$own_place                  = (string) ( $node->props['inner_valign'] ?? '' );
+			$content_place              = '' !== $own_place ? $own_place : (string) ( $attrs['verticalAlignment'] ?? '' );
 			$attrs['verticalAlignment'] = 'stretch';
-			return array( $ctx->make( 'core/column', $attrs, array( self::column_cover( $node, $attrs, $ctx ) ) ) );
+			return array( $ctx->make( 'core/column', $attrs, array( self::column_cover( $node, $attrs, $ctx, $content_place ) ) ) );
 		}
 		$inner = $ctx->children( $node );
 		$place = (string) ( $node->props['inner_valign'] ?? '' );
@@ -2175,6 +2190,15 @@ final class CoreBuilders {
 		if ( null !== $margin ) {
 			$row['style']['spacing']['margin'] = $margin;
 			unset( $attrs['style']['spacing']['margin'] );
+		}
+		// Hidden together: the lines belong to the title.
+		$visibility = $attrs['metadata']['blockVisibility'] ?? null;
+		if ( null !== $visibility ) {
+			$row['metadata']['blockVisibility'] = $visibility;
+			unset( $attrs['metadata']['blockVisibility'] );
+		}
+		if ( array() === ( $attrs['metadata'] ?? null ) ) {
+			unset( $attrs['metadata'] );
 		}
 		$align = (string) ( $line['align'] ?? 'left' );
 		$title = $ctx->make( $block, $attrs );

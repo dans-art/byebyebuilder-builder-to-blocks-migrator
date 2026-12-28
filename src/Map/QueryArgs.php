@@ -113,7 +113,8 @@ final class QueryArgs {
 		$is_blog    = 'post' === $post_type && array() !== $others;
 		$can_filter = $uses_include && ! isset( $terms['category'] );
 		if ( $is_blog && $can_filter ) {
-			$query['taxQuery']['exclude']['category'] = $others;
+			$excluded                                 = (array) ( $query['taxQuery']['exclude']['category'] ?? array() );
+			$query['taxQuery']['exclude']['category'] = array_values( array_unique( array_merge( array_map( 'intval', $excluded ), $others ) ) );
 		}
 		return $query;
 	}

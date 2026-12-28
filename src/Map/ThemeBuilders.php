@@ -135,7 +135,7 @@ final class ThemeBuilders {
 		$menu   = $ctx->make( 'core/navigation', $attrs, $inner );
 		$beside = self::beside_menu( (array) ( $props['beside'] ?? array() ), $icon_color, $ctx, $icon_size );
 		if ( array() !== $beside ) {
-			$row  = array(
+			$row        = array(
 				'style'  => array( 'spacing' => array( 'blockGap' => '10px' ) ),
 				'layout' => array(
 					'type'              => 'flex',
@@ -144,6 +144,16 @@ final class ThemeBuilders {
 					'verticalAlignment' => 'center',
 				),
 			);
+			$visibility = $attrs['metadata']['blockVisibility'] ?? null;
+			if ( null !== $visibility ) {
+				// The icons beside the menu are hidden with it.
+				$row['metadata']['blockVisibility'] = $visibility;
+				unset( $attrs['metadata']['blockVisibility'] );
+				if ( array() === $attrs['metadata'] ) {
+					unset( $attrs['metadata'] );
+				}
+				$menu = $ctx->make( 'core/navigation', $attrs, $inner );
+			}
 			$menu = $ctx->make( 'core/group', $row, array_merge( $beside, array( $menu ) ) );
 		}
 		$height = self::pixels( (string) ( $props['min_height'] ?? '' ) );

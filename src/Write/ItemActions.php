@@ -133,7 +133,7 @@ final class ItemActions {
 			}
 			$rows[] = array(
 				'type'  => (string) $item['object_type'],
-				'title' => html_entity_decode( $title, ENT_QUOTES ),
+				'title' => $title,
 			);
 		}
 		return $rows;

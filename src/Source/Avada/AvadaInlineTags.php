@@ -64,12 +64,17 @@ final class AvadaInlineTags {
 	private static function replace( string $content, string $tag, \Closure $html ): string {
 		$pattern = '/\[' . $tag . '\b([^\]]*)\]((?:(?!\[' . $tag . '\b).)*?)\[\/' . $tag . '\]/s';
 		do {
-			$before  = $content;
-			$content = (string) preg_replace_callback(
+			$before   = $content;
+			$replaced = preg_replace_callback(
 				$pattern,
 				static fn( array $found ): string => $html( (array) shortcode_parse_atts( $found[1] ), $found[2] ),
 				$content
 			);
+			// A text too long for the pattern keeps its shortcodes rather than its words being lost.
+			if ( null === $replaced ) {
+				return $before;
+			}
+			$content = $replaced;
 		} while ( $content !== $before );
 		return $content;
 	}

@@ -114,7 +114,14 @@ final class AvadaThemeParts {
 	private static function with_children_listed( array $layout ): array {
 		$listed = array();
 		foreach ( (array) ( $layout['conditions'] ?? array() ) as $key => $condition ) {
-			$listed += self::without_children_of( (string) $key, is_array( $condition ) ? $condition : array() );
+			foreach ( self::without_children_of( (string) $key, is_array( $condition ) ? $condition : array() ) as $listed_key => $listed_condition ) {
+				// The same page twice: leaving it out wins, whatever the order.
+				$is_new      = ! isset( $listed[ $listed_key ] );
+				$is_excluded = 'exclude' === ( $listed_condition['mode'] ?? 'include' );
+				if ( $is_new || $is_excluded ) {
+					$listed[ $listed_key ] = $listed_condition;
+				}
+			}
 		}
 		$layout['conditions'] = $listed;
 		return $layout;

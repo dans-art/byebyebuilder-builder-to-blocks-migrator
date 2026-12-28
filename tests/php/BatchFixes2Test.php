@@ -546,7 +546,7 @@ final class BatchFixes2Test extends TestCase {
 				'post_title'     => 'Slide',
 				'post_status'    => 'inherit',
 			),
-			'2024/11/slide-one.jpg'
+			'bbb-test/' . wp_rand() . '/slide-one.jpg'
 		);
 		$url      = \ByeByeBuilder\Source\Avada\AvadaStyles::first_slide( array( 'background_slider_images' => $image_id . ',99999' ) );
 		$own      = \ByeByeBuilder\Source\Avada\AvadaStyles::first_slide(
@@ -571,11 +571,14 @@ final class BatchFixes2Test extends TestCase {
 			)
 		);
 		$before     = get_option( 'fusion_tb_layout_default', '' );
-		update_option( 'fusion_tb_layout_default', wp_json_encode( array( 'template_terms' => array( 'header' => (string) $section_id ) ) ) );
-		$section = get_post( (int) $section_id );
-		$result  = Converter::create( null, 'twentytwentyfive', true, array(), '7.2' )->convert( ( new AvadaAdapter() )->parse( $section ), $section );
-		update_option( 'fusion_tb_layout_default', $before );
-		wp_delete_post( (int) $section_id, true );
+		try {
+			update_option( 'fusion_tb_layout_default', wp_json_encode( array( 'template_terms' => array( 'header' => (string) $section_id ) ) ) );
+			$section = get_post( (int) $section_id );
+			$result  = Converter::create( null, 'twentytwentyfive', true, array(), '7.2' )->convert( ( new AvadaAdapter() )->parse( $section ), $section );
+		} finally {
+			update_option( 'fusion_tb_layout_default', $before );
+			wp_delete_post( (int) $section_id, true );
+		}
 		$html = ( new Serializer() )->serialize( $result->blocks );
 
 		$this->assertStringContainsString( 'padding-top:1em;padding-bottom:1em', $html, 'header paragraphs keep the browser margins, as padding' );
@@ -611,6 +614,28 @@ final class BatchFixes2Test extends TestCase {
 		$html   = ( new Serializer() )->serialize( $result->blocks );
 		$this->assertStringContainsString( 'width:13px;height:13px;padding:4.5px;font-size:13px;line-height:1;background-color:#3b4251;color:#ffffff', $html );
 		$this->assertStringContainsString( '{transform:none;background-color:#55a098}', $html );
+	}
+
+	public function test_featured_image_column_keeps_the_place_of_its_content(): void {
+		$source  = new \ByeByeBuilder\IR\SourceInfo( 'avada', 'fusion_builder_column', 'c' );
+		$text    = new \ByeByeBuilder\IR\Node( 'text', $source, array( 'html' => '<p>Bottom</p>' ), path: 'r/c/t' );
+		$picture = new \ByeByeBuilder\IR\Node(
+			'column',
+			$source,
+			array(
+				'width'               => '50%',
+				'featured_background' => true,
+				'inner_valign'        => 'bottom',
+			),
+			children: array( $text ),
+			path: 'r/c'
+		);
+		$other   = new \ByeByeBuilder\IR\Node( 'column', $source, array( 'width' => '50%' ), children: array( new \ByeByeBuilder\IR\Node( 'text', $source, array( 'html' => '<p>Other</p>' ), path: 'r/o/t' ) ), path: 'r/o' );
+		$row     = new \ByeByeBuilder\IR\Node( 'columns', $source, array(), children: array( $picture, $other ), path: 'r' );
+		$doc     = new \ByeByeBuilder\IR\Document( 0, 'avada', '7.11', array( $row ), array() );
+		$html    = ( new Serializer() )->serialize( Converter::create( null, 'twentytwentyfive', true, array(), '7.2' )->convert( $doc, self::post( '' ) )->blocks );
+		$this->assertStringContainsString( '"contentPosition":"bottom center"', $html );
+		$this->assertMatchesRegularExpression( '/wp:cover \{[^>]*"padding":\{"top":"0px","right":"0px","bottom":"0px","left":"0px"\}/', $html, 'the column has the padding, not the cover' );
 	}
 
 	public function test_photo_beside_a_quote_keeps_its_width_in_the_row(): void {

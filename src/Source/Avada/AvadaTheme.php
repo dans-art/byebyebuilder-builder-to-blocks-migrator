@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Source\Avada;
 
+use ByeByeBuilder\Theme\Menus;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -110,9 +112,12 @@ final class AvadaTheme {
 	 * @return array<string, mixed>
 	 */
 	private static function menu( array $atts, AvadaOptions $options ): array {
-		$menu            = (string) ( $atts['menu'] ?? '' );
-		$is_open         = 'always-expanded' === ( $atts['mobile_nav_mode'] ?? '' ) || 'never' === ( $atts['breakpoint'] ?? '' );
-		$has_menu_button = AvadaMenuItems::has_menu_button( $menu );
+		$menu    = (string) ( $atts['menu'] ?? '' );
+		$is_open = 'always-expanded' === ( $atts['mobile_nav_mode'] ?? '' ) || 'never' === ( $atts['breakpoint'] ?? '' );
+		// The menu that is shown: an unknown one falls back to the first menu, as in ThemeBuilders::menu_ref().
+		$shown           = Menus::find( $menu ) ?? Menus::first();
+		$shown_menu      = null !== $shown ? (string) $shown->term_id : '';
+		$has_menu_button = AvadaMenuItems::has_menu_button( $shown_menu );
 		$overlay         = $is_open ? 'never' : 'mobile';
 		return array(
 			'kind'         => 'menu',
@@ -124,7 +129,7 @@ final class AvadaTheme {
 			'gap'          => self::menu_gap( $atts ),
 			'min_height'   => (string) ( $atts['min_height'] ?? '' ),
 			'spread'       => 'space-evenly' === ( $atts['justify_content'] ?? '' ) || 'space-around' === ( $atts['justify_content'] ?? '' ),
-			'beside'       => AvadaMenuItems::beside_button( $menu ),
+			'beside'       => AvadaMenuItems::beside_button( $shown_menu ),
 			'icon_color'   => $has_menu_button ? $options->resolve( (string) ( $atts['icons_color'] ?? '' ) ) : '',
 			'icon_size'    => $has_menu_button ? self::icon_size( (string) ( $atts['icons_size'] ?? '' ) ) : '',
 			// A flyout menu covers the screen in its submenu colors, like core's overlay.

@@ -71,12 +71,13 @@ final class MenuItems {
 			$class     = (string) ( $block['attrs']['className'] ?? '' );
 			$is_marked = 1 === preg_match( '/\s*' . self::MARK . '([a-z_]+?)(?:_(\d+))?(?=\s|$)/', $class, $found );
 			if ( ! $is_marked ) {
-				$block['innerBlocks'] = self::replace( (array) $block['innerBlocks'] );
-				$replaced[]           = $block;
+				$replaced[] = self::with_inner( $block, self::replace( (array) $block['innerBlocks'] ) );
 				continue;
 			}
 			$block['attrs']['className'] = trim( str_replace( $found[0], '', $class ) );
-			if ( in_array( $found[1], $leaves_out, true ) ) {
+			// Left out only where ThemeBuilders::beside_menu() can put its block beside the menu.
+			$is_beside = in_array( $found[1], $leaves_out, true ) && self::has_beside_block( $found[1] );
+			if ( $is_beside ) {
 				continue;
 			}
 			if ( 'mega_menu' === $found[1] ) {
@@ -92,6 +93,38 @@ final class MenuItems {
 			$replaced[] = null !== $other ? $other : $block;
 		}
 		return $replaced;
+	}
+
+	/**
+	 * A block with new inner blocks; where their number changed, the
+	 * placeholders of its content are made again so every one is written.
+	 *
+	 * @param array<string, mixed>             $block Parsed block.
+	 * @param array<int, array<string, mixed>> $inner Inner blocks.
+	 * @return array<string, mixed>
+	 */
+	private static function with_inner( array $block, array $inner ): array {
+		$is_same              = count( $inner ) === count( (array) $block['innerBlocks'] );
+		$block['innerBlocks'] = $inner;
+		if ( ! $is_same ) {
+			$block['innerContent'] = array_fill( 0, count( $inner ), null );
+		}
+		return $block;
+	}
+
+	/**
+	 * Whether the site has the block that stands beside a menu for a role.
+	 *
+	 * @param string $role search, cart or account.
+	 */
+	private static function has_beside_block( string $role ): bool {
+		$names = array(
+			'search'  => 'core/search',
+			'cart'    => 'woocommerce/mini-cart',
+			'account' => 'woocommerce/customer-account',
+		);
+		$name  = $names[ $role ] ?? '';
+		return '' !== $name && \WP_Block_Type_Registry::get_instance()->is_registered( $name );
 	}
 
 	/**

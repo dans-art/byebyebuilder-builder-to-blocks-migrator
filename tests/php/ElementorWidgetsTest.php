@@ -130,6 +130,23 @@ final class ElementorWidgetsTest extends TestCase {
 		$this->assertMatchesRegularExpression( '#aria-label="Rated 3 out of 5"[^>]*>&\#9733;&\#9733;&\#9733;<mark class="has-inline-color" style="[^"]*color:\#dddddd">&\#9733;&\#9733;</mark>#', $result->markup );
 		$this->assertStringContainsString( '"fontSize":"23px"', $result->markup );
 		$this->assertStringNotContainsString( 'elementor-', $result->markup );
+
+		$plain = self::convert(
+			array(
+				self::widget(
+					's2',
+					'star-rating',
+					array(
+						'rating'       => 4,
+						'_css_classes' => 'my-stars',
+						'_element_id'  => 'rating',
+					)
+				),
+			)
+		);
+		$this->assertStringContainsString( 'color:#ccd6df">&#9733;</mark>', $plain->markup, 'Elementor\'s own color of the unmarked stars' );
+		$this->assertStringContainsString( 'my-stars', $plain->markup );
+		$this->assertStringContainsString( 'id="rating"', $plain->markup );
 	}
 
 	public function test_image_with_a_negative_margin_overlaps_the_next_box(): void {
@@ -158,6 +175,12 @@ final class ElementorWidgetsTest extends TestCase {
 									'left'  => '0',
 								),
 								'_z_index' => 1,
+								'_margin_tablet' => array(
+									'unit'  => 'px',
+									'top'   => '0',
+									'right' => '0',
+									'left'  => '0',
+								),
 							)
 						),
 						self::container(
@@ -180,6 +203,7 @@ final class ElementorWidgetsTest extends TestCase {
 		$this->assertStringContainsString( '<!-- wp:column {"width":"280px"', $result->markup );
 		$this->assertStringContainsString( 'z-index: 1;', $result->markup );
 		$this->assertStringContainsString( '"right":"-400px"', $result->markup );
+		$this->assertStringContainsString( 'grid-template-columns: 680px minmax(0, 70fr)', $result->markup, 'tablets without the negative margin take the whole width again' );
 	}
 
 	public function test_progress_bar_is_a_track_with_a_bar_as_wide_as_the_percentage(): void {
@@ -411,6 +435,24 @@ final class ElementorWidgetsTest extends TestCase {
 		);
 		$html  = ( new Serializer() )->serialize( self::convert( array( self::container( 'c1', array(), array( $image ) ) ) )->blocks );
 		$this->assertStringContainsString( 'width:15vw', $html );
+
+		$capped = self::widget(
+			'i2',
+			'image',
+			array(
+				'image' => array( 'url' => 'https://example.com/pic.jpg' ),
+				'width' => array(
+					'unit' => 'vw',
+					'size' => 80,
+				),
+				'space' => array(
+					'unit' => 'px',
+					'size' => 200,
+				),
+			)
+		);
+		$html   = ( new Serializer() )->serialize( self::convert( array( self::container( 'c1', array(), array( $capped ) ) ) )->blocks );
+		$this->assertStringContainsString( 'width:min(80vw, 200px)', $html, 'the maximum still holds' );
 	}
 
 	/**
@@ -542,5 +584,32 @@ final class ElementorWidgetsTest extends TestCase {
 		$this->assertStringContainsString( 'background-image: linear-gradient(rgba(255, 255, 255, 0.21), rgba(255, 255, 255, 0.21)), url(\\u0022waves.svg\\u0022)', $result->markup, 'the inline overlay would replace the image' );
 		$this->assertStringNotContainsString( '"gradient":"linear-gradient', $result->markup );
 		$this->assertStringContainsString( '\\u0026 a {background-image: url(\\u0022x.png\\u0022);}', $result->markup, 'nested rules keep their own image' );
+	}
+
+	public function test_overlay_stays_where_custom_css_resets_or_changes_the_image(): void {
+		$convert = static fn( string $css ) => self::with_element_css(
+			static fn() => self::convert(
+				array(
+					self::container(
+						'c1',
+						array(
+							'background_overlay_background' => 'classic',
+							'background_overlay_color' => 'rgba(255, 255, 255, 0.42)',
+							'custom_css'               => $css,
+						),
+						array( self::widget( 'h', 'heading', array( 'title' => 'Hi' ) ) )
+					),
+				)
+			)
+		);
+		$reset   = $convert( 'selector { background-image: url("waves.svg"); background-image: none; }' );
+		$this->assertTrue( $reset->is_valid(), implode( '; ', $reset->errors ) );
+		$this->assertStringContainsString( 'background-image: linear-gradient(rgba(255, 255, 255, 0.21), rgba(255, 255, 255, 0.21));', $reset->markup, 'the reset removes the image, not the overlay' );
+
+		$phone = $convert( '@media (max-width: 767px) { selector { background-image: url("small.svg"); } }' );
+		$this->assertTrue( $phone->is_valid(), implode( '; ', $phone->errors ) );
+		$this->assertStringContainsString( 'linear-gradient(rgba(255, 255, 255, 0.21), rgba(255, 255, 255, 0.21)), url(\\u0022small.svg\\u0022)', $phone->markup, 'the phone image lies under the overlay' );
+		$this->assertStringContainsString( '"css":"background-image:linear-gradient(rgba(255, 255, 255, 0.21), rgba(255, 255, 255, 0.21));', $phone->markup, 'the desktop keeps the overlay' );
+		$this->assertStringNotContainsString( '"gradient":"linear-gradient', $phone->markup );
 	}
 }

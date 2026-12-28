@@ -402,7 +402,9 @@ final class ElementorAdapter implements SourceAdapter, VirtualParts {
 			return $this->counter( $settings, $element, $path, $source, $styles, $vis );
 		}
 		if ( 'star-rating' === $widget ) {
-			return self::star_rating( $settings, $element, $path, $source, $styles, $vis );
+			$user = array();
+			$this->user_attributes( $settings, $user );
+			return self::star_rating( $settings, $element, $path, $source, $styles, $vis, $user );
 		}
 		if ( 'progress' === $widget ) {
 			return $this->progress( $settings, $element, $path, $source, $styles, $vis );
@@ -611,15 +613,17 @@ final class ElementorAdapter implements SourceAdapter, VirtualParts {
 	 * @param SourceInfo           $source   Source.
 	 * @param StyleSet             $styles   Wrapper styles.
 	 * @param Visibility           $vis      Visibility.
+	 * @param array<string, mixed> $user     Class and anchor the user gave the widget.
 	 */
-	private static function star_rating( array $settings, array $element, string $path, SourceInfo $source, StyleSet $styles, Visibility $vis ): Node {
+	private static function star_rating( array $settings, array $element, string $path, SourceInfo $source, StyleSet $styles, Visibility $vis, array $user = array() ): Node {
 		$scale    = max( 1, (int) ( $settings['rating_scale'] ?? 5 ) );
 		$rating   = (float) ( $settings['rating'] ?? $scale );
 		$marked   = (int) min( $scale, max( 0, round( $rating ) ) );
 		$unmarked = $scale - $marked;
-		$color    = ElementorStyles::scalar( $settings['stars_unmarked_color'] ?? null );
-		$rest     = str_repeat( '&#9733;', $unmarked );
-		$rest     = '' !== $color && $unmarked > 0 ? '<span style="color:' . esc_attr( $color ) . '">' . $rest . '</span>' : $rest;
+		// Elementor's own color of the unmarked stars.
+		$color = self::or_default( ElementorStyles::scalar( $settings['stars_unmarked_color'] ?? null ), '#ccd6df' );
+		$rest  = str_repeat( '&#9733;', $unmarked );
+		$rest  = $unmarked > 0 ? '<span style="color:' . esc_attr( $color ) . '">' . $rest . '</span>' : $rest;
 		/* translators: 1: rating, 2: highest rating. */
 		$label = sprintf( __( 'Rated %1$s out of %2$s', 'byebyebuilder-builder-to-blocks-migrator' ), (string) ( $rating + 0 ), (string) $scale );
 		$title = trim( (string) ( $settings['title'] ?? '' ) );
@@ -636,7 +640,7 @@ final class ElementorAdapter implements SourceAdapter, VirtualParts {
 				$styles->set( 'base', $property, $value );
 			}
 		}
-		return new Node( 'text', $source, array( 'html' => $html ), $styles, $vis, array(), $element, $path );
+		return new Node( 'text', $source, array( 'html' => $html ) + $user, $styles, $vis, array(), $element, $path );
 	}
 
 	/**
@@ -1226,31 +1230,42 @@ final class ElementorAdapter implements SourceAdapter, VirtualParts {
 	 * Room an element takes in its row: a negative side margin in px lets the
 	 * next element move under it (an image overlapping a box), so the box
 	 * around it is that much narrower. The element keeps its own width.
+	 * A screen without a width of its own takes the element's width of the
+	 * larger screen, with its own margins: written out where that room is
+	 * not the one it would take over.
 	 *
 	 * @param array<string, mixed>  $settings Settings.
 	 * @param array<string, string> $widths   Widths: width, tablet_width, mobile_width.
 	 * @return array<string, string>
 	 */
 	private static function overlapping_widths( array $settings, array $widths ): array {
-		$margin = array();
+		$margin    = array();
+		$inherited = '';
+		$shown     = '';
 		foreach ( array(
 			'width'        => '',
 			'tablet_width' => '_tablet',
 			'mobile_width' => '_mobile',
 		) as $key => $suffix ) {
-			$own    = (array) ( $settings[ '_margin' . $suffix ] ?? array() );
-			$margin = array() !== $own ? $own : $margin;
-			$width  = (string) ( $widths[ $key ] ?? '' );
-			$is_px  = 'px' === ( $margin['unit'] ?? 'px' ) && str_ends_with( $width, 'px' );
-			$taken  = 0.0;
+			$own       = (array) ( $settings[ '_margin' . $suffix ] ?? array() );
+			$margin    = array() !== $own ? $own : $margin;
+			$own_width = (string) ( $widths[ $key ] ?? '' );
+			$width     = '' !== $own_width ? $own_width : $inherited;
+			$inherited = $width;
+			$is_px     = 'px' === ( $margin['unit'] ?? 'px' ) && str_ends_with( $width, 'px' );
+			$taken     = 0.0;
 			foreach ( array( 'left', 'right' ) as $side ) {
 				$value  = (float) ( $margin[ $side ] ?? 0 );
 				$taken += $value < 0 ? $value : 0.0;
 			}
-			$room = (float) $width + $taken;
-			if ( $is_px && $taken < 0 && $room > 0 ) {
-				$widths[ $key ] = $room . 'px';
+			$room        = (float) $width + $taken;
+			$is_narrower = $is_px && $taken < 0 && $room > 0;
+			$room_here   = $is_narrower ? $room . 'px' : $width;
+			$is_taken    = '' === $own_width && $room_here === $shown;
+			if ( '' !== $room_here && ! $is_taken ) {
+				$widths[ $key ] = $room_here;
 			}
+			$shown = '' !== $room_here ? $room_here : $shown;
 		}
 		return $widths;
 	}
@@ -2587,7 +2602,7 @@ final class ElementorAdapter implements SourceAdapter, VirtualParts {
 			if ( $is_hidden || array() === $this->hello_elements( $role ) ) {
 				continue;
 			}
-			$conditions = array_merge( array( new Condition( true, 'site', 'Hello Elementor ' . $role ) ), self::canvas_excludes() );
+			$conditions = array_merge( array( new Condition( true, 'site', 'Hello Elementor ' . $role ) ), $this->canvas_excludes() );
 			$parts[]    = new ThemePart( $id, $this->id(), $role, $titles[ $role ], $conditions, -1 );
 		}
 		return $parts;
@@ -2595,10 +2610,36 @@ final class ElementorAdapter implements SourceAdapter, VirtualParts {
 
 	/**
 	 * Posts on Elementor's Canvas page template: they show no header or footer.
+	 * Posts built with Elementor without a template of their own are on it
+	 * too when the site's default page layout is Canvas (see page_settings()).
 	 *
 	 * @return array<int, Condition>
 	 */
-	private static function canvas_excludes(): array {
+	private function canvas_excludes(): array {
+		$own        = array(
+			'key'   => '_wp_page_template',
+			'value' => 'elementor_canvas',
+		);
+		$is_default = 'elementor_canvas' === (string) ( $this->kit_settings()['default_page_template'] ?? '' );
+		$inherited  = array(
+			'relation' => 'AND',
+			array(
+				'key'   => '_elementor_edit_mode',
+				'value' => 'builder',
+			),
+			array(
+				'relation' => 'OR',
+				array(
+					'key'     => '_wp_page_template',
+					'compare' => 'NOT EXISTS',
+				),
+				array(
+					'key'     => '_wp_page_template',
+					'value'   => array( '', 'default' ),
+					'compare' => 'IN',
+				),
+			),
+		);
 		$ids        = get_posts(
 			array(
 				'post_type'      => 'any',
@@ -2606,12 +2647,11 @@ final class ElementorAdapter implements SourceAdapter, VirtualParts {
 				'posts_per_page' => -1,
 				'fields'         => 'ids',
 				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- One lookup per theme conversion.
-				'meta_query'     => array(
-					array(
-						'key'   => '_wp_page_template',
-						'value' => 'elementor_canvas',
-					),
-				),
+				'meta_query'     => $is_default ? array(
+					'relation' => 'OR',
+					$own,
+					$inherited,
+				) : array( $own ),
 			)
 		);
 		$conditions = array();
