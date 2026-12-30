@@ -95,4 +95,23 @@ final class ExpressRunTest extends TestCase {
 		$this->assertInstanceOf( \WP_Error::class, $started );
 		$this->assertSame( 'byebyebuilder_backup', $started->get_error_code() );
 	}
+
+	public function test_the_end_buttons_need_a_waiting_run(): void {
+		$deactivated = ExpressRun::deactivate( PHP_INT_MAX );
+		$this->assertInstanceOf( \WP_Error::class, $deactivated );
+		$this->assertSame( 'byebyebuilder_express', $deactivated->get_error_code() );
+		$stopped = ExpressRun::stop( PHP_INT_MAX );
+		$this->assertInstanceOf( \WP_Error::class, $stopped );
+	}
+
+	public function test_the_button_names_exact_plugins_and_the_theme_switch(): void {
+		$plan = ExpressRun::deactivation( array( 'theme' => get_stylesheet() ) );
+		$this->assertSame( '', $plan['theme'], 'the active theme is not switched to itself' );
+		foreach ( $plan['plugins'] as $id ) {
+			$this->assertStringStartsWith( 'plugin:', $id );
+		}
+		$labels = ExpressRun::deactivation_labels( array( 'theme' => get_stylesheet() ) );
+		$this->assertSame( '', $labels['to'] );
+		$this->assertCount( count( $plan['plugins'] ), $labels['plugins'] );
+	}
 }

@@ -2,8 +2,10 @@
  * Welcome screen. Page::welcome() renders the same markup on the server,
  * so the screen shows before this script loads.
  *
- * “Just do it!” runs the whole Complete removal from here with every
- * option on; the screen stays and shows its progress, then a short message.
+ * “Just do it!” runs the whole Complete removal from here with the options
+ * ticked in its dialog; the screen stays and shows its progress. Before the
+ * builder is deactivated the run waits for a click on a button that names
+ * the plugins and the theme, then shows a short message.
  */
 import {
 	Button,
@@ -130,16 +132,130 @@ function workLabel( state ) {
 }
 
 /**
- * Confirmation of “Just do it!”: what happens, and the backup checkbox.
+ * What the button at the end deactivates, as a list.
+ *
+ * @param {Object} props
+ * @param {Object} props.plan Plugin names and the theme switch (from, to).
+ * @return {Object|null} Element.
+ */
+function DeactivationList( { plan } ) {
+	const plugins = ( plan && plan.plugins ) || [];
+	const switches = Boolean( plan && plan.to );
+	if ( ! plugins.length && ! switches ) {
+		return null;
+	}
+	return (
+		<ul className="byebyebuilder-welcome__list">
+			{ plugins.length > 0 && (
+				<li>
+					{ sprintf(
+						/* translators: %s: plugin names. */
+						__(
+							'Deactivate: %s',
+							'byebyebuilder-builder-to-blocks-migrator'
+						),
+						plugins.join( ', ' )
+					) }
+				</li>
+			) }
+			{ switches && (
+				<li>
+					{ sprintf(
+						/* translators: 1: current theme, 2: new theme. */
+						__(
+							'Switch the theme from %1$s to %2$s',
+							'byebyebuilder-builder-to-blocks-migrator'
+						),
+						plan.from,
+						plan.to
+					) }
+				</li>
+			) }
+		</ul>
+	);
+}
+
+/**
+ * The end of “Just do it!”: the pages are converted, and the builder is
+ * turned off only when the user clicks the button.
  *
  * @param {Object}   props
- * @param {Function} props.onStart Starts the run.
+ * @param {Object}   props.plan         What the button deactivates.
+ * @param {Function} props.onDeactivate Deactivates and finishes.
+ * @param {Function} props.onStop       Ends here.
+ * @param {boolean}  props.busy         Whether a request is running.
+ * @return {Object} Element.
+ */
+function DeactivatePanel( { plan, onDeactivate, onStop, busy } ) {
+	return (
+		<div className="byebyebuilder-welcome__deactivate">
+			<Notice status="info" isDismissible={ false }>
+				<p>
+					{ __(
+						'Your pages are converted. To finish, the builder must be turned off. Clicking the button does this:',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
+				</p>
+				<DeactivationList plan={ plan } />
+				<p>
+					{ __(
+						'Then the builder’s data is deleted. You can also stop here: the builder stays active and you can finish later in the wizard.',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
+				</p>
+			</Notice>
+			<HStack justify="center">
+				<Button
+					__next40pxDefaultSize
+					variant="tertiary"
+					onClick={ onStop }
+					disabled={ busy }
+					accessibleWhenDisabled
+				>
+					{ __(
+						'Stop here',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
+				</Button>
+				<Button
+					__next40pxDefaultSize
+					variant="primary"
+					isDestructive
+					onClick={ onDeactivate }
+					disabled={ busy }
+					isBusy={ busy }
+					accessibleWhenDisabled
+				>
+					{ __(
+						'Deactivate and finish',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
+				</Button>
+			</HStack>
+		</div>
+	);
+}
+
+/**
+ * Confirmation of “Just do it!”: what happens, the options and the backup checkbox.
+ *
+ * @param {Object}   props
+ * @param {Function} props.onStart Starts the run with the ticked options.
  * @param {Function} props.onClose Closes the dialog.
  * @param {boolean}  props.busy    Whether the start request is running.
  * @return {Object} Element.
  */
 function ConfirmExpress( { onStart, onClose, busy } ) {
+	const express = ( window.byebyebuilderSettings || {} ).express || {};
+	const canCarryCss = Boolean( express.canCarryCss );
 	const [ backup, setBackup ] = useState( false );
+	const [ themeCss, setThemeCss ] = useState( canCarryCss );
+	const [ downloadFonts, setDownloadFonts ] = useState( false );
+	const start = () =>
+		onStart( {
+			theme_css: canCarryCss && themeCss,
+			download_fonts: downloadFonts,
+		} );
 	return (
 		<Modal
 			title={ __(
@@ -152,10 +268,47 @@ function ConfirmExpress( { onStart, onClose, busy } ) {
 			<VStack spacing={ 4 }>
 				<p>
 					{ __(
-						'This converts all your builder pages to blocks, switches to the recommended theme, turns the builder off and deletes all of its data, including the original builder content. Only your backup can bring it back.',
+						'This converts all your builder pages to blocks. When that is done, you are asked once more before the builder is turned off:',
 						'byebyebuilder-builder-to-blocks-migrator'
 					) }
 				</p>
+				<DeactivationList plan={ express.deactivate } />
+				<p>
+					{ __(
+						'After that, all builder data is deleted, including the original builder content. Only your backup can bring it back.',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
+				</p>
+				{ canCarryCss && (
+					<CheckboxControl
+						id="byebyebuilder-express-css"
+						__nextHasNoMarginBottom
+						label={ __(
+							'Keep the custom CSS',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
+						help={ __(
+							'CSS that is already on your site (from the builder’s elements and the old theme) moves to the blocks and to the new theme’s Additional CSS, where you can edit it in the Site Editor. When off, it is only listed in the report.',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
+						checked={ themeCss }
+						onChange={ setThemeCss }
+					/>
+				) }
+				<CheckboxControl
+					id="byebyebuilder-express-fonts"
+					__nextHasNoMarginBottom
+					label={ __(
+						'Download missing Google Fonts',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
+					help={ __(
+						'Only if your pages use Google Fonts this site does not have yet: they are downloaded once from Google (fonts.gstatic.com) and stored on this site. Google sees your server’s IP address. When off, these fonts are left out.',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
+					checked={ downloadFonts }
+					onChange={ setDownloadFonts }
+				/>
 				<CheckboxControl
 					id="byebyebuilder-express-backup"
 					__nextHasNoMarginBottom
@@ -181,7 +334,7 @@ function ConfirmExpress( { onStart, onClose, busy } ) {
 						__next40pxDefaultSize
 						variant="primary"
 						isDestructive
-						onClick={ onStart }
+						onClick={ start }
 						disabled={ ! backup || busy }
 						isBusy={ busy }
 						accessibleWhenDisabled
@@ -205,6 +358,8 @@ export default function Welcome( { onNext } ) {
 	const [ error, setError ] = useState( '' );
 	const [ confirming, setConfirming ] = useState( false );
 	const [ starting, setStarting ] = useState( false );
+	// Restarts the loops after the run waited for the user's click.
+	const [ round, setRound ] = useState( 0 );
 
 	// Two loops until the run ends: one request after another does the work
 	// (a step can take a while), and a quick read every second shows where it is.
@@ -220,9 +375,10 @@ export default function Welcome( { onNext } ) {
 				return false;
 			}
 			setState( current );
-			const isRunning = current.status === 'running';
-			stopped = ! isRunning;
-			return isRunning;
+			// A run that waits for the click needs no more requests.
+			const isWorking = current.status === 'running' && ! current.waiting;
+			stopped = ! isWorking;
+			return isWorking;
 		};
 		const fail = ( failure ) => {
 			if ( ! stopped ) {
@@ -253,13 +409,16 @@ export default function Welcome( { onNext } ) {
 			window.clearTimeout( workTimer );
 			window.clearTimeout( lookTimer );
 		};
-	}, [ runId ] );
+	}, [ runId, round ] );
 
-	const start = async () => {
+	const start = async ( options ) => {
 		setStarting( true );
 		setError( '' );
 		try {
-			const created = await post( '/express', { backup: true } );
+			const created = await post( '/express', {
+				backup: true,
+				...options,
+			} );
 			setState( created );
 			setRunId( created.id );
 			setConfirming( false );
@@ -270,11 +429,27 @@ export default function Welcome( { onNext } ) {
 		setStarting( false );
 	};
 
+	const finish = async ( action ) => {
+		setStarting( true );
+		setError( '' );
+		try {
+			const current = await post( `/express/${ runId }/${ action }` );
+			setState( current );
+			setRound( ( value ) => value + 1 );
+		} catch ( failure ) {
+			setError( errorMessage( failure ) );
+		}
+		setStarting( false );
+	};
+
 	const status = state ? state.status : '';
-	const isRunning = Boolean( runId ) && ( ! state || status === 'running' );
+	const isWaiting = status === 'running' && Boolean( state.waiting );
+	const isRunning =
+		Boolean( runId ) && ( ! state || status === 'running' ) && ! isWaiting;
 	const isDone = status === 'done';
 	const isFailed = status === 'failed';
-	const showsActions = ! isRunning && ! isDone;
+	const isStopped = status === 'cancelled' && Boolean( state.stopped );
+	const showsActions = ! isRunning && ! isDone && ! isWaiting && ! isStopped;
 	const canExpress = Boolean( express.available ) && ! isFailed;
 
 	return (
@@ -316,6 +491,36 @@ export default function Welcome( { onNext } ) {
 						max={ 100 }
 					/>
 					<p>{ workLabel( state ) }</p>
+				</div>
+			) }
+			{ isWaiting && (
+				<DeactivatePanel
+					plan={ state.deactivate }
+					onDeactivate={ () => finish( 'deactivate' ) }
+					onStop={ () => finish( 'stop' ) }
+					busy={ starting }
+				/>
+			) }
+			{ isStopped && (
+				<Notice status="warning" isDismissible={ false }>
+					{ __(
+						'Stopped before the builder was turned off. Your pages are converted and the builder is still active. Continue in the wizard to finish when you are ready.',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
+				</Notice>
+			) }
+			{ isStopped && (
+				<div className="byebyebuilder-welcome__actions">
+					<Button
+						__next40pxDefaultSize
+						variant="primary"
+						onClick={ onNext }
+					>
+						{ __(
+							'Continue',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
+					</Button>
 				</div>
 			) }
 			{ isDone && (

@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Source;
 
+use ByeByeBuilder\Data\LocalFiles;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -83,7 +85,7 @@ final class FontAwesomeFont {
 			return $this->fonts[ $style ];
 		}
 		$file = $this->files[ $style ] ?? '';
-		$svg  = '' !== $file && is_readable( $file ) ? (string) file_get_contents( $file ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local font file.
+		$svg  = '' !== $file && is_readable( $file ) ? LocalFiles::read( $file ) : '';
 		$font = '' !== $svg ? self::parse( $svg ) : null;
 		if ( null !== $font ) {
 			$this->fonts[ $style ] = $font;

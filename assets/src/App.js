@@ -268,6 +268,10 @@ export default function App() {
 	const [ downloadFonts, setDownloadFonts ] = useState( () =>
 		restore( 'downloadFonts', false )
 	);
+	// The old theme's CSS for the converted content goes to the new theme.
+	const [ themeCss, setThemeCss ] = useState( () =>
+		restore( 'themeCss', true )
+	);
 	const [ runId, setRunId ] = useState( null );
 	// Run of the current Complete removal phase (freeze, finalise, cleanup).
 	const [ phaseRunId, setPhaseRunId ] = useState( null );
@@ -401,6 +405,7 @@ export default function App() {
 			customCss,
 			siteParts,
 			downloadFonts,
+			themeCss,
 			extensions,
 		} );
 	}, [
@@ -418,6 +423,7 @@ export default function App() {
 		customCss,
 		siteParts,
 		downloadFonts,
+		themeCss,
 		extensions,
 	] );
 
@@ -470,6 +476,7 @@ export default function App() {
 			wizard_mode: wizardMode,
 			site_parts: wizardMode === 'removal' || siteParts,
 			download_fonts: downloadFonts && needsFontDownload( scan ),
+			theme_css: Boolean( status.edit_css ) && themeCss,
 			extensions,
 		} );
 		setRunId( created.id );
@@ -597,6 +604,8 @@ export default function App() {
 					setCustomCss={ setCustomCss }
 					downloadFonts={ downloadFonts }
 					setDownloadFonts={ setDownloadFonts }
+					themeCss={ themeCss }
+					setThemeCss={ setThemeCss }
 					fontDownloads={
 						scan ? scan.summary.font_downloads : undefined
 					}

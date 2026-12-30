@@ -22,6 +22,22 @@ final class SitePartsTest extends TestCase {
 		$this->assertTrue( $options['site_parts'] );
 	}
 
+	public function test_the_old_themes_css_is_carried_unless_switched_off(): void {
+		$this->assertTrue( ConvertRun::normalize( array( 'mode' => 'copy' ) )['theme_css'] );
+		$options = ConvertRun::normalize(
+			array(
+				'mode'      => 'copy',
+				'theme_css' => false,
+			)
+		);
+		$this->assertFalse( $options['theme_css'] );
+	}
+
+	public function test_css_needs_the_edit_css_capability(): void {
+		wp_set_current_user( 0 );
+		$this->assertFalse( ConvertRun::can_edit_css() );
+	}
+
 	public function test_can_be_switched_off(): void {
 		$options = ConvertRun::normalize(
 			array(

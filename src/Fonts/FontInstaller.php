@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Fonts;
 
+use ByeByeBuilder\Data\LocalFiles;
 use ByeByeBuilder\Log\Logger;
 use ByeByeBuilder\Theme\GlobalStyles;
 
@@ -338,8 +339,9 @@ final class FontInstaller {
 		$can_write = wp_mkdir_p( $dir['path'] );
 		$file      = $can_write ? wp_unique_filename( $dir['path'], $base . '.' . $extension ) : '';
 		// Like core uploads: the permissions of the folder, without execute.
-		$mode     = $can_write ? (int) fileperms( $dir['path'] ) & 0666 : 0644;
-		$is_saved = $can_write && self::filesystem()->put_contents( $dir['path'] . '/' . $file, $bytes, $mode );
+		$mode       = $can_write ? (int) fileperms( $dir['path'] ) & 0666 : 0644;
+		$filesystem = $can_write ? LocalFiles::filesystem() : null;
+		$is_saved   = null !== $filesystem && $filesystem->put_contents( $dir['path'] . '/' . $file, $bytes, $mode );
 		if ( ! $is_saved ) {
 			throw new \RuntimeException( 'The font folder is not writable.' );
 		}
@@ -379,16 +381,6 @@ final class FontInstaller {
 	 * @param string $path Path.
 	 */
 	private static function read( string $path ): string {
-		return is_readable( $path ) ? (string) self::filesystem()->get_contents( $path ) : '';
-	}
-
-	/**
-	 * Direct file access: the Font Library, too, writes to uploads directly.
-	 */
-	private static function filesystem(): \WP_Filesystem_Direct {
-		require_once ABSPATH . 'wp-admin/includes/file.php';
-		require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
-		require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
-		return new \WP_Filesystem_Direct( null );
+		return LocalFiles::read( $path );
 	}
 }

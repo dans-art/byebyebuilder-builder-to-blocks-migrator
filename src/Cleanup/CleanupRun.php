@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Cleanup;
 
+use ByeByeBuilder\Data\LocalFiles;
 use ByeByeBuilder\Data\Runs;
 use ByeByeBuilder\Data\Schema;
 use ByeByeBuilder\Detect\Detector;
@@ -405,8 +406,10 @@ final class CleanupRun implements SteppedRun {
 		if ( ! $is_inside ) {
 			throw new \RuntimeException( 'Folder is not inside uploads.' );
 		}
-		$count = InventoryScanner::folder_size( $folder )['count'];
-		if ( ! self::uploads_filesystem()->rmdir( $folder, true ) ) {
+		$count      = InventoryScanner::folder_size( $folder )['count'];
+		$filesystem = LocalFiles::filesystem();
+		$is_deleted = null !== $filesystem && $filesystem->rmdir( $folder, true );
+		if ( ! $is_deleted ) {
 			throw new \RuntimeException( 'Could not delete the folder. Check that the web server may write to it.' );
 		}
 		$this->log( 'cleanup.file', $name, $count );
@@ -414,24 +417,6 @@ final class CleanupRun implements SteppedRun {
 			'deleted' => $count,
 			'more'    => false,
 		);
-	}
-
-	/**
-	 * Direct file access for the uploads folder.
-	 *
-	 * WP_Filesystem() asks for FTP credentials when the PHP user does not own
-	 * the plugin files, a common setup. Uploads are written directly by the web
-	 * server anyway (core media, and the builders that created these folders),
-	 * so deleting inside uploads uses the direct method, like core does for
-	 * attachments.
-	 *
-	 * @return \WP_Filesystem_Direct
-	 */
-	private static function uploads_filesystem(): \WP_Filesystem_Direct {
-		require_once ABSPATH . 'wp-admin/includes/file.php';
-		require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
-		require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
-		return new \WP_Filesystem_Direct( null );
 	}
 
 	/**

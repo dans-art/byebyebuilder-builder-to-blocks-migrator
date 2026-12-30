@@ -29,14 +29,6 @@ final class Deactivation {
 	);
 
 	/**
-	 * Add-ons found by their folder name, per builder ("detected by name").
-	 */
-	private const ADDON_PATTERNS = array(
-		'elementor' => '/elementor/i',
-		'avada'     => '/fusion|avada/i',
-	);
-
-	/**
 	 * Item ID of the builder theme.
 	 */
 	public const THEME_ID = 'theme';
@@ -148,13 +140,12 @@ final class Deactivation {
 	 * @return array<string, string>
 	 */
 	private static function active_plugin_files(): array {
-		$files          = array();
-		$active_builder = array();
-		foreach ( self::BUILDER_PLUGINS as $builder => $builder_files ) {
+		// Exact plugin files only: add-ons are never guessed from their folder name.
+		$files = array();
+		foreach ( self::BUILDER_PLUGINS as $builder_files ) {
 			foreach ( $builder_files as $file ) {
 				if ( is_plugin_active( $file ) ) {
-					$files[ $file ]             = 'builder';
-					$active_builder[ $builder ] = true;
+					$files[ $file ] = 'builder';
 				}
 			}
 		}
@@ -172,20 +163,6 @@ final class Deactivation {
 				}
 			}
 		}
-
-		// Add-ons that do not declare the dependency (Royal Elementor Addons, …).
-		foreach ( (array) get_option( 'active_plugins', array() ) as $file ) {
-			$file   = (string) $file;
-			$folder = dirname( $file );
-			foreach ( array_keys( $active_builder ) as $builder ) {
-				$is_listed   = isset( $files[ $file ] );
-				$is_own      = str_starts_with( $folder, 'byebyebuilder' );
-				$looks_addon = 1 === preg_match( self::ADDON_PATTERNS[ $builder ], $folder );
-				if ( ! $is_listed && ! $is_own && $looks_addon ) {
-					$files[ $file ] = 'dependent';
-				}
-			}
-		}
 		return $files;
 	}
 
@@ -197,8 +174,9 @@ final class Deactivation {
 		$target          = Environment::default_target_theme();
 		$theme           = wp_get_theme( $target );
 		$is_active       = get_stylesheet() === $target;
-		$is_linked_theme = in_array( strtolower( (string) $theme->get_template() ), Environment::LINKED_THEMES, true );
-		$is_usable       = $theme->exists() && ! $is_active && ! $is_linked_theme;
+		$is_linked_theme = Environment::is_theme_of( $theme, Environment::LINKED_THEMES );
+		$is_allowed      = Environment::is_theme_allowed( $theme );
+		$is_usable       = $theme->exists() && ! $is_active && ! $is_linked_theme && $is_allowed;
 		return $is_usable ? $target : '';
 	}
 

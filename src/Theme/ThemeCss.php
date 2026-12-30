@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Theme;
 
+use ByeByeBuilder\Data\LocalFiles;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -174,7 +176,7 @@ final class ThemeCss {
 	public static function for_names( array $names, string $stylesheet, array $variables = array(), array $site_css = array(), array $contents = array() ): string {
 		$parts = array();
 		foreach ( self::theme_files() as $url => $file ) {
-			$css     = (string) file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local theme file.
+			$css     = LocalFiles::read( $file );
 			$parts[] = self::extract( $css, $names, $url );
 		}
 		$parts[] = self::extract( wp_get_custom_css( $stylesheet ), $names, home_url( '/' ) );

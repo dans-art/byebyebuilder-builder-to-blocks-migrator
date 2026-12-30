@@ -266,3 +266,18 @@ body:has(.byebyebuilder-welcome-active) #wpfooter {
 	max-width: 640px;
 	text-align: left;
 }
+
+/* End of “Just do it!”: what the button deactivates, then the buttons. */
+.byebyebuilder-welcome__deactivate {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	width: min(640px, 100%);
+}
+
+.byebyebuilder-welcome__list {
+	margin: 8px 0;
+	padding-left: 20px;
+	list-style: disc;
+	text-align: left;
+}

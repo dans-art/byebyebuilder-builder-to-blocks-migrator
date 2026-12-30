@@ -12,6 +12,7 @@ namespace ByeByeBuilder\Admin;
 use ByeByeBuilder\Convert\ConvertRun;
 use ByeByeBuilder\Data\Runs;
 use ByeByeBuilder\Express\ExpressRun;
+use ByeByeBuilder\Scan\Environment;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -220,8 +221,11 @@ final class Page {
 			'proUrl'     => \ByeByeBuilder\Pro::url(),
 			'proActive'  => \ByeByeBuilder\Pro::is_active(),
 			'express'    => array(
-				'available' => ExpressRun::is_available(),
-				'running'   => (int) ( ExpressRun::running()['id'] ?? 0 ),
+				'available'   => ExpressRun::is_available(),
+				'running'     => (int) ( ExpressRun::running()['id'] ?? 0 ),
+				// What the button at the end will deactivate, named in the dialog.
+				'deactivate'  => ExpressRun::deactivation_labels( array( 'theme' => Environment::default_target_theme() ) ),
+				'canCarryCss' => ConvertRun::can_edit_css(),
 			),
 		);
 		wp_add_inline_script( self::HANDLE, 'window.byebyebuilderSettings = ' . wp_json_encode( $settings ) . ';', 'before' );

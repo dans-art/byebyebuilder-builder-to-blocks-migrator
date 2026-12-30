@@ -30,6 +30,16 @@ final class Environment {
 	public const LINKED_THEMES = array( 'avada', 'hello-elementor' );
 
 	/**
+	 * Theme name of each builder theme. A theme counts as a builder theme only
+	 * when its folder and its name both match exactly; a child theme counts
+	 * when its parent is such a theme.
+	 */
+	private const THEME_NAMES = array(
+		'avada'           => 'Avada',
+		'hello-elementor' => 'Hello Elementor',
+	);
+
+	/**
 	 * Plugin file per builder, for the wordpress.org icon.
 	 */
 	private const PLUGIN_FILES = array(
@@ -67,9 +77,39 @@ final class Environment {
 	 */
 	public static function builder_theme(): string {
 		$theme     = wp_get_theme();
-		$template  = strtolower( (string) $theme->get_template() );
-		$is_linked = in_array( $template, self::LINKED_THEMES, true );
+		$is_linked = self::is_theme_of( $theme, self::LINKED_THEMES );
 		return $is_linked ? (string) $theme->get( 'Name' ) : '';
+	}
+
+	/**
+	 * Whether a theme is one of the given builder themes, or a child theme of
+	 * one: the parent's folder and its name must match exactly.
+	 *
+	 * @param \WP_Theme          $theme Theme.
+	 * @param array<int, string> $slugs Builder theme folders (BUILDER_THEMES or LINKED_THEMES).
+	 */
+	public static function is_theme_of( \WP_Theme $theme, array $slugs ): bool {
+		$parent        = $theme->parent();
+		$base          = false !== $parent ? $parent : $theme;
+		$folder        = strtolower( (string) $base->get_stylesheet() );
+		$name          = (string) $base->get( 'Name' );
+		$is_listed     = in_array( $folder, $slugs, true );
+		$expected_name = self::THEME_NAMES[ $folder ] ?? '';
+		$is_named      = '' !== $expected_name && $expected_name === $name;
+		return $is_listed && $is_named;
+	}
+
+	/**
+	 * Whether the theme may be activated on this site (multisite: enabled for
+	 * the network or for this site).
+	 *
+	 * @param \WP_Theme $theme Theme.
+	 */
+	public static function is_theme_allowed( \WP_Theme $theme ): bool {
+		if ( ! is_multisite() ) {
+			return true;
+		}
+		return $theme->is_allowed( 'both', get_current_blog_id() );
 	}
 
 	/**
@@ -124,12 +164,13 @@ final class Environment {
 		$default        = \WP_Theme::get_core_default_theme();
 		$has_default    = false !== $default;
 		$default_exists = $has_default && $default->exists();
-		if ( $default_exists ) {
+		if ( $default_exists && self::is_theme_allowed( $default ) ) {
 			return $default->get_stylesheet();
 		}
 		foreach ( wp_get_themes() as $stylesheet => $theme ) {
-			$is_builder_theme = in_array( strtolower( (string) $theme->get_template() ), self::BUILDER_THEMES, true );
-			if ( ! $is_builder_theme && $theme->is_block_theme() ) {
+			$is_builder_theme = self::is_theme_of( $theme, self::BUILDER_THEMES );
+			$is_allowed       = self::is_theme_allowed( $theme );
+			if ( ! $is_builder_theme && $is_allowed && $theme->is_block_theme() ) {
 				return (string) $stylesheet;
 			}
 		}

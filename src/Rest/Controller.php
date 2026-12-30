@@ -228,7 +228,15 @@ final class Controller {
 			$write,
 			'start_express',
 			array(
-				'backup' => array(
+				'backup'         => array(
+					'type'    => 'boolean',
+					'default' => false,
+				),
+				'theme_css'      => array(
+					'type'    => 'boolean',
+					'default' => false,
+				),
+				'download_fonts' => array(
 					'type'    => 'boolean',
 					'default' => false,
 				),
@@ -236,6 +244,8 @@ final class Controller {
 		);
 		self::route( '/express/(?P<id>\d+)', $read, 'express_state', $id );
 		self::route( '/express/(?P<id>\d+)', $write, 'express_status', $id );
+		self::route( '/express/(?P<id>\d+)/deactivate', $write, 'express_deactivate', $id );
+		self::route( '/express/(?P<id>\d+)/stop', $write, 'express_stop', $id );
 		self::route( '/restore', $write, 'restore', self::selection_args( true ) );
 		self::route( '/apply', $write, 'apply', self::selection_args( false ) );
 	}
@@ -308,7 +318,8 @@ final class Controller {
 				'jobs'            => JobRunner::is_available(),
 				'post_types'      => $types,
 				'post_statuses'   => $statuses,
-				'custom_css'      => $caps->has_feature( 'block_custom_css' ),
+				'custom_css'      => $caps->has_feature( 'block_custom_css' ) && ConvertRun::can_edit_css(),
+				'edit_css'        => ConvertRun::can_edit_css(),
 				'last_scan'       => null !== $last_scan ? self::run_summary( $last_scan ) : null,
 				'active_run'      => null !== $active ? self::run_summary( $active ) : null,
 				'latest_convert'  => self::latest_convert(),
@@ -448,11 +459,43 @@ final class Controller {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function start_express( WP_REST_Request $request ) {
-		$run_id = ExpressRun::start( (bool) $request['backup'] );
+		$run_id = ExpressRun::start( (bool) $request['backup'], (bool) $request['theme_css'], (bool) $request['download_fonts'] );
 		if ( is_wp_error( $run_id ) ) {
 			return $run_id;
 		}
 		return new WP_REST_Response( self::express_summary( (array) Runs::get( $run_id ) ), 201 );
+	}
+
+	/**
+	 * The user's click at the end of “Just do it!”: deactivate the builder,
+	 * switch the theme, then delete the builder's data.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function express_deactivate( WP_REST_Request $request ) {
+		$run_id = (int) $request['id'];
+		$result = ExpressRun::deactivate( $run_id );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		return new WP_REST_Response( self::express_summary( (array) Runs::get( $run_id ) ) );
+	}
+
+	/**
+	 * Ends “Just do it!” before the builder is deactivated: the pages stay
+	 * converted, the builder stays active.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function express_stop( WP_REST_Request $request ) {
+		$run_id = (int) $request['id'];
+		$result = ExpressRun::stop( $run_id );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		return new WP_REST_Response( self::express_summary( (array) Runs::get( $run_id ) ) );
 	}
 
 	/**
@@ -506,8 +549,9 @@ final class Controller {
 		$default = Environment::default_target_theme();
 		$themes  = array();
 		foreach ( wp_get_themes() as $stylesheet => $theme ) {
-			$is_builder_theme = in_array( strtolower( (string) $theme->get_template() ), Environment::BUILDER_THEMES, true );
-			if ( $is_builder_theme ) {
+			$is_builder_theme = Environment::is_theme_of( $theme, Environment::BUILDER_THEMES );
+			$is_allowed       = Environment::is_theme_allowed( $theme );
+			if ( $is_builder_theme || ! $is_allowed ) {
 				continue;
 			}
 			$themes[] = array(
@@ -670,6 +714,7 @@ final class Controller {
 					'wizard_mode'    => (string) $request['wizard_mode'],
 					'site_parts'     => (bool) $request['site_parts'],
 					'download_fonts' => (bool) $request['download_fonts'],
+					'theme_css'      => (bool) $request['theme_css'],
 				)
 			);
 			$selection = ( new ConvertRun( 0, $options ) )->select();
@@ -966,6 +1011,10 @@ final class Controller {
 			'download_fonts' => array(
 				'type'    => 'boolean',
 				'default' => false,
+			),
+			'theme_css'      => array(
+				'type'    => 'boolean',
+				'default' => true,
 			),
 			'extensions'     => array(
 				'type'    => 'object',

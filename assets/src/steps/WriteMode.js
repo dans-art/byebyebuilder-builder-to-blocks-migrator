@@ -16,6 +16,8 @@ export default function WriteMode( {
 	setCustomCss,
 	downloadFonts,
 	setDownloadFonts,
+	themeCss,
+	setThemeCss,
 	fontDownloads,
 	onStart,
 	onBack,
@@ -141,6 +143,21 @@ export default function WriteMode( {
 					},
 				] }
 			/>
+			{ status.edit_css && (
+				<ToggleControl
+					__nextHasNoMarginBottom
+					label={ __(
+						'Keep the old theme’s CSS',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
+					help={ __(
+						'When the theme changes, CSS rules already on your site (old theme, its Additional CSS and the builder’s site-wide custom CSS) for classes used in the converted content go to the new theme’s Additional CSS, where you can edit it in the Site Editor.',
+						'byebyebuilder-builder-to-blocks-migrator'
+					) }
+					checked={ themeCss }
+					onChange={ setThemeCss }
+				/>
+			) }
 			{ showsFontSwitch && (
 				<ToggleControl
 					__nextHasNoMarginBottom

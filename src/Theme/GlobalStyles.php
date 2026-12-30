@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace ByeByeBuilder\Theme;
 
 use ByeByeBuilder\Data\Items;
+use ByeByeBuilder\Data\LocalFiles;
 use ByeByeBuilder\Log\Logger;
 use ByeByeBuilder\Source\SiteStyles;
 
@@ -731,7 +732,7 @@ final class GlobalStyles {
 			$files[] = $theme->parent()->get_file_path( 'theme.json' );
 		}
 		foreach ( $files as $file ) {
-			$data  = is_readable( $file ) ? self::decode( (string) file_get_contents( $file ) ) : array(); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local theme file.
+			$data  = is_readable( $file ) ? self::decode( LocalFiles::read( $file ) ) : array();
 			$value = self::get( $data, $keys );
 			if ( ! empty( $value ) ) {
 				return $value;

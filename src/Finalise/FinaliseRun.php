@@ -109,11 +109,14 @@ final class FinaliseRun implements SteppedRun {
 			/* translators: %s: theme stylesheet. */
 			return sprintf( __( 'Theme "%s" is not installed.', 'byebyebuilder-builder-to-blocks-migrator' ), $stylesheet );
 		}
-		$template   = strtolower( (string) $theme->get_template() );
-		$is_builder = in_array( $template, Environment::LINKED_THEMES, true );
+		$is_builder = Environment::is_theme_of( $theme, Environment::LINKED_THEMES );
 		if ( $is_builder ) {
 			/* translators: %s: theme name. */
 			return sprintf( __( '%s is made for a page builder. Choose another theme.', 'byebyebuilder-builder-to-blocks-migrator' ), (string) $theme->get( 'Name' ) );
+		}
+		if ( ! Environment::is_theme_allowed( $theme ) ) {
+			/* translators: %s: theme name. */
+			return sprintf( __( '%s is not enabled for this site. A network administrator can enable it in Network Admin → Themes.', 'byebyebuilder-builder-to-blocks-migrator' ), (string) $theme->get( 'Name' ) );
 		}
 		return null;
 	}

@@ -30,7 +30,7 @@ A wizard under **ByeByeBuilder** in the admin menu takes you through it step by 
 
 With **Complete removal** the wizard goes on: anything not converted is saved as static HTML, the new theme is activated, the builder plugins are switched off, and finally the builder's leftover data is deleted.
 
-And if you don't feel like going through all the settings and choices, there is the **Just do it!** button on the start screen: one click converts everything and removes the builder. For the brave ones.
+And if you don't feel like going through all the settings and choices, there is the **Just do it!** button on the start screen: it converts everything, and after one more click that names the plugins and the theme, it turns the builder off and removes it. For the brave ones.
 
 = What is converted =
 
@@ -52,7 +52,9 @@ The plugin's focus is on editability without any hacks. It uses only native Word
 * You can also write the blocks into a second draft page and only replace the original after checking it.
 * Every change is written to a log you can read and export.
 * Deleting builder data always shows the full list first and you need to confirm before it executes.
-* No data about your site is sent anywhere. No tracking, no ads. Fonts are only downloaded if you turn that on or use Just do it! (see External services).
+* No data about your site is sent anywhere. No tracking, no ads. Fonts are only downloaded if you tick that option (see External services).
+* The plugin never asks you for code. Custom CSS that is already on your site moves into the block's or the theme's Custom CSS (only for users who may edit CSS), where you edit it with WordPress's own tools.
+* Plugins are deactivated and the theme is switched only when you click the button that names them.
 
 = After the builder is gone =
 
@@ -68,7 +70,7 @@ The free plugin converts free Elementor and Avada completely. ByeByeBuilder Pro,
 
 == External services ==
 
-The plugin contacts no other server unless you turn on "Download missing Google Fonts" in the wizard (or use `--download-fonts` in WP-CLI). Just do it! turns it on by itself when your pages use Google Fonts that are not on your site yet. Then, once during the conversion:
+The plugin contacts no other server unless you turn on "Download missing Google Fonts" in the wizard or in the Just do it! dialog (or use `--download-fonts` in WP-CLI). It is off by default. Then, once during the conversion:
 
 * WordPress loads its list of Google Fonts from WordPress.org (s.w.org), the same list the Font Library uses. As with every request WordPress makes to WordPress.org, its version and your site address are part of the request. [Privacy policy](https://wordpress.org/about/privacy/).
 * The font files your site needs are downloaded from Google Fonts (fonts.gstatic.com). Google sees the IP address of your server and which files were requested; no site or visitor data is sent. [Terms of service](https://developers.google.com/fonts/terms), [privacy policy](https://policies.google.com/privacy).
@@ -153,6 +155,14 @@ Yes, per site. Each site runs its own wizard.
 * Fixed: synced patterns inside a box no longer stick out past the screen edge, rows that do not wrap keep their boxes on one line, Elementor logo widths in rem.
 * Fixed: photos beside a quote keep their width on WordPress 7.1 and later, and a builder overlay stays over a background image set in custom CSS.
 * Fixed: templates made in the template editor that pages use as their own template go along to the new theme, and converted templates are no longer skipped when the old theme has one of the same name.
+* Changed: Just do it! asks before it turns the builder off: when the pages are converted, a button names the plugins to deactivate and the theme to switch to, or you stop there.
+* Changed: Just do it! downloads Google Fonts only when you tick that option in its dialog (off by default), and keeps custom CSS only when ticked.
+* Changed: only the builder plugins themselves and plugins that declare them as required are deactivated; add-ons are no longer recognised by their folder name.
+* Changed: a theme counts as a builder theme only when it is Avada or Hello Elementor (folder and name), or a child theme of one.
+* Changed: custom CSS is carried over only for users who may edit CSS (edit_css), and the wizard has a switch for the old theme's CSS.
+* Fixed: on multisite, themes that are not enabled for the site are no longer offered or switched to.
+* Changed: files are read and written through the WordPress Filesystem API; Action Scheduler 4.2.0.
+* Fixed: the start screen shows a running Just do it! again after a reload.
 
 = 0.1.0 =
 * First release.

@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Fonts;
 
+use ByeByeBuilder\Data\LocalFiles;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -67,7 +69,7 @@ final class LocalFonts {
 	public static function sheets( string $pattern, string $needle ): array {
 		$sheets = array();
 		foreach ( (array) glob( $pattern ) as $file ) {
-			$css = is_readable( (string) $file ) ? (string) file_get_contents( (string) $file ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file.
+			$css = is_readable( (string) $file ) ? LocalFiles::read( (string) $file ) : '';
 			if ( str_contains( $css, $needle ) ) {
 				$sheets[] = $css;
 			}

@@ -2,14 +2,14 @@
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: ByeByeBuilder – Builder to Blocks Migrator 0.1.0\n"
+"Project-Id-Version: ByeByeBuilder – Builder to Blocks Migrator 0.2.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/byebyebuilder-builder-to-blocks-migrator\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-26T08:27:51+01:00\n"
+"POT-Creation-Date: 2026-12-30T22:50:01+01:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: byebyebuilder-builder-to-blocks-migrator\n"
@@ -29,59 +29,60 @@ msgstr ""
 msgid "Dan's Art"
 msgstr ""
 
-#: src/Admin/Page.php:72
 #: src/Admin/Page.php:73
-#: src/Admin/Page.php:139
-#: assets/src/steps/Welcome.js:287
-#: assets/src/steps/Welcome.js:297
+#: src/Admin/Page.php:74
+#: src/Admin/Page.php:140
+#: assets/src/steps/Welcome.js:462
+#: assets/src/steps/Welcome.js:472
 msgid "ByeByeBuilder"
 msgstr ""
 
-#: src/Admin/Page.php:106
+#: src/Admin/Page.php:107
 #: assets/src/steps/Finalise.js:103
 msgid "Loading…"
 msgstr ""
 
-#: src/Admin/Page.php:109
+#: src/Admin/Page.php:110
 msgid "The ByeByeBuilder wizard needs JavaScript."
 msgstr ""
 
-#: src/Admin/Page.php:166
-#: assets/src/steps/Welcome.js:307
+#: src/Admin/Page.php:167
+#: assets/src/steps/Welcome.js:482
 msgid "Let’s make a change"
 msgstr ""
 
-#: src/Admin/Page.php:169
-#: assets/src/steps/Welcome.js:357
+#: src/Admin/Page.php:170
+#: assets/src/steps/Welcome.js:562
 msgid "This converts everything and removes the builder completely."
 msgstr ""
 
-#: src/Admin/Page.php:169
-#: assets/src/steps/Welcome.js:145
-#: assets/src/steps/Welcome.js:363
+#: src/Admin/Page.php:170
+#: assets/src/steps/Welcome.js:261
+#: assets/src/steps/Welcome.js:568
 msgid "Just do it!"
 msgstr ""
 
-#: src/Admin/Page.php:171
-#: assets/src/App.js:632
-#: assets/src/App.js:653
+#: src/Admin/Page.php:172
+#: assets/src/App.js:641
+#: assets/src/App.js:662
 #: assets/src/components/StepCard.js:69
 #: assets/src/steps/Finalise.js:82
 #: assets/src/steps/Freeze.js:93
-#: assets/src/steps/Welcome.js:374
+#: assets/src/steps/Welcome.js:519
+#: assets/src/steps/Welcome.js:579
 msgid "Continue"
 msgstr ""
 
-#: src/Admin/Page.php:191
+#: src/Admin/Page.php:192
 msgid "The wizard is not built. Run npm run build in the plugin folder."
 msgstr ""
 
-#: src/Admin/Page.php:240
+#: src/Admin/Page.php:244
 msgid "Convert to blocks"
 msgstr ""
 
 #. translators: 1: run ID, 2: link to the review step.
-#: src/Admin/Page.php:270
+#: src/Admin/Page.php:274
 #, php-format
 msgid "ByeByeBuilder run %1$d finished. <a href=\"%2$s\">Review the converted posts</a>. Clear your page cache and CDN cache so visitors see the converted pages."
 msgstr ""
@@ -105,7 +106,7 @@ msgstr ""
 
 #. translators: %d: run ID.
 #: src/Cleanup/CleanupPlan.php:247
-#: src/Finalise/FinaliseRun.php:149
+#: src/Finalise/FinaliseRun.php:152
 #: src/Freeze/FreezeRun.php:348
 #, php-format
 msgid "Run %d is still in progress. Wait for it to finish."
@@ -144,51 +145,59 @@ msgstr ""
 msgid "%d Elementor Custom Code snippets will be deleted. Copy them from the scan export, then confirm that you moved your custom code."
 msgstr ""
 
-#: src/Cleanup/CleanupRun.php:85
-#: src/Express/ExpressRun.php:113
+#: src/Cleanup/CleanupRun.php:86
+#: src/Express/ExpressRun.php:119
 #: src/Freeze/FreezeRun.php:85
 msgid "Confirm that you have a current backup."
 msgstr ""
 
 #. translators: %s: site host name.
-#: src/Cleanup/CleanupRun.php:89
+#: src/Cleanup/CleanupRun.php:90
 #, php-format
 msgid "Type %s to confirm."
 msgstr ""
 
-#: src/Cleanup/CleanupRun.php:96
+#: src/Cleanup/CleanupRun.php:97
 msgid "There is nothing to delete."
 msgstr ""
 
-#: src/Express/ExpressRun.php:116
+#: src/Express/ExpressRun.php:122
 msgid "No active page builder was found, or background runs are not available."
 msgstr ""
 
-#: src/Express/ExpressRun.php:120
+#: src/Express/ExpressRun.php:126
 msgid "Another run is still in progress. Wait for it to finish."
 msgstr ""
 
-#: src/Express/ExpressRun.php:297
+#: src/Express/ExpressRun.php:204
+msgid "You are not allowed to switch themes and deactivate plugins."
+msgstr ""
+
+#: src/Express/ExpressRun.php:251
+msgid "This run is not waiting for the builder to be deactivated."
+msgstr ""
+
+#: src/Express/ExpressRun.php:414
 msgid "A step of the removal did not finish."
 msgstr ""
 
 #. translators: %s: plugin name.
-#: src/Finalise/Deactivation.php:111
+#: src/Finalise/Deactivation.php:103
 #, php-format
 msgid "%s is network-activated. Deactivate it in Network Admin → Plugins."
 msgstr ""
 
-#: src/Finalise/Deactivation.php:121
-#: src/Finalise/FinaliseRun.php:141
+#: src/Finalise/Deactivation.php:113
+#: src/Finalise/FinaliseRun.php:144
 msgid "You are not allowed to deactivate plugins."
 msgstr ""
 
-#: src/Finalise/Deactivation.php:210
-#: src/Finalise/FinaliseRun.php:136
+#: src/Finalise/Deactivation.php:188
+#: src/Finalise/FinaliseRun.php:139
 msgid "You are not allowed to switch themes."
 msgstr ""
 
-#: src/Finalise/Deactivation.php:214
+#: src/Finalise/Deactivation.php:192
 msgid "No other theme is installed to switch to. Install a block theme first."
 msgstr ""
 
@@ -215,12 +224,18 @@ msgid "Theme \"%s\" is not installed."
 msgstr ""
 
 #. translators: %s: theme name.
-#: src/Finalise/FinaliseRun.php:116
+#: src/Finalise/FinaliseRun.php:115
 #, php-format
 msgid "%s is made for a page builder. Choose another theme."
 msgstr ""
 
-#: src/Finalise/FinaliseRun.php:144
+#. translators: %s: theme name.
+#: src/Finalise/FinaliseRun.php:119
+#, php-format
+msgid "%s is not enabled for this site. A network administrator can enable it in Network Admin → Themes."
+msgstr ""
+
+#: src/Finalise/FinaliseRun.php:147
 msgid "Choose a theme to switch to or plugins to deactivate."
 msgstr ""
 
@@ -239,19 +254,19 @@ msgstr ""
 msgid "Activate %s first: freezing needs the builder to render the pages."
 msgstr ""
 
-#: src/Map/CoreBuilders.php:3093
+#: src/Map/CoreBuilders.php:3375
 #: assets/src/steps/Run.js:64
 #: assets/src/steps/Scan.js:844
 msgid "Details"
 msgstr ""
 
 #. translators: 1: form name, 2: builder name.
-#: src/Map/CoreBuilders.php:3703
+#: src/Map/CoreBuilders.php:4020
 #, php-format
 msgid "Form ‘%1$s’ (%2$s) was removed during migration. Replace this block with your form plugin."
 msgstr ""
 
-#: src/Map/CoreBuilders.php:3704
+#: src/Map/CoreBuilders.php:4021
 msgid "untitled"
 msgstr ""
 
@@ -259,86 +274,95 @@ msgstr ""
 msgid "Read more"
 msgstr ""
 
-#: src/Map/ThemeBuilders.php:564
+#: src/Map/ThemeBuilders.php:247
+#: src/Map/ThemeBuilders.php:959
+#: src/Map/ThemeBuilders.php:960
+#: src/Map/ThemeBuilders.php:1030
+#: src/Map/ThemeBuilders.php:1031
+#: src/Theme/MenuItems.php:187
+msgid "Search"
+msgstr ""
+
+#: src/Map/ThemeBuilders.php:707
 #: src/Source/Avada/AvadaPlainTemplate.php:147
 msgid "By"
 msgstr ""
 
-#: src/Map/ThemeBuilders.php:565
+#: src/Map/ThemeBuilders.php:708
 msgid "Published On:"
 msgstr ""
 
-#: src/Map/ThemeBuilders.php:566
+#: src/Map/ThemeBuilders.php:709
 msgid "Last Updated:"
-msgstr ""
-
-#: src/Map/ThemeBuilders.php:801
-#: src/Map/ThemeBuilders.php:802
-#: src/Map/ThemeBuilders.php:872
-#: src/Map/ThemeBuilders.php:873
-#: src/Theme/MenuItems.php:98
-msgid "Search"
 msgstr ""
 
 #: src/Patterns/PatternConverter.php:219
 msgid "Popups"
 msgstr ""
 
-#: src/Rest/Controller.php:352
+#: src/Rest/Controller.php:363
 msgid "Unknown builder."
 msgstr ""
 
-#: src/Rest/Controller.php:377
-#: src/Rest/Controller.php:409
-#: src/Rest/Controller.php:434
-#: src/Rest/Controller.php:660
+#: src/Rest/Controller.php:388
+#: src/Rest/Controller.php:420
+#: src/Rest/Controller.php:445
+#: src/Rest/Controller.php:704
 msgid "Action Scheduler is not available, so runs cannot be queued."
 msgstr ""
 
-#: src/Rest/Controller.php:540
+#: src/Rest/Controller.php:584
 msgid "A scan is already running. Wait for it to finish."
 msgstr ""
 
-#: src/Rest/Controller.php:546
+#: src/Rest/Controller.php:590
 msgid "The target theme is not installed."
 msgstr ""
 
-#: src/Rest/Controller.php:690
+#: src/Rest/Controller.php:735
 msgid "None of the selected posts can be converted."
 msgstr ""
 
-#: src/Rest/Controller.php:778
+#: src/Rest/Controller.php:823
 msgid "This run is not running."
 msgstr ""
 
-#: src/Rest/Controller.php:797
+#: src/Rest/Controller.php:842
 msgid "You cannot edit this post."
 msgstr ""
 
-#: src/Rest/Controller.php:821
-#: src/Rest/Controller.php:846
+#: src/Rest/Controller.php:866
+#: src/Rest/Controller.php:891
 msgid "Give post IDs or a run."
 msgstr ""
 
-#: src/Rest/Controller.php:826
+#: src/Rest/Controller.php:871
 msgid "Nothing to restore."
 msgstr ""
 
-#: src/Rest/Controller.php:850
+#: src/Rest/Controller.php:895
 msgid "No block copies to apply."
 msgstr ""
 
 #. translators: 1: old address, 2: new address.
-#: src/Rest/Controller.php:1112
+#: src/Rest/Controller.php:1161
 #, php-format
 msgid "The address changed from %1$s to %2$s. Add a redirect if it is linked from outside."
 msgstr ""
 
-#: src/Rest/Controller.php:1286
+#: src/Rest/Controller.php:1335
 msgid "Not found."
 msgstr ""
 
-#: src/Source/Avada/AvadaMaps.php:80
+#: src/Source/Avada/AvadaMaps.php:68
+msgid "For privacy reasons, Google Maps is not loaded here."
+msgstr ""
+
+#: src/Source/Avada/AvadaMaps.php:70
+msgid "Open the map on Google Maps"
+msgstr ""
+
+#: src/Source/Avada/AvadaMaps.php:136
 msgid "Map"
 msgstr ""
 
@@ -362,40 +386,58 @@ msgstr ""
 msgid "Project details"
 msgstr ""
 
-#: src/Source/Avada/AvadaTheme.php:64
+#: src/Source/Avada/AvadaTheme.php:66
 msgid "Skills Needed:"
 msgstr ""
 
-#: src/Source/Avada/AvadaTheme.php:64
+#: src/Source/Avada/AvadaTheme.php:66
 msgid "Categories:"
 msgstr ""
 
-#: src/Source/Avada/AvadaTheme.php:64
+#: src/Source/Avada/AvadaTheme.php:66
 msgid "By:"
 msgstr ""
 
-#: src/Source/Avada/AvadaTheme.php:70
+#: src/Source/Avada/AvadaTheme.php:72
 msgid "Search..."
 msgstr ""
 
-#: src/Source/Avada/AvadaTheme.php:150
+#: src/Source/Avada/AvadaTheme.php:179
 msgid "Previous"
 msgstr ""
 
-#: src/Source/Avada/AvadaTheme.php:151
+#: src/Source/Avada/AvadaTheme.php:180
 msgid "Next"
 msgstr ""
 
-#: src/Source/Avada/AvadaTheme.php:169
+#: src/Source/Avada/AvadaTheme.php:198
 msgid "Related Projects"
 msgstr ""
 
-#: src/Source/Avada/AvadaTheme.php:169
+#: src/Source/Avada/AvadaTheme.php:198
 msgid "Related Posts"
 msgstr ""
 
 #: src/Source/Avada/AvadaTitleBar.php:84
 msgid "Page title"
+msgstr ""
+
+#. translators: 1: rating, 2: highest rating.
+#: src/Source/Elementor/ElementorAdapter.php:628
+#, php-format
+msgid "Rated %1$s out of %2$s"
+msgstr ""
+
+#: src/Source/Elementor/ElementorAdapter.php:2590
+msgid "Header (Hello Elementor)"
+msgstr ""
+
+#: src/Source/Elementor/ElementorAdapter.php:2591
+msgid "Footer (Hello Elementor)"
+msgstr ""
+
+#: src/Source/Elementor/HelloTheme.php:131
+msgid "All rights reserved"
 msgstr ""
 
 #: src/Theme/PlainTemplate.php:84
@@ -413,7 +455,7 @@ msgid "except %s"
 msgstr ""
 
 #. translators: %s: page title.
-#: src/Theme/ThemeConverter.php:585
+#: src/Theme/ThemeConverter.php:758
 #, php-format
 msgid "Page: %s"
 msgstr ""
@@ -721,81 +763,81 @@ msgstr ""
 msgid "%s rows"
 msgstr ""
 
-#: assets/src/steps/CleanupPreview.js:193
+#: assets/src/steps/CleanupPreview.js:200
 msgid "Congrats, everything is removed."
 msgstr ""
 
-#: assets/src/steps/CleanupPreview.js:199
+#: assets/src/steps/CleanupPreview.js:206
 msgid "Checked"
 msgstr ""
 
 #. translators: %s: cleanup category.
-#: assets/src/steps/CleanupPreview.js:206
+#: assets/src/steps/CleanupPreview.js:213
 #, js-format
 msgid "%s – nothing left"
 msgstr ""
 
-#: assets/src/steps/CleanupPreview.js:216
-#: assets/src/steps/Run.js:587
+#: assets/src/steps/CleanupPreview.js:223
+#: assets/src/steps/Run.js:632
 msgid "ByeByeBuilder is not needed any more. You can deactivate and delete it; the converted pages keep working."
 msgstr ""
 
-#: assets/src/steps/CleanupPreview.js:222
-#: assets/src/steps/Run.js:593
+#: assets/src/steps/CleanupPreview.js:229
+#: assets/src/steps/Run.js:638
 msgid "Plugins"
 msgstr ""
 
-#: assets/src/steps/CleanupPreview.js:334
+#: assets/src/steps/CleanupPreview.js:341
 msgid "Delete permanently"
 msgstr ""
 
-#: assets/src/steps/CleanupPreview.js:345
+#: assets/src/steps/CleanupPreview.js:352
 msgid "This cannot be undone. Only the items listed above are deleted. Afterwards the builder pages and the builder theme’s settings can no longer be restored."
 msgstr ""
 
-#: assets/src/steps/CleanupPreview.js:353
+#: assets/src/steps/CleanupPreview.js:360
 #: assets/src/steps/Freeze.js:125
-#: assets/src/steps/Welcome.js:162
+#: assets/src/steps/Welcome.js:315
 msgid "I have a current backup of the database and the uploads folder."
 msgstr ""
 
 #. translators: %s: site host name.
-#: assets/src/steps/CleanupPreview.js:365
+#: assets/src/steps/CleanupPreview.js:372
 #, js-format
 msgid "Type %s to confirm"
 msgstr ""
 
-#: assets/src/steps/CleanupPreview.js:389
+#: assets/src/steps/CleanupPreview.js:396
 msgid "Running pre-flight checks…"
 msgstr ""
 
-#: assets/src/steps/CleanupPreview.js:410
+#: assets/src/steps/CleanupPreview.js:417
 msgid "All pre-flight checks passed."
 msgstr ""
 
-#: assets/src/steps/CleanupPreview.js:420
+#: assets/src/steps/CleanupPreview.js:427
 msgid "I have moved my custom code."
 msgstr ""
 
-#: assets/src/steps/CleanupPreview.js:429
+#: assets/src/steps/CleanupPreview.js:436
 msgid "What should be deleted?"
 msgstr ""
 
 #. translators: %s: table names.
-#: assets/src/steps/CleanupPreview.js:457
+#: assets/src/steps/CleanupPreview.js:464
 #, js-format
 msgid "These tables hold form submissions and are deleted with them: %s. Export the submissions first if you need them."
 msgstr ""
 
 #. translators: %d: number of items.
-#: assets/src/steps/CleanupPreview.js:469
+#: assets/src/steps/CleanupPreview.js:476
 #, js-format
 msgid "%d item will be deleted"
 msgid_plural "%d items will be deleted"
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/src/steps/CleanupPreview.js:484
+#: assets/src/steps/CleanupPreview.js:491
 msgid "Download CSV"
 msgstr ""
 
@@ -963,20 +1005,20 @@ msgid "Builder shortcodes in the content"
 msgstr ""
 
 #: assets/src/steps/Freeze.js:33
-#: assets/src/steps/Review.js:264
+#: assets/src/steps/Review.js:267
 #: assets/src/steps/Scan.js:57
 #: assets/src/steps/Scan.js:350
 msgid "Title"
 msgstr ""
 
 #: assets/src/steps/Freeze.js:39
-#: assets/src/steps/Review.js:270
+#: assets/src/steps/Review.js:273
 #: assets/src/steps/Scan.js:64
 msgid "Type"
 msgstr ""
 
 #: assets/src/steps/Freeze.js:43
-#: assets/src/steps/Review.js:274
+#: assets/src/steps/Review.js:277
 #: assets/src/steps/Scan.js:76
 msgid "Status"
 msgstr ""
@@ -1095,90 +1137,90 @@ msgstr ""
 msgid "What should happen?"
 msgstr ""
 
-#: assets/src/steps/Review.js:32
+#: assets/src/steps/Review.js:35
 msgid "page background and text"
 msgstr ""
 
-#: assets/src/steps/Review.js:36
+#: assets/src/steps/Review.js:39
 msgid "links"
 msgstr ""
 
-#: assets/src/steps/Review.js:37
+#: assets/src/steps/Review.js:40
 msgid "buttons"
 msgstr ""
 
-#: assets/src/steps/Review.js:38
+#: assets/src/steps/Review.js:41
 msgid "headings"
 msgstr ""
 
 #. translators: 1: post type name, 2: number of posts.
-#: assets/src/steps/Review.js:59
+#: assets/src/steps/Review.js:62
 #, js-format
 msgid "%1$s: %2$d converted"
 msgstr ""
 
 #. translators: %s: menu name.
-#: assets/src/steps/Review.js:72
+#: assets/src/steps/Review.js:75
 #, js-format
 msgid "Menu “%s” rebuilt"
 msgstr ""
 
 #. translators: %s: template part name, e.g. Header.
-#: assets/src/steps/Review.js:81
+#: assets/src/steps/Review.js:84
 #, js-format
 msgid "“%s” converted"
 msgstr ""
 
 #. translators: %s: breakpoints, e.g. 640px / 1024px.
-#: assets/src/steps/Review.js:90
+#: assets/src/steps/Review.js:93
 #, js-format
 msgid "Breakpoints (mobile / tablet) set to %s"
 msgstr ""
 
 #. translators: %s: list of style parts, e.g. "page, links, buttons".
-#: assets/src/steps/Review.js:99
+#: assets/src/steps/Review.js:102
 #, js-format
 msgid "Site styles of the builder added to the theme: %s"
 msgstr ""
 
 #. translators: %s: category, e.g. Portfolio.
-#: assets/src/steps/Review.js:111
+#: assets/src/steps/Review.js:114
 #, js-format
 msgid "“%s” items are now posts in a category of that name"
 msgstr ""
 
 #. translators: %s: font name.
-#: assets/src/steps/Review.js:120
+#: assets/src/steps/Review.js:123
 #, js-format
 msgid "Font “%s” added to the theme"
 msgstr ""
 
 #. translators: %s: name of the previous theme.
-#: assets/src/steps/Review.js:129
+#: assets/src/steps/Review.js:132
 #, js-format
 msgid "CSS of %s for the converted content added to the theme"
 msgstr ""
 
 #. translators: %s: template name.
-#: assets/src/steps/Review.js:138
+#: assets/src/steps/Review.js:141
 #, js-format
 msgid "Template “%s” created"
 msgstr ""
 
 #. translators: %d: number of patterns.
-#: assets/src/steps/Review.js:162
+#: assets/src/steps/Review.js:165
 #, js-format
 msgid "%d pattern created"
 msgid_plural "%d patterns created"
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/src/steps/Review.js:190
+#: assets/src/steps/Review.js:193
 msgid "The conversion was successful."
 msgstr ""
 
 #. translators: %d: number of posts with problems.
-#: assets/src/steps/Review.js:196
+#: assets/src/steps/Review.js:199
 #, js-format
 msgid "The conversion finished; %d post was skipped or failed (see the list below)."
 msgid_plural "The conversion finished; %d posts were skipped or failed (see the list below)."
@@ -1186,182 +1228,182 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: theme name.
-#: assets/src/steps/Review.js:217
+#: assets/src/steps/Review.js:220
 #, js-format
 msgid "The posts were converted for %s, which is not active yet. The links below show them with that theme (only you see this preview)."
 msgstr ""
 
-#: assets/src/steps/Review.js:230
+#: assets/src/steps/Review.js:233
 msgid "Converted"
 msgstr ""
 
-#: assets/src/steps/Review.js:231
+#: assets/src/steps/Review.js:234
 msgid "Copy created"
 msgstr ""
 
-#: assets/src/steps/Review.js:232
+#: assets/src/steps/Review.js:235
 msgid "Applied to original"
 msgstr ""
 
-#: assets/src/steps/Review.js:236
+#: assets/src/steps/Review.js:239
 msgid "Restored"
 msgstr ""
 
-#: assets/src/steps/Review.js:237
+#: assets/src/steps/Review.js:240
 msgid "Failed"
 msgstr ""
 
-#: assets/src/steps/Review.js:238
+#: assets/src/steps/Review.js:241
 msgid "Skipped"
 msgstr ""
 
-#: assets/src/steps/Review.js:239
+#: assets/src/steps/Review.js:242
 msgid "Converting"
 msgstr ""
 
-#: assets/src/steps/Review.js:285
+#: assets/src/steps/Review.js:288
 msgid "Elements"
 msgstr ""
 
-#: assets/src/steps/Review.js:290
+#: assets/src/steps/Review.js:293
 msgid "Notes"
 msgstr ""
 
 #. translators: %s: post title.
-#: assets/src/steps/Review.js:310
+#: assets/src/steps/Review.js:313
 #, js-format
 msgid "Original of “%s”"
 msgstr ""
 
-#: assets/src/steps/Review.js:328
+#: assets/src/steps/Review.js:331
 msgid "This snapshot was purged."
 msgstr ""
 
 #. translators: %s: date.
-#: assets/src/steps/Review.js:338
+#: assets/src/steps/Review.js:341
 #, js-format
 msgid "Builder content as saved on %s UTC"
 msgstr ""
 
-#: assets/src/steps/Review.js:362
-#: assets/src/steps/Welcome.js:175
+#: assets/src/steps/Review.js:365
+#: assets/src/steps/Welcome.js:328
 msgid "Cancel"
 msgstr ""
 
-#: assets/src/steps/Review.js:449
+#: assets/src/steps/Review.js:485
 #: assets/src/steps/Scan.js:562
 msgid "View"
 msgstr ""
 
-#: assets/src/steps/Review.js:458
+#: assets/src/steps/Review.js:494
 #: assets/src/steps/Scan.js:570
 msgid "Edit"
 msgstr ""
 
-#: assets/src/steps/Review.js:466
+#: assets/src/steps/Review.js:502
 msgid "Original"
 msgstr ""
 
-#: assets/src/steps/Review.js:483
+#: assets/src/steps/Review.js:519
 msgid "Apply to original"
 msgstr ""
 
-#: assets/src/steps/Review.js:491
+#: assets/src/steps/Review.js:527
 msgid "Apply to original?"
 msgstr ""
 
 #. translators: %d: number of posts.
-#: assets/src/steps/Review.js:497
+#: assets/src/steps/Review.js:533
 #, js-format
 msgid "The reviewed copy replaces the content of %d original post, and the copy is moved to the trash. A snapshot of the original is kept."
 msgid_plural "The reviewed copies replace the content of %d original posts, and the copies are moved to the trash. Snapshots of the originals are kept."
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/src/steps/Review.js:505
+#: assets/src/steps/Review.js:541
 msgid "Apply"
 msgstr ""
 
-#: assets/src/steps/Review.js:514
-#: assets/src/steps/Review.js:537
+#: assets/src/steps/Review.js:550
+#: assets/src/steps/Review.js:573
 msgid "Restore"
 msgstr ""
 
-#: assets/src/steps/Review.js:523
+#: assets/src/steps/Review.js:559
 msgid "Restore?"
 msgstr ""
 
 #. translators: %d: number of posts.
-#: assets/src/steps/Review.js:529
+#: assets/src/steps/Review.js:565
 #, js-format
 msgid "%d post gets its builder content back from the snapshot (block copies are deleted)."
 msgid_plural "%d posts get their builder content back from the snapshots (block copies are deleted)."
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/src/steps/Review.js:557
+#: assets/src/steps/Review.js:593
 msgid "Restore the whole run?"
 msgstr ""
 
 #. translators: 1: number of posts, 2: number of templates, template parts and navigation menus, 3: number of patterns.
-#: assets/src/steps/Review.js:563
+#: assets/src/steps/Review.js:599
 #, js-format
 msgid "%1$d posts get their builder content back. Up to %2$d templates, template parts and navigation menus and %3$d patterns this run created are deleted (edited ones, and ones still in use, are kept)."
 msgstr ""
 
-#: assets/src/steps/Review.js:571
+#: assets/src/steps/Review.js:607
 msgid "Restore run"
 msgstr ""
 
-#: assets/src/steps/Review.js:581
+#: assets/src/steps/Review.js:617
 msgid "Continue: remove the builder"
 msgstr ""
 
-#: assets/src/steps/Review.js:597
+#: assets/src/steps/Review.js:633
 msgid "Restore whole run"
 msgstr ""
 
-#: assets/src/steps/Review.js:608
+#: assets/src/steps/Review.js:644
 msgid "Start a new conversion"
 msgstr ""
 
 #. translators: %s: write mode.
-#: assets/src/steps/Review.js:658
+#: assets/src/steps/Review.js:694
 #, js-format
 msgid "Write mode: %s"
 msgstr ""
 
-#: assets/src/steps/Review.js:663
+#: assets/src/steps/Review.js:699
 msgid "second page"
 msgstr ""
 
-#: assets/src/steps/Review.js:667
+#: assets/src/steps/Review.js:703
 msgid "overwrite"
 msgstr ""
 
 #. translators: 1: created, 2: kept, 3: failed templates and template parts.
-#: assets/src/steps/Review.js:678
+#: assets/src/steps/Review.js:714
 #, js-format
 msgid "Theme templates and parts: %1$d created, %2$d kept, %3$d failed. Edit them in Appearance → Editor after you switch the theme."
 msgstr ""
 
-#: assets/src/steps/Review.js:691
+#: assets/src/steps/Review.js:727
 msgid "Font notes"
 msgstr ""
 
-#: assets/src/steps/Review.js:706
+#: assets/src/steps/Review.js:742
 msgid "Theme template notes"
 msgstr ""
 
-#: assets/src/steps/Review.js:748
+#: assets/src/steps/Review.js:784
 msgid "Edited after conversion"
 msgstr ""
 
-#: assets/src/steps/Review.js:752
+#: assets/src/steps/Review.js:788
 msgid "Restore anyway"
 msgstr ""
 
-#: assets/src/steps/Review.js:760
+#: assets/src/steps/Review.js:796
 msgid "These posts were edited after they were converted. Restoring them loses those edits."
 msgstr ""
 
@@ -1481,58 +1523,58 @@ msgstr ""
 msgid "Self-check: no page shows builder shortcodes as plain text."
 msgstr ""
 
-#: assets/src/steps/Run.js:482
+#: assets/src/steps/Run.js:507
 msgid "Back to the start"
 msgstr ""
 
-#: assets/src/steps/Run.js:484
+#: assets/src/steps/Run.js:509
 msgid "To the review"
 msgstr ""
 
-#: assets/src/steps/Run.js:486
+#: assets/src/steps/Run.js:511
 msgid "These posts could not be frozen (see the log):"
 msgstr ""
 
-#: assets/src/steps/Run.js:490
+#: assets/src/steps/Run.js:515
 msgid "These items could not be deleted (see the log):"
 msgstr ""
 
-#: assets/src/steps/Run.js:507
-#: assets/src/steps/Run.js:660
+#: assets/src/steps/Run.js:535
+#: assets/src/steps/Run.js:705
 msgid "Cancel run"
 msgstr ""
 
-#: assets/src/steps/Run.js:529
+#: assets/src/steps/Run.js:563
 msgid "The run continues in the background. You can close this tab and come back later."
 msgstr ""
 
 #. translators: 1: how the run ended, 2: counts, e.g. "6 converted, 8 partly converted".
-#: assets/src/steps/Run.js:552
+#: assets/src/steps/Run.js:597
 #, js-format
 msgid "%1$s: %2$s."
 msgstr ""
 
-#: assets/src/steps/Run.js:566
+#: assets/src/steps/Run.js:611
 msgid "nothing converted"
 msgstr ""
 
-#: assets/src/steps/Run.js:605
+#: assets/src/steps/Run.js:650
 msgid "Log"
 msgstr ""
 
-#: assets/src/steps/Run.js:626
+#: assets/src/steps/Run.js:671
 msgid "Cancel this run?"
 msgstr ""
 
-#: assets/src/steps/Run.js:636
+#: assets/src/steps/Run.js:681
 msgid "Items deleted so far stay deleted. The remaining items are kept."
 msgstr ""
 
-#: assets/src/steps/Run.js:640
+#: assets/src/steps/Run.js:685
 msgid "Posts converted so far stay converted. You can restore them from the review step."
 msgstr ""
 
-#: assets/src/steps/Run.js:650
+#: assets/src/steps/Run.js:695
 msgid "Keep running"
 msgstr ""
 
@@ -1876,142 +1918,199 @@ msgstr ""
 msgid "Select the theme to apply after the conversion"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:33
+#: assets/src/steps/Welcome.js:35
 msgid "Checking your content…"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:37
+#: assets/src/steps/Welcome.js:39
 msgid "Converting your pages…"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:41
+#: assets/src/steps/Welcome.js:43
 msgid "Keeping pages that could not be converted…"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:45
+#: assets/src/steps/Welcome.js:47
 msgid "Switching to the new theme…"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:49
+#: assets/src/steps/Welcome.js:51
 msgid "Removing the builder’s data…"
 msgstr ""
 
 #. translators: 1: page number, 2: number of pages.
-#: assets/src/steps/Welcome.js:73
+#: assets/src/steps/Welcome.js:75
 #, js-format
 msgid "Checking page %1$d of %2$d…"
 msgstr ""
 
 #. translators: 1: page number, 2: number of pages, 3: page title.
-#: assets/src/steps/Welcome.js:84
+#: assets/src/steps/Welcome.js:86
 #, js-format
 msgid "Converting page %1$d of %2$d: %3$s"
 msgstr ""
 
 #. translators: 1: page number, 2: number of pages, 3: page title.
-#: assets/src/steps/Welcome.js:96
+#: assets/src/steps/Welcome.js:98
 #, js-format
 msgid "Keeping page %1$d of %2$d that could not be converted: %3$s"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:107
+#: assets/src/steps/Welcome.js:109
 msgid "Checking the site with the new theme…"
 msgstr ""
 
 #. translators: %s: theme name.
-#: assets/src/steps/Welcome.js:113
+#: assets/src/steps/Welcome.js:115
 #, js-format
 msgid "Switching to %s…"
 msgstr ""
 
 #. translators: 1: kind of data, 2: item number, 3: number of items.
-#: assets/src/steps/Welcome.js:122
+#: assets/src/steps/Welcome.js:124
 #, js-format
 msgid "Removing the builder’s data: %1$s (%2$d of %3$d)"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:154
-msgid "This converts all your builder pages to blocks, switches to the recommended theme, turns the builder off and deletes all of its data, including the original builder content. Only your backup can bring it back."
+#. translators: %s: plugin names.
+#: assets/src/steps/Welcome.js:153
+#, js-format
+msgid "Deactivate: %s"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:189
+#. translators: 1: current theme, 2: new theme.
+#: assets/src/steps/Welcome.js:165
+#, js-format
+msgid "Switch the theme from %1$s to %2$s"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:194
+msgid "Your pages are converted. To finish, the builder must be turned off. Clicking the button does this:"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:201
+msgid "Then the builder’s data is deleted. You can also stop here: the builder stays active and you can finish later in the wizard."
+msgstr ""
+
+#: assets/src/steps/Welcome.js:215
+msgid "Stop here"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:229
+msgid "Deactivate and finish"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:270
+msgid "This converts all your builder pages to blocks. When that is done, you are asked once more before the builder is turned off:"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:277
+msgid "After that, all builder data is deleted, including the original builder content. Only your backup can bring it back."
+msgstr ""
+
+#: assets/src/steps/Welcome.js:286
+msgid "Keep the custom CSS"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:290
+msgid "CSS that is already on your site (from the builder’s elements and the old theme) moves to the blocks and to the new theme’s Additional CSS, where you can edit it in the Site Editor. When off, it is only listed in the report."
+msgstr ""
+
+#: assets/src/steps/Welcome.js:301
+#: assets/src/steps/WriteMode.js:164
+msgid "Download missing Google Fonts"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:305
+msgid "Only if your pages use Google Fonts this site does not have yet: they are downloaded once from Google (fonts.gstatic.com) and stored on this site. Google sees your server’s IP address. When off, these fonts are left out."
+msgstr ""
+
+#: assets/src/steps/Welcome.js:342
 msgid "Start"
 msgstr ""
 
+#: assets/src/steps/Welcome.js:506
+msgid "Stopped before the builder was turned off. Your pages are converted and the builder is still active. Continue in the wizard to finish when you are ready."
+msgstr ""
+
 #. translators: %s: theme name.
-#: assets/src/steps/Welcome.js:325
+#: assets/src/steps/Welcome.js:530
 #, js-format
 msgid "Done! Your site now uses %s and the builder is gone. Clear your page cache and CDN cache so visitors see the new pages."
 msgstr ""
 
 #. translators: %s: reason.
-#: assets/src/steps/Welcome.js:337
+#: assets/src/steps/Welcome.js:542
 #, js-format
 msgid "Stopped: %s Continue in the wizard to finish the removal step by step."
 msgstr ""
 
 #. translators: %s: font names.
-#: assets/src/steps/WriteMode.js:34
+#: assets/src/steps/WriteMode.js:36
 #, js-format
 msgid "Your pages use fonts this site does not have yet: %s. They are downloaded once from Google and stored on this site, so visitors no longer load them from Google. When off, these fonts are left out."
 msgstr ""
 
-#: assets/src/steps/WriteMode.js:40
+#: assets/src/steps/WriteMode.js:42
 msgid "Recommended if your builder uses Google Fonts. Fonts your new theme lacks are downloaded once from Google and stored on this site, so visitors no longer load them from Google. When off, only fonts already on this site are used."
 msgstr ""
 
 #. translators: %d: number of posts.
-#: assets/src/steps/WriteMode.js:65
+#: assets/src/steps/WriteMode.js:67
 #, js-format
 msgid "Convert %d post"
 msgid_plural "Convert %d posts"
 msgstr[0] ""
 msgstr[1] ""
 
-#: assets/src/steps/WriteMode.js:75
+#: assets/src/steps/WriteMode.js:77
 msgid "How to write the blocks"
 msgstr ""
 
-#: assets/src/steps/WriteMode.js:84
+#: assets/src/steps/WriteMode.js:86
 msgid "Overwrite the original"
 msgstr ""
 
-#: assets/src/steps/WriteMode.js:88
+#: assets/src/steps/WriteMode.js:90
 msgid "A snapshot of each post is kept, so you can restore it from the review step."
 msgstr ""
 
-#: assets/src/steps/WriteMode.js:95
+#: assets/src/steps/WriteMode.js:97
 msgid "Create a second page"
 msgstr ""
 
-#: assets/src/steps/WriteMode.js:99
+#: assets/src/steps/WriteMode.js:101
 msgid "Creates a draft “(Blocks)” copy and leaves the original untouched. Apply the copy to the original after review."
 msgstr ""
 
-#: assets/src/steps/WriteMode.js:107
+#: assets/src/steps/WriteMode.js:109
 msgid "Custom CSS"
 msgstr ""
 
-#: assets/src/steps/WriteMode.js:116
+#: assets/src/steps/WriteMode.js:118
 msgid "Migrate to block custom CSS"
 msgstr ""
 
-#: assets/src/steps/WriteMode.js:121
+#: assets/src/steps/WriteMode.js:123
 msgid "Element and page CSS move onto the blocks."
 msgstr ""
 
-#: assets/src/steps/WriteMode.js:125
+#: assets/src/steps/WriteMode.js:127
 msgid "Needs WordPress 7.0 or later."
 msgstr ""
 
-#: assets/src/steps/WriteMode.js:133
+#: assets/src/steps/WriteMode.js:135
 msgid "Report only"
 msgstr ""
 
-#: assets/src/steps/WriteMode.js:137
+#: assets/src/steps/WriteMode.js:139
 msgid "Custom CSS is listed in the report and not written."
 msgstr ""
 
-#: assets/src/steps/WriteMode.js:147
-msgid "Download missing Google Fonts"
+#: assets/src/steps/WriteMode.js:149
+msgid "Keep the old theme’s CSS"
+msgstr ""
+
+#: assets/src/steps/WriteMode.js:153
+msgid "When the theme changes, CSS rules already on your site (old theme, its Additional CSS and the builder’s site-wide custom CSS) for classes used in the converted content go to the new theme’s Additional CSS, where you can edit it in the Site Editor."
 msgstr ""

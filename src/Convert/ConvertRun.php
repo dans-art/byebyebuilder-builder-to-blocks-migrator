@@ -101,7 +101,7 @@ final class ConvertRun {
 	/**
 	 * Validates and completes run options.
 	 *
-	 * @param array<string, mixed> $options mode, custom_css, target_theme, target_wp, post__in, post_type, status, builder, rescan, dry_run, scan_run, wizard_mode (convert or removal), site_parts (patterns and theme templates first; default on), download_fonts (missing Google Fonts; default off).
+	 * @param array<string, mixed> $options mode, custom_css, target_theme, target_wp, post__in, post_type, status, builder, rescan, dry_run, scan_run, wizard_mode (convert or removal), site_parts (patterns and theme templates first; default on), download_fonts (missing Google Fonts; default off), theme_css (the old theme's CSS to the target theme; default on).
 	 * @return array<string, mixed>
 	 * @throws \InvalidArgumentException On invalid options.
 	 */
@@ -138,6 +138,8 @@ final class ConvertRun {
 			'site_parts'     => $site_parts,
 			// Nothing is fetched from other servers unless the user asks for it.
 			'download_fonts' => ! empty( $options['download_fonts'] ),
+			// The old theme's CSS for the converted content (default on, as before the option).
+			'theme_css'      => ! array_key_exists( 'theme_css', $options ) || ! empty( $options['theme_css'] ),
 		);
 	}
 
@@ -583,7 +585,19 @@ final class ConvertRun {
 	private function carries_theme_css(): bool {
 		$has_site_parts = $this->converts_site_parts();
 		$changes_theme  = get_stylesheet() !== (string) $this->options['target_theme'];
-		return $has_site_parts && $changes_theme;
+		$is_chosen      = ! empty( $this->options['theme_css'] ?? true );
+		return $has_site_parts && $changes_theme && $is_chosen && self::can_edit_css();
+	}
+
+	/**
+	 * Whether the user of the run may write CSS: core's `edit_css`, which also
+	 * guards Additional CSS and the custom CSS of blocks (on multisite only
+	 * super admins have it). WP-CLI has full access to the site anyway.
+	 * Without it, custom CSS is only reported.
+	 */
+	public static function can_edit_css(): bool {
+		$is_cli = defined( 'WP_CLI' ) && WP_CLI;
+		return $is_cli || current_user_can( 'edit_css' );
 	}
 
 	/**
@@ -612,7 +626,8 @@ final class ConvertRun {
 	 * Custom CSS mode.
 	 */
 	private function migrates_css(): bool {
-		return 'migrate' === $this->options['custom_css'];
+		$is_chosen = 'migrate' === $this->options['custom_css'];
+		return $is_chosen && self::can_edit_css();
 	}
 
 	/**

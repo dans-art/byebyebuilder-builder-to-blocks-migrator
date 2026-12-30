@@ -27,10 +27,14 @@ use ByeByeBuilder\Scan\Scanner;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * A run of type `express` that goes through the phases of a Complete removal
- * with every option on: scan, convert, freeze, switch theme, delete builder
- * data. Each phase is the wizard's own run; this run only starts the next one
- * when the previous one is done, so it goes on when the tab is closed.
+ * A run of type `express` that goes through the phases of a Complete removal:
+ * scan, convert, freeze, switch theme, delete builder data. Each phase is the
+ * wizard's own run; this run only starts the next one when the previous one
+ * is done, so it goes on when the tab is closed.
+ *
+ * Before the builder is deactivated and the theme switched, the run waits
+ * (`waiting` in its counts) until the user clicks the button that names the
+ * plugins and the theme (deactivate()), or ends it there (stop()).
  */
 final class ExpressRun {
 
@@ -98,17 +102,20 @@ final class ExpressRun {
 	 * @return array<string, mixed>|null
 	 */
 	public static function running(): ?array {
-		$run = Runs::latest( self::TYPE );
+		// Runs::latest() only returns finished runs.
+		$run = Runs::recent( self::TYPE, 1 )[0] ?? null;
 		return null !== $run && 'running' === $run['status'] ? $run : null;
 	}
 
 	/**
 	 * Starts the run. The scan and everything after it happen in later requests.
 	 *
-	 * @param bool $backup "I have a current backup" ticked.
+	 * @param bool $backup         "I have a current backup" ticked.
+	 * @param bool $theme_css      "Carry the custom CSS" ticked.
+	 * @param bool $download_fonts "Download missing Google Fonts" ticked.
 	 * @return int|\WP_Error Run ID.
 	 */
-	public static function start( bool $backup ) {
+	public static function start( bool $backup, bool $theme_css = false, bool $download_fonts = false ) {
 		if ( ! $backup ) {
 			return new \WP_Error( 'byebyebuilder_backup', __( 'Confirm that you have a current backup.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 400 ) );
 		}
@@ -121,7 +128,11 @@ final class ExpressRun {
 		}
 		$run_id = Runs::start(
 			self::TYPE,
-			array( 'theme' => Environment::default_target_theme() ),
+			array(
+				'theme'          => Environment::default_target_theme(),
+				'theme_css'      => $theme_css && ConvertRun::can_edit_css(),
+				'download_fonts' => $download_fonts,
+			),
 			array(
 				'wp_version' => (string) get_bloginfo( 'version' ),
 				'builders'   => ( new Detector() )->builders(),
@@ -177,6 +188,107 @@ final class ExpressRun {
 	}
 
 	/**
+	 * The user's click on “Deactivate and finish”: the run goes on with the
+	 * plugins and the theme the button named.
+	 *
+	 * @param int $run_id Express run.
+	 * @return true|\WP_Error
+	 */
+	public static function deactivate( int $run_id ) {
+		$run = self::waiting_run( $run_id );
+		if ( $run instanceof \WP_Error ) {
+			return $run;
+		}
+		$can_switch     = current_user_can( 'switch_themes' );
+		$can_deactivate = current_user_can( 'activate_plugins' );
+		if ( ! $can_switch || ! $can_deactivate ) {
+			return new \WP_Error( 'byebyebuilder_forbidden', __( 'You are not allowed to switch themes and deactivate plugins.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 403 ) );
+		}
+		$counts             = (array) $run['counts'];
+		$counts['approved'] = self::deactivation( (array) $run['options'] );
+		unset( $counts['waiting'] );
+		Runs::progress( $run_id, $counts );
+		Logger::change(
+			'express.deactivate',
+			array(
+				'run_id'  => $run_id,
+				'details' => $counts['approved'],
+			)
+		);
+		self::schedule( $run_id );
+		return true;
+	}
+
+	/**
+	 * Ends the run where it waits: the pages stay converted, the builder and
+	 * its theme stay active, and its data stays.
+	 *
+	 * @param int $run_id Express run.
+	 * @return true|\WP_Error
+	 */
+	public static function stop( int $run_id ) {
+		$run = self::waiting_run( $run_id );
+		if ( $run instanceof \WP_Error ) {
+			return $run;
+		}
+		$counts = (array) $run['counts'];
+		unset( $counts['waiting'], $counts['child'] );
+		$counts['stopped'] = true;
+		Runs::finish( $run_id, 'cancelled', $counts );
+		return true;
+	}
+
+	/**
+	 * The express run, when it waits for the user's click.
+	 *
+	 * @param int $run_id Express run.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	private static function waiting_run( int $run_id ) {
+		$run        = Runs::get( $run_id );
+		$is_express = null !== $run && self::TYPE === $run['type'];
+		$is_waiting = $is_express && 'running' === $run['status'] && ! empty( $run['counts']['waiting'] );
+		if ( ! $is_waiting ) {
+			return new \WP_Error( 'byebyebuilder_express', __( 'This run is not waiting for the builder to be deactivated.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 409 ) );
+		}
+		return $run;
+	}
+
+	/**
+	 * What the button deactivates: the builder plugins (exact plugin files and
+	 * the plugins that declare them as required) and the theme to switch to
+	 * ('' when the theme stays).
+	 *
+	 * @param array<string, mixed> $options Express run options.
+	 * @return array{plugins: array<int, string>, theme: string}
+	 */
+	public static function deactivation( array $options ): array {
+		$target  = (string) ( $options['theme'] ?? '' );
+		$plugins = array_values( array_map( 'strval', array_column( FinaliseRun::plan()['plugins'], 'id' ) ) );
+		return array(
+			'plugins' => $plugins,
+			'theme'   => get_stylesheet() !== $target ? $target : '',
+		);
+	}
+
+	/**
+	 * Names for the button: plugin names, the current theme and the new one.
+	 *
+	 * @param array<string, mixed> $options Express run options.
+	 * @return array{plugins: array<int, string>, from: string, to: string}
+	 */
+	public static function deactivation_labels( array $options ): array {
+		$plan    = self::deactivation( $options );
+		$plugins = array_values( array_map( 'strval', array_column( FinaliseRun::plan()['plugins'], 'label' ) ) );
+		$is_kept = '' === $plan['theme'];
+		return array(
+			'plugins' => $plugins,
+			'from'    => $is_kept ? '' : (string) wp_get_theme()->get( 'Name' ),
+			'to'      => $is_kept ? '' : (string) wp_get_theme( $plan['theme'] )->get( 'Name' ),
+		);
+	}
+
+	/**
 	 * State for the welcome screen: phase, progress, what is being worked on
 	 * (done, total, current) and the message of a failed run.
 	 *
@@ -185,21 +297,25 @@ final class ExpressRun {
 	 * @return array<string, mixed>
 	 */
 	public static function summary( array $run, ?array $child ): array {
-		$counts  = (array) $run['counts'];
-		$phase   = (string) ( $counts['phase'] ?? 'scan' );
-		$is_done = 'done' === $run['status'];
-		$work    = self::work( $phase, $counts, $child );
-		$share   = $work['total'] > 0 ? $work['done'] / $work['total'] : 0.0;
+		$counts     = (array) $run['counts'];
+		$phase      = (string) ( $counts['phase'] ?? 'scan' );
+		$is_done    = 'done' === $run['status'];
+		$is_waiting = 'running' === $run['status'] && ! empty( $counts['waiting'] );
+		$work       = self::work( $phase, $counts, $child );
+		$share      = $work['total'] > 0 ? $work['done'] / $work['total'] : 0.0;
 		return array(
-			'id'       => (int) $run['id'],
-			'status'   => (string) $run['status'],
-			'phase'    => $phase,
-			'progress' => $is_done ? 100 : self::percent( $phase, $share ),
-			'done'     => $work['done'],
-			'total'    => $work['total'],
-			'current'  => $work['current'],
-			'message'  => (string) ( $counts['message'] ?? '' ),
-			'theme'    => (string) wp_get_theme( (string) ( $run['options']['theme'] ?? '' ) )->get( 'Name' ),
+			'id'         => (int) $run['id'],
+			'status'     => (string) $run['status'],
+			'phase'      => $phase,
+			'progress'   => $is_done ? 100 : self::percent( $phase, $share ),
+			'done'       => $work['done'],
+			'total'      => $work['total'],
+			'current'    => $work['current'],
+			'message'    => (string) ( $counts['message'] ?? '' ),
+			'theme'      => (string) wp_get_theme( (string) ( $run['options']['theme'] ?? '' ) )->get( 'Name' ),
+			'waiting'    => $is_waiting,
+			'stopped'    => ! empty( $counts['stopped'] ),
+			'deactivate' => $is_waiting ? self::deactivation_labels( (array) $run['options'] ) : null,
 		);
 	}
 
@@ -302,6 +418,15 @@ final class ExpressRun {
 			$phase = self::following( $phase );
 		}
 		while ( '' !== $phase ) {
+			$needs_click = 'finalise' === $phase && ! isset( $counts['approved'] ) && self::has_deactivation( $options );
+			if ( $needs_click ) {
+				// The builder is deactivated only by the user's click (deactivate()).
+				unset( $counts['child'] );
+				$counts['phase']   = 'finalise';
+				$counts['waiting'] = true;
+				Runs::progress( $run_id, $counts );
+				return;
+			}
 			$started = self::start_phase( $phase, $run_id, $counts, $options );
 			if ( $started instanceof \WP_Error ) {
 				self::fail( $run_id, $counts, $started->get_error_message() );
@@ -349,17 +474,29 @@ final class ExpressRun {
 				);
 				return 0;
 			case 'convert':
-				return self::convert( (int) ( $counts['scan'] ?? 0 ), $theme );
+				return self::convert( (int) ( $counts['scan'] ?? 0 ), $options );
 			case 'freeze':
 				return self::skip_nothing( FreezeRun::start( array(), true ) );
 			case 'finalise':
-				$plugins = array_column( FinaliseRun::plan()['plugins'], 'id' );
-				return self::skip_nothing( FinaliseRun::start( $theme, array_map( 'strval', $plugins ) ) );
+				// Only what the user's click approved (see deactivate()).
+				$approved = (array) ( $counts['approved'] ?? array() );
+				$plugins  = array_values( array_map( 'strval', (array) ( $approved['plugins'] ?? array() ) ) );
+				return self::skip_nothing( FinaliseRun::start( (string) ( $approved['theme'] ?? '' ), $plugins ) );
 			case 'cleanup':
 				$categories = array_keys( CleanupPlan::CATEGORIES );
 				return self::skip_nothing( CleanupRun::start( $categories, true, CleanupRun::confirm_host(), true ) );
 		}
 		return 0;
+	}
+
+	/**
+	 * Whether the finalise phase has something to deactivate or switch.
+	 *
+	 * @param array<string, mixed> $options Express run options.
+	 */
+	private static function has_deactivation( array $options ): bool {
+		$plan = self::deactivation( $options );
+		return array() !== $plan['plugins'] || '' !== $plan['theme'];
 	}
 
 	/**
@@ -396,13 +533,14 @@ final class ExpressRun {
 
 	/**
 	 * Starts the convert run: every post the scan can convert that is not
-	 * converted yet, with every option on. 0 when there is none.
+	 * converted yet, with the options ticked in the dialog. 0 when there is none.
 	 *
-	 * @param int    $scan_id Scan run.
-	 * @param string $theme   Target theme.
+	 * @param int                  $scan_id Scan run.
+	 * @param array<string, mixed> $express Express run options: theme, theme_css, download_fonts.
 	 * @return int|\WP_Error Run ID, 0 or an error.
 	 */
-	private static function convert( int $scan_id, string $theme ) {
+	private static function convert( int $scan_id, array $express ) {
+		$theme = (string) ( $express['theme'] ?? '' );
 		$posts = array();
 		foreach ( ReportExporter::post_rows( $scan_id ) as $row ) {
 			$post_id      = (int) $row['id'];
@@ -414,22 +552,26 @@ final class ExpressRun {
 		if ( array() === $posts ) {
 			return 0;
 		}
-		$scan      = Runs::get( $scan_id );
-		$downloads = (array) ( $scan['report']['font_downloads'] ?? array() );
-		$has_css   = Capabilities::for_site()->has_feature( 'block_custom_css' );
-		$options   = ConvertRun::normalize(
+		$scan       = Runs::get( $scan_id );
+		$downloads  = (array) ( $scan['report']['font_downloads'] ?? array() );
+		$wants_css  = ! empty( $express['theme_css'] );
+		$has_css    = Capabilities::for_site()->has_feature( 'block_custom_css' );
+		$wants_font = ! empty( $express['download_fonts'] );
+		$options    = ConvertRun::normalize(
 			array(
 				'mode'           => 'overwrite',
-				'custom_css'     => $has_css ? 'migrate' : 'report',
+				'custom_css'     => $wants_css && $has_css ? 'migrate' : 'report',
+				'theme_css'      => $wants_css,
 				'target_theme'   => $theme,
 				'post__in'       => $posts,
 				'scan_run'       => $scan_id,
 				'wizard_mode'    => 'removal',
 				'site_parts'     => true,
-				'download_fonts' => array() !== $downloads,
+				// Google is contacted only when the user ticked it in the dialog.
+				'download_fonts' => $wants_font && array() !== $downloads,
 			)
 		);
-		$selection = ( new ConvertRun( 0, $options ) )->select();
+		$selection  = ( new ConvertRun( 0, $options ) )->select();
 		if ( array() === $selection['posts'] ) {
 			return 0;
 		}

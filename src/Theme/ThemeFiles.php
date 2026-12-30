@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Theme;
 
+use ByeByeBuilder\Data\LocalFiles;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -190,7 +192,7 @@ final class ThemeFiles {
 		$names = array();
 		foreach ( $this->roots() as $root ) {
 			$file = $root . '/theme.json';
-			$json = is_readable( $file ) ? json_decode( (string) file_get_contents( $file ), true ) : null; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local theme file.
+			$json = is_readable( $file ) ? json_decode( LocalFiles::read( $file ), true ) : null;
 			$list = is_array( $json ) ? (array) ( $json['customTemplates'] ?? array() ) : array();
 			foreach ( $list as $template ) {
 				$name       = (string) ( $template['name'] ?? '' );
@@ -278,7 +280,7 @@ final class ThemeFiles {
 			foreach ( $folders as $folder ) {
 				$file = $root . '/' . $folder . '/' . $slug . '.html';
 				if ( is_readable( $file ) ) {
-					return (string) file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local theme file.
+					return LocalFiles::read( $file );
 				}
 			}
 		}

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace ByeByeBuilder\Source\Avada;
 
+use ByeByeBuilder\Data\LocalFiles;
 use ByeByeBuilder\Source\FontAwesomeFont;
 
 defined( 'ABSPATH' ) || exit;
@@ -163,7 +164,7 @@ final class AvadaIcons {
 		$file     = trailingslashit( (string) $uploads['basedir'] ) . 'fusion-icons/' . $dir_name . '/selection.json';
 		$has_file = '' !== $dir_name && is_readable( $file );
 		if ( $has_file ) {
-			return (string) file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file.
+			return LocalFiles::read( $file );
 		}
 		$zip_file = $attachment_id > 0 ? (string) get_attached_file( $attachment_id ) : '';
 		$can_zip  = '' !== $zip_file && is_readable( $zip_file ) && class_exists( \ZipArchive::class );
