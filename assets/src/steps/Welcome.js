@@ -5,7 +5,8 @@
  * “Just do it!” runs the whole Complete removal from here with the options
  * ticked in its dialog; the screen stays and shows its progress. When the
  * pages are converted, the run waits: the user turns off each builder plugin
- * and switches the theme with a button per row, or stops there.
+ * and switches the theme with a button per row, or stops there (“Not now”),
+ * where a dialog asks whether to remove the builder's data anyway.
  */
 import {
 	Button,
@@ -266,6 +267,97 @@ function DeactivatePanel( { rows, onTurnOff, onStop, pending } ) {
 }
 
 /**
+ * “Not now” on the screen after the conversion: remove the builder's data
+ * anyway, or keep it. Removing needs the builder and its theme to be off.
+ *
+ * @param {Object}   props
+ * @param {Array}    props.stillOn  Builder plugins and theme still active.
+ * @param {Function} props.onKeep   Ends here and keeps the data.
+ * @param {Function} props.onRemove Removes the data.
+ * @param {Function} props.onClose  Back to the screen.
+ * @return {Object} Element.
+ */
+function ConfirmStop( { stillOn, onKeep, onRemove, onClose } ) {
+	const canRemove = stillOn.length === 0;
+	const title = canRemove
+		? __(
+				'Remove the builder’s data?',
+				'byebyebuilder-builder-to-blocks-migrator'
+			)
+		: __( 'Stop here?', 'byebyebuilder-builder-to-blocks-migrator' );
+	const text = canRemove
+		? __(
+				'The builder is off, so its leftover data can be removed now. What you did not turn off stays as it is. The original builder pages are deleted too; only your backup can bring them back. If you keep the data, you can remove it later in the wizard.',
+				'byebyebuilder-builder-to-blocks-migrator'
+			)
+		: sprintf(
+				/* translators: %s: plugin and theme names. */
+				__(
+					'Turn off %s first: an active builder creates its leftover data again. You can stop here and finish later in the wizard.',
+					'byebyebuilder-builder-to-blocks-migrator'
+				),
+				stillOn.join( ', ' )
+			);
+	return (
+		<Modal title={ title } onRequestClose={ onClose } size="medium">
+			<VStack spacing={ 4 }>
+				<p>{ text }</p>
+				<HStack justify="flex-end">
+					{ canRemove ? (
+						<>
+							<Button
+								__next40pxDefaultSize
+								variant="tertiary"
+								onClick={ onKeep }
+							>
+								{ __(
+									'Keep the data',
+									'byebyebuilder-builder-to-blocks-migrator'
+								) }
+							</Button>
+							<Button
+								__next40pxDefaultSize
+								variant="primary"
+								isDestructive
+								onClick={ onRemove }
+							>
+								{ __(
+									'Remove the data',
+									'byebyebuilder-builder-to-blocks-migrator'
+								) }
+							</Button>
+						</>
+					) : (
+						<>
+							<Button
+								__next40pxDefaultSize
+								variant="tertiary"
+								onClick={ onClose }
+							>
+								{ __(
+									'Back',
+									'byebyebuilder-builder-to-blocks-migrator'
+								) }
+							</Button>
+							<Button
+								__next40pxDefaultSize
+								variant="primary"
+								onClick={ onKeep }
+							>
+								{ __(
+									'Stop here',
+									'byebyebuilder-builder-to-blocks-migrator'
+								) }
+							</Button>
+						</>
+					) }
+				</HStack>
+			</VStack>
+		</Modal>
+	);
+}
+
+/**
  * A checkbox on one line, with its explanation behind an eye button.
  *
  * @param {Object}   props
@@ -431,6 +523,7 @@ export default function Welcome( { onNext } ) {
 	const [ confirming, setConfirming ] = useState( false );
 	const [ starting, setStarting ] = useState( false );
 	const [ pending, setPending ] = useState( '' );
+	const [ askingStop, setAskingStop ] = useState( false );
 	// Restarts the loops after the run waited for the user's click.
 	const [ round, setRound ] = useState( 0 );
 
@@ -526,11 +619,11 @@ export default function Welcome( { onNext } ) {
 	};
 
 	// A click on the screen after the conversion: one row, or “Not now”.
-	const finish = async ( action, row = '' ) => {
-		setPending( row || action );
+	const finish = async ( action, data = {} ) => {
+		setAskingStop( false );
+		setPending( data.item || action );
 		setError( '' );
 		try {
-			const data = row ? { item: row } : {};
 			const current = await post(
 				`/express/${ runId }/${ action }`,
 				data
@@ -602,9 +695,19 @@ export default function Welcome( { onNext } ) {
 			{ isWaiting && (
 				<DeactivatePanel
 					rows={ state.turn_off }
-					onTurnOff={ ( row ) => finish( 'deactivate', row ) }
-					onStop={ () => finish( 'stop' ) }
+					onTurnOff={ ( row ) =>
+						finish( 'deactivate', { item: row } )
+					}
+					onStop={ () => setAskingStop( true ) }
 					pending={ pending }
+				/>
+			) }
+			{ isWaiting && askingStop && (
+				<ConfirmStop
+					stillOn={ state.still_on || [] }
+					onKeep={ () => finish( 'stop' ) }
+					onRemove={ () => finish( 'stop', { remove_data: true } ) }
+					onClose={ () => setAskingStop( false ) }
 				/>
 			) }
 			{ isStopped && (
@@ -637,7 +740,7 @@ export default function Welcome( { onNext } ) {
 							'Done! Your site now uses %s and the builder is gone. Clear your page cache and CDN cache so visitors see the new pages.',
 							'byebyebuilder-builder-to-blocks-migrator'
 						),
-						state.theme
+						state.active || state.theme
 					) }
 				</Notice>
 			) }

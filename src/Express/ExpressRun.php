@@ -37,7 +37,9 @@ defined( 'ABSPATH' ) || exit;
  * keeps the list of what is still on (`turn_off`): one row per builder
  * plugin and one for the theme. The user turns off each row with its own
  * button (deactivate()); after the last one the run deletes the builder's
- * data. Or the user ends it there (stop()). Nothing else moves a waiting run on.
+ * data. Or the user ends it there (stop()): with the builder already off,
+ * the data can still be removed, and only the rows left open (e.g. the
+ * theme switch) are skipped. Nothing else moves a waiting run on.
  */
 final class ExpressRun {
 
@@ -266,13 +268,16 @@ final class ExpressRun {
 	}
 
 	/**
-	 * Ends the run where it waits: the pages stay converted, what is still on
-	 * stays on, and the builder's data stays.
+	 * Ends the waiting screen without the rows still open. The pages stay
+	 * converted and what is still on stays on. With $remove_data the run
+	 * goes on and deletes the builder's data, which needs the builder and
+	 * its theme to be off already; otherwise the data stays and the run ends.
 	 *
-	 * @param int $run_id Express run.
+	 * @param int  $run_id      Express run.
+	 * @param bool $remove_data Delete the builder's data anyway.
 	 * @return true|\WP_Error
 	 */
-	public static function stop( int $run_id ) {
+	public static function stop( int $run_id, bool $remove_data = false ) {
 		if ( ! self::lock_for_click() ) {
 			return self::busy();
 		}
@@ -282,6 +287,9 @@ final class ExpressRun {
 				return $run;
 			}
 			$counts = (array) $run['counts'];
+			if ( $remove_data ) {
+				return self::remove_data_anyway( $run_id, $counts );
+			}
 			unset( $counts['waiting'], $counts['child'] );
 			$counts['stopped'] = true;
 			Runs::finish( $run_id, 'cancelled', $counts );
@@ -289,6 +297,60 @@ final class ExpressRun {
 		} finally {
 			delete_option( self::LOCK );
 		}
+	}
+
+	/**
+	 * “Not now”, then “Remove the data”: the rows left open are skipped and
+	 * the run goes on to the cleanup, when the builder is off already.
+	 *
+	 * @param int                  $run_id Express run.
+	 * @param array<string, mixed> $counts Its counts.
+	 * @return true|\WP_Error
+	 */
+	private static function remove_data_anyway( int $run_id, array $counts ) {
+		$still_on = self::builder_still_on();
+		if ( array() !== $still_on ) {
+			/* translators: %s: plugin and theme names. */
+			return new \WP_Error( 'byebyebuilder_builder_on', sprintf( __( 'Turn off %s first. An active builder recreates its data.', 'byebyebuilder-builder-to-blocks-migrator' ), implode( ', ', $still_on ) ), array( 'status' => 409 ) );
+		}
+		$other = Runs::active( ConvertRun::LOCKING_TYPES );
+		if ( null !== $other ) {
+			/* translators: %d: run ID. */
+			return new \WP_Error( 'byebyebuilder_busy', sprintf( __( 'Run %d is still in progress. Wait for it to finish.', 'byebyebuilder-builder-to-blocks-migrator' ), (int) $other['id'] ), array( 'status' => 409 ) );
+		}
+		$rows    = array_values( (array) ( $counts['turn_off'] ?? array() ) );
+		$open    = array_filter( $rows, static fn( array $row ): bool => empty( $row['done'] ) );
+		$skipped = array_values( array_column( $open, 'id' ) );
+		unset( $counts['waiting'] );
+		$counts['approved'] = true;
+		$counts['skipped']  = $skipped;
+		Logger::change(
+			'express.skip',
+			array(
+				'run_id'  => $run_id,
+				'details' => array( 'rows' => $skipped ),
+			)
+		);
+		Runs::progress( $run_id, $counts );
+		self::schedule( $run_id );
+		return true;
+	}
+
+	/**
+	 * Names of the builder plugins and the builder theme that are still
+	 * active (what the cleanup's own check needs to be off).
+	 *
+	 * @return array<int, string>
+	 */
+	public static function builder_still_on(): array {
+		$names = array();
+		foreach ( Deactivation::items() as $item ) {
+			$is_needed = in_array( $item['reason'], array( 'builder', 'theme' ), true );
+			if ( $is_needed ) {
+				$names[] = (string) $item['label'];
+			}
+		}
+		return $names;
 	}
 
 	/**
@@ -394,9 +456,13 @@ final class ExpressRun {
 			'current'  => $work['current'],
 			'message'  => (string) ( $counts['message'] ?? '' ),
 			'theme'    => (string) wp_get_theme( (string) ( $run['options']['theme'] ?? '' ) )->get( 'Name' ),
+			// The theme the site uses now (the switch may have been skipped).
+			'active'   => (string) wp_get_theme()->get( 'Name' ),
 			'waiting'  => $is_waiting,
 			'stopped'  => ! empty( $counts['stopped'] ),
 			'turn_off' => $is_waiting ? array_values( (array) ( $counts['turn_off'] ?? array() ) ) : null,
+			// While waiting: what must be off before the data can be removed.
+			'still_on' => $is_waiting ? self::builder_still_on() : null,
 		);
 	}
 

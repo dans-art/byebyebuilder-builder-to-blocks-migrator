@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-31T12:43:38+01:00\n"
+"POT-Creation-Date: 2026-12-31T14:35:31+01:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: byebyebuilder-builder-to-blocks-migrator\n"
@@ -32,8 +32,8 @@ msgstr ""
 #: src/Admin/Page.php:72
 #: src/Admin/Page.php:73
 #: src/Admin/Page.php:139
-#: assets/src/steps/Welcome.js:565
-#: assets/src/steps/Welcome.js:575
+#: assets/src/steps/Welcome.js:661
+#: assets/src/steps/Welcome.js:671
 msgid "ByeByeBuilder"
 msgstr ""
 
@@ -47,18 +47,18 @@ msgid "The ByeByeBuilder wizard needs JavaScript."
 msgstr ""
 
 #: src/Admin/Page.php:166
-#: assets/src/steps/Welcome.js:585
+#: assets/src/steps/Welcome.js:681
 msgid "Let’s make a change"
 msgstr ""
 
 #: src/Admin/Page.php:169
-#: assets/src/steps/Welcome.js:665
+#: assets/src/steps/Welcome.js:771
 msgid "This converts everything and removes the builder completely."
 msgstr ""
 
 #: src/Admin/Page.php:169
-#: assets/src/steps/Welcome.js:338
-#: assets/src/steps/Welcome.js:671
+#: assets/src/steps/Welcome.js:430
+#: assets/src/steps/Welcome.js:777
 msgid "Just do it!"
 msgstr ""
 
@@ -68,8 +68,8 @@ msgstr ""
 #: assets/src/components/StepCard.js:69
 #: assets/src/steps/Finalise.js:82
 #: assets/src/steps/Freeze.js:93
-#: assets/src/steps/Welcome.js:622
-#: assets/src/steps/Welcome.js:682
+#: assets/src/steps/Welcome.js:728
+#: assets/src/steps/Welcome.js:788
 msgid "Continue"
 msgstr ""
 
@@ -106,6 +106,8 @@ msgstr ""
 
 #. translators: %d: run ID.
 #: src/Cleanup/CleanupPlan.php:247
+#: src/Express/ExpressRun.php:229
+#: src/Express/ExpressRun.php:319
 #: src/Finalise/FinaliseRun.php:152
 #: src/Freeze/FreezeRun.php:348
 #, php-format
@@ -146,7 +148,7 @@ msgid "%d Elementor Custom Code snippets will be deleted. Copy them from the sca
 msgstr ""
 
 #: src/Cleanup/CleanupRun.php:86
-#: src/Express/ExpressRun.php:134
+#: src/Express/ExpressRun.php:136
 #: src/Freeze/FreezeRun.php:85
 msgid "Confirm that you have a current backup."
 msgstr ""
@@ -161,33 +163,39 @@ msgstr ""
 msgid "There is nothing to delete."
 msgstr ""
 
-#: src/Express/ExpressRun.php:137
+#: src/Express/ExpressRun.php:139
 msgid "No active page builder was found, or background runs are not available."
 msgstr ""
 
-#: src/Express/ExpressRun.php:141
+#: src/Express/ExpressRun.php:143
 msgid "Another run is still in progress. Wait for it to finish."
 msgstr ""
 
-#: src/Express/ExpressRun.php:227
+#: src/Express/ExpressRun.php:235
 msgid "This plugin or theme is not on the list."
 msgstr ""
 
-#: src/Express/ExpressRun.php:299
+#. translators: %s: plugin and theme names.
+#: src/Express/ExpressRun.php:314
+#, php-format
+msgid "Turn off %s first. An active builder recreates its data."
+msgstr ""
+
+#: src/Express/ExpressRun.php:367
 msgid "This run is not waiting for the builder to be turned off."
 msgstr ""
 
-#: src/Express/ExpressRun.php:311
+#: src/Express/ExpressRun.php:379
 #: src/Finalise/Deactivation.php:197
 #: src/Finalise/FinaliseRun.php:139
 msgid "You are not allowed to switch themes."
 msgstr ""
 
-#: src/Express/ExpressRun.php:494
+#: src/Express/ExpressRun.php:566
 msgid "A step of the removal did not finish."
 msgstr ""
 
-#: src/Express/ExpressRun.php:739
+#: src/Express/ExpressRun.php:811
 msgid "The run is busy for a moment. Try again."
 msgstr ""
 
@@ -305,57 +313,57 @@ msgstr ""
 msgid "Popups"
 msgstr ""
 
-#: src/Rest/Controller.php:373
+#: src/Rest/Controller.php:383
 msgid "Unknown builder."
 msgstr ""
 
-#: src/Rest/Controller.php:398
-#: src/Rest/Controller.php:430
-#: src/Rest/Controller.php:455
-#: src/Rest/Controller.php:714
+#: src/Rest/Controller.php:408
+#: src/Rest/Controller.php:440
+#: src/Rest/Controller.php:465
+#: src/Rest/Controller.php:725
 msgid "Action Scheduler is not available, so runs cannot be queued."
 msgstr ""
 
-#: src/Rest/Controller.php:594
+#: src/Rest/Controller.php:605
 msgid "A scan is already running. Wait for it to finish."
 msgstr ""
 
-#: src/Rest/Controller.php:600
+#: src/Rest/Controller.php:611
 msgid "The target theme is not installed."
 msgstr ""
 
-#: src/Rest/Controller.php:745
+#: src/Rest/Controller.php:756
 msgid "None of the selected posts can be converted."
 msgstr ""
 
-#: src/Rest/Controller.php:833
+#: src/Rest/Controller.php:844
 msgid "This run is not running."
 msgstr ""
 
-#: src/Rest/Controller.php:852
+#: src/Rest/Controller.php:863
 msgid "You cannot edit this post."
 msgstr ""
 
-#: src/Rest/Controller.php:876
-#: src/Rest/Controller.php:901
+#: src/Rest/Controller.php:887
+#: src/Rest/Controller.php:912
 msgid "Give post IDs or a run."
 msgstr ""
 
-#: src/Rest/Controller.php:881
+#: src/Rest/Controller.php:892
 msgid "Nothing to restore."
 msgstr ""
 
-#: src/Rest/Controller.php:905
+#: src/Rest/Controller.php:916
 msgid "No block copies to apply."
 msgstr ""
 
 #. translators: 1: old address, 2: new address.
-#: src/Rest/Controller.php:1171
+#: src/Rest/Controller.php:1182
 #, php-format
 msgid "The address changed from %1$s to %2$s. Add a redirect if it is linked from outside."
 msgstr ""
 
-#: src/Rest/Controller.php:1345
+#: src/Rest/Controller.php:1356
 msgid "Not found."
 msgstr ""
 
@@ -526,6 +534,7 @@ msgid "Dark mode"
 msgstr ""
 
 #: assets/src/components/StepCard.js:50
+#: assets/src/steps/Welcome.js:337
 msgid "Back"
 msgstr ""
 
@@ -1290,7 +1299,7 @@ msgid "Builder content as saved on %s UTC"
 msgstr ""
 
 #: assets/src/steps/Review.js:365
-#: assets/src/steps/Welcome.js:401
+#: assets/src/steps/Welcome.js:493
 msgid "Cancel"
 msgstr ""
 
@@ -1922,148 +1931,178 @@ msgstr ""
 msgid "Select the theme to apply after the conversion"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:55
+#: assets/src/steps/Welcome.js:56
 msgid "Checking your content…"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:59
+#: assets/src/steps/Welcome.js:60
 msgid "Converting your pages…"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:63
+#: assets/src/steps/Welcome.js:64
 msgid "Keeping pages that could not be converted…"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:67
+#: assets/src/steps/Welcome.js:68
 msgid "Switching to the new theme…"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:71
+#: assets/src/steps/Welcome.js:72
 msgid "Removing the builder’s data…"
 msgstr ""
 
 #. translators: 1: page number, 2: number of pages.
-#: assets/src/steps/Welcome.js:95
+#: assets/src/steps/Welcome.js:96
 #, js-format
 msgid "Checking page %1$d of %2$d…"
 msgstr ""
 
 #. translators: 1: page number, 2: number of pages, 3: page title.
-#: assets/src/steps/Welcome.js:106
+#: assets/src/steps/Welcome.js:107
 #, js-format
 msgid "Converting page %1$d of %2$d: %3$s"
 msgstr ""
 
 #. translators: 1: page number, 2: number of pages, 3: page title.
-#: assets/src/steps/Welcome.js:118
+#: assets/src/steps/Welcome.js:119
 #, js-format
 msgid "Keeping page %1$d of %2$d that could not be converted: %3$s"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:129
+#: assets/src/steps/Welcome.js:130
 msgid "Checking the site with the new theme…"
 msgstr ""
 
 #. translators: %s: theme name.
-#: assets/src/steps/Welcome.js:135
+#: assets/src/steps/Welcome.js:136
 #, js-format
 msgid "Switching to %s…"
 msgstr ""
 
 #. translators: 1: kind of data, 2: item number, 3: number of items.
-#: assets/src/steps/Welcome.js:144
+#: assets/src/steps/Welcome.js:145
 #, js-format
 msgid "Removing the builder’s data: %1$s (%2$d of %3$d)"
 msgstr ""
 
 #. translators: 1: current theme, 2: new theme.
-#: assets/src/steps/Welcome.js:170
+#: assets/src/steps/Welcome.js:171
 #, js-format
 msgid "Theme: %1$s → %2$s"
 msgstr ""
 
 #. translators: %s: theme name.
-#: assets/src/steps/Welcome.js:181
+#: assets/src/steps/Welcome.js:182
 #, js-format
 msgid "Switch to %s"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:187
+#: assets/src/steps/Welcome.js:188
 msgid "Turn off"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:189
+#: assets/src/steps/Welcome.js:190
 msgid "Switched"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:190
+#: assets/src/steps/Welcome.js:191
 msgid "Turned off"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:232
+#: assets/src/steps/Welcome.js:233
 msgid "Your pages are ready"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:238
+#: assets/src/steps/Welcome.js:239
 msgid "Now turn off the builder, one by one. When everything is off, the builder’s leftover data is removed."
 msgstr ""
 
-#: assets/src/steps/Welcome.js:262
+#: assets/src/steps/Welcome.js:263
 msgid "Not now"
 msgstr ""
 
 #: assets/src/steps/Welcome.js:283
-msgid "Hide details"
+msgid "Remove the builder’s data?"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:284
-msgid "Show details"
+#: assets/src/steps/Welcome.js:287
+msgid "Stop here?"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:289
+msgid "The builder is off, so its leftover data can be removed now. What you did not turn off stays as it is. The original builder pages are deleted too; only your backup can bring them back. If you keep the data, you can remove it later in the wizard."
+msgstr ""
+
+#. translators: %s: plugin and theme names.
+#: assets/src/steps/Welcome.js:295
+#, js-format
+msgid "Turn off %s first: an active builder creates its leftover data again. You can stop here and finish later in the wizard."
+msgstr ""
+
+#: assets/src/steps/Welcome.js:313
+msgid "Keep the data"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:324
+msgid "Remove the data"
 msgstr ""
 
 #: assets/src/steps/Welcome.js:347
+msgid "Stop here"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:375
+msgid "Hide details"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:376
+msgid "Show details"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:439
 msgid "This converts all your builder pages to blocks."
 msgstr ""
 
-#: assets/src/steps/Welcome.js:356
+#: assets/src/steps/Welcome.js:448
 msgid "Keep my custom styling"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:360
+#: assets/src/steps/Welcome.js:452
 msgid "Extra styling code (CSS) that you or your designer added in the builder or the old theme is moved over, so your pages keep their look. You can change it later in the Site Editor under Styles. If unticked, it is left out."
 msgstr ""
 
-#: assets/src/steps/Welcome.js:370
+#: assets/src/steps/Welcome.js:462
 msgid "Download fonts from Google"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:374
+#: assets/src/steps/Welcome.js:466
 msgid "If your pages use Google Fonts that are not on your site yet, they are copied from Google to your site once, so your text looks the same. Google sees your server’s address (IP) while this happens. If unticked, the new theme’s fonts are used instead. If your pages use no Google Fonts, nothing is downloaded, so if you are unsure, tick it."
 msgstr ""
 
-#: assets/src/steps/Welcome.js:383
+#: assets/src/steps/Welcome.js:475
 msgid "I have a backup of my site"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:387
+#: assets/src/steps/Welcome.js:479
 msgid "Make a copy of your database and your uploads folder first. When you turn off the builder at the end, its data is deleted, including the original pages. Only a backup can bring them back."
 msgstr ""
 
-#: assets/src/steps/Welcome.js:414
+#: assets/src/steps/Welcome.js:506
 msgid "Start"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:609
+#: assets/src/steps/Welcome.js:715
 msgid "Your pages are converted. You can finish turning off the builder later in the wizard."
 msgstr ""
 
 #. translators: %s: theme name.
-#: assets/src/steps/Welcome.js:633
+#: assets/src/steps/Welcome.js:739
 #, js-format
 msgid "Done! Your site now uses %s and the builder is gone. Clear your page cache and CDN cache so visitors see the new pages."
 msgstr ""
 
 #. translators: %s: reason.
-#: assets/src/steps/Welcome.js:645
+#: assets/src/steps/Welcome.js:751
 #, js-format
 msgid "Stopped: %s Continue in the wizard to finish the removal step by step."
 msgstr ""

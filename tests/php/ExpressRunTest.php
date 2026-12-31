@@ -180,6 +180,53 @@ final class ExpressRunTest extends TestCase {
 		$this->assertFalse( Runs::get( $run_id )['counts']['turn_off'][0]['done'], 'the row can be clicked again' );
 	}
 
+	public function test_not_now_removes_the_data_only_when_the_builder_is_off(): void {
+		wp_set_current_user( $this->admin() );
+		$waiting = array(
+			'phase'    => 'finalise',
+			'waiting'  => true,
+			'turn_off' => array( $this->row( self::ROW ) ),
+		);
+
+		// Elementor still active: the data stays, the screen keeps waiting.
+		$with_builder = static fn( $plugins ): array => array_merge( (array) $plugins, array( 'elementor/elementor.php' ) );
+		add_filter( 'option_active_plugins', $with_builder );
+		$run_id  = $this->express_run( $waiting );
+		$refused = ExpressRun::stop( $run_id, true );
+		remove_filter( 'option_active_plugins', $with_builder );
+		$this->assertSame( 'byebyebuilder_builder_on', $refused->get_error_code() );
+		$this->assertTrue( Runs::get( $run_id )['counts']['waiting'] );
+
+		// Builder off (as on this site, unless its snapshot is restored): the open rows are skipped.
+		$run_id   = $this->express_run( $waiting );
+		$still_on = ExpressRun::builder_still_on();
+		$result   = ExpressRun::stop( $run_id, true );
+		$counts   = Runs::get( $run_id )['counts'];
+		if ( array() !== $still_on ) {
+			$this->assertSame( 'byebyebuilder_builder_on', $result->get_error_code() );
+			return;
+		}
+		$this->assertTrue( $result );
+		$this->assertArrayNotHasKey( 'waiting', $counts );
+		$this->assertTrue( $counts['approved'] );
+		$this->assertSame( array( self::ROW ), $counts['skipped'] );
+	}
+
+	public function test_not_now_without_removing_keeps_the_data(): void {
+		wp_set_current_user( $this->admin() );
+		$run_id = $this->express_run(
+			array(
+				'phase'    => 'finalise',
+				'waiting'  => true,
+				'turn_off' => array( $this->row( self::ROW ) ),
+			)
+		);
+		$this->assertTrue( ExpressRun::stop( $run_id ) );
+		$run = Runs::get( $run_id );
+		$this->assertSame( 'cancelled', $run['status'] );
+		$this->assertArrayNotHasKey( 'approved', $run['counts'] );
+	}
+
 	/**
 	 * Plugin rows of plugins that are not installed: a click changes nothing on the site.
 	 */

@@ -255,7 +255,17 @@ final class Controller {
 				),
 			)
 		);
-		self::route( '/express/(?P<id>\d+)/stop', $write, 'express_stop', $id );
+		self::route(
+			'/express/(?P<id>\d+)/stop',
+			$write,
+			'express_stop',
+			$id + array(
+				'remove_data' => array(
+					'type'    => 'boolean',
+					'default' => false,
+				),
+			)
+		);
 		self::route( '/restore', $write, 'restore', self::selection_args( true ) );
 		self::route( '/apply', $write, 'apply', self::selection_args( false ) );
 	}
@@ -493,15 +503,16 @@ final class Controller {
 	}
 
 	/**
-	 * Ends “Just do it!” before the builder is deactivated: the pages stay
-	 * converted, the builder stays active.
+	 * “Not now” on the end screen of “Just do it!”: the rows left open stay
+	 * as they are. With remove_data the builder's data is deleted anyway
+	 * (the builder must be off), else the run ends and the data stays.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function express_stop( WP_REST_Request $request ) {
 		$run_id = (int) $request['id'];
-		$result = ExpressRun::stop( $run_id );
+		$result = ExpressRun::stop( $run_id, (bool) $request['remove_data'] );
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}

@@ -30,7 +30,7 @@ A wizard under **ByeByeBuilder** in the admin menu takes you through it step by 
 
 With **Complete removal** the wizard goes on: anything not converted is saved as static HTML, the new theme is activated, the builder plugins are switched off, and finally the builder's leftover data is deleted.
 
-And if you don't feel like going through all the settings and choices, there is the **Just do it!** button on the start screen: it converts everything, then you turn off each builder plugin and switch the theme with a button each, and it removes the builder's data. For the brave ones.
+And if you don't feel like going through all the settings and choices, there is the **Just do it!** button on the start screen: it converts everything, then you turn off each builder plugin and switch the theme with a button each, and it removes the builder's data. If you stop before that ("Not now"), it asks whether to remove the builder's data anyway, once the builder is off. For the brave ones.
 
 = What is converted =
 
@@ -165,6 +165,7 @@ Yes, per site. Each site runs its own wizard.
 * Changed: files are read and written through the WordPress Filesystem API; Action Scheduler 4.2.0.
 * Fixed: the start screen shows a running Just do it! again after a reload.
 * Fixed: the start screen no longer stops with "Could not get a valid response from the server" when one request is lost while Just do it! runs.
+* Changed: "Not now" at the end of Just do it! asks whether to remove the builder's data anyway (possible once the builder plugins and theme are off), or to keep it.
 
 = 0.1.0 =
 * First release.
