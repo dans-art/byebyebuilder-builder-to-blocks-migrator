@@ -4,12 +4,13 @@
  *
  * “Just do it!” runs the whole Complete removal from here with the options
  * ticked in its dialog; the screen stays and shows its progress. When the
- * pages are converted, the run waits: the user turns the builder off and
- * switches the theme with one click, or stops there.
+ * pages are converted, the run waits: the user turns off each builder plugin
+ * and switches the theme with a button per row, or stops there.
  */
 import {
 	Button,
 	CheckboxControl,
+	Icon,
 	Modal,
 	Notice,
 	__experimentalHStack as HStack,
@@ -17,7 +18,7 @@ import {
 } from '@wordpress/components';
 import { useEffect, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-import { seen, unseen } from '@wordpress/icons';
+import { check, seen, unseen } from '@wordpress/icons';
 import { errorMessage, get, post } from '../api.js';
 import Progress from '../components/Progress.js';
 import { CATEGORY_LABELS } from './CleanupPreview.js';
@@ -31,6 +32,24 @@ const POLL_DELAY = 1000;
  * Milliseconds between two work requests.
  */
 const WORK_DELAY = 300;
+
+/**
+ * Requests in a row that may get no answer (a dropped connection, a short
+ * network outage) before the screen shows the error. The run goes on in
+ * the background meanwhile.
+ */
+const NETWORK_RETRIES = 10;
+
+/**
+ * Whether a failed request got no answer from the server at all.
+ *
+ * @param {Object} failure apiFetch error.
+ * @return {boolean} Whether to try again.
+ */
+const isNetworkError = ( failure ) => {
+	const code = failure && failure.code;
+	return code === 'fetch_error' || code === 'offline_error';
+};
 
 const PHASE_LABELS = {
 	scan: __(
@@ -133,75 +152,80 @@ function workLabel( state ) {
 }
 
 /**
- * What the button at the end changes, as a short list.
- *
- * @param {Object} props
- * @param {Object} props.plan Plugin names and the theme switch (from, to).
- * @return {Object|null} Element.
- */
-function DeactivationList( { plan } ) {
-	const plugins = ( plan && plan.plugins ) || [];
-	const switches = Boolean( plan && plan.to );
-	if ( ! plugins.length && ! switches ) {
-		return null;
-	}
-	return (
-		<ul className="byebyebuilder-welcome__list">
-			{ plugins.length > 0 && (
-				<li>
-					{ sprintf(
-						/* translators: %s: plugin names. */
-						__(
-							'Turn off: %s',
-							'byebyebuilder-builder-to-blocks-migrator'
-						),
-						plugins.join( ', ' )
-					) }
-				</li>
-			) }
-			{ switches && (
-				<li>
-					{ sprintf(
-						/* translators: 1: current theme, 2: new theme. */
-						__(
-							'Change the theme from %1$s to %2$s',
-							'byebyebuilder-builder-to-blocks-migrator'
-						),
-						plan.from,
-						plan.to
-					) }
-				</li>
-			) }
-		</ul>
-	);
-}
-
-/**
- * The screen after the conversion: one click turns the builder off and
- * switches the theme. Nothing changes until the user clicks.
+ * One row of the screen after the conversion: a plugin or the theme, with
+ * the button that turns it off, or a check mark once it is off.
  *
  * @param {Object}   props
- * @param {Object}   props.plan         What the button changes.
- * @param {Function} props.onDeactivate Turns the builder off and finishes.
- * @param {Function} props.onStop       Ends here.
- * @param {boolean}  props.busy         Whether a request is running.
+ * @param {Object}   props.row       Row: id, type (plugin or theme), label, to, done.
+ * @param {Function} props.onTurnOff Turns this row off.
+ * @param {boolean}  props.isBusy    Whether this row's request is running.
+ * @param {boolean}  props.isLocked  Whether another request is running.
  * @return {Object} Element.
  */
-function DeactivatePanel( { plan, onDeactivate, onStop, busy } ) {
-	const newTheme = plan && plan.to;
-	const buttonLabel = newTheme
+function TurnOffRow( { row, onTurnOff, isBusy, isLocked } ) {
+	const isTheme = row.type === 'theme';
+	const label = isTheme
+		? sprintf(
+				/* translators: 1: current theme, 2: new theme. */
+				__(
+					'Theme: %1$s → %2$s',
+					'byebyebuilder-builder-to-blocks-migrator'
+				),
+				row.label,
+				row.to
+			)
+		: row.label;
+	const buttonLabel = isTheme
 		? sprintf(
 				/* translators: %s: theme name. */
 				__(
 					'Switch to %s',
 					'byebyebuilder-builder-to-blocks-migrator'
 				),
-				newTheme
+				row.to
 			)
-		: __(
-				'Turn off the builder',
-				'byebyebuilder-builder-to-blocks-migrator'
-			);
+		: __( 'Turn off', 'byebyebuilder-builder-to-blocks-migrator' );
+	const doneLabel = isTheme
+		? __( 'Switched', 'byebyebuilder-builder-to-blocks-migrator' )
+		: __( 'Turned off', 'byebyebuilder-builder-to-blocks-migrator' );
+	return (
+		<li className="byebyebuilder-turn-off__row">
+			<span>{ label }</span>
+			{ row.done ? (
+				<span className="byebyebuilder-turn-off__done">
+					<Icon icon={ check } size={ 20 } />
+					{ doneLabel }
+				</span>
+			) : (
+				<Button
+					__next40pxDefaultSize
+					variant="secondary"
+					onClick={ onTurnOff }
+					disabled={ isLocked }
+					isBusy={ isBusy }
+					accessibleWhenDisabled
+				>
+					{ buttonLabel }
+				</Button>
+			) }
+		</li>
+	);
+}
+
+/**
+ * The screen after the conversion: each builder plugin and the theme with
+ * its own button. Nothing changes until the user clicks; when everything is
+ * off, the run removes the builder's data.
+ *
+ * @param {Object}   props
+ * @param {Array}    props.rows      Rows from the server.
+ * @param {Function} props.onTurnOff Called with a row ID.
+ * @param {Function} props.onStop    Ends here.
+ * @param {string}   props.pending   Row ID or 'stop' while a request runs, else ''.
+ * @return {Object} Element.
+ */
+function DeactivatePanel( { rows, onTurnOff, onStop, pending } ) {
+	const isLocked = pending !== '';
 	return (
 		<div className="byebyebuilder-welcome__deactivate">
 			<h3 className="byebyebuilder-welcome__subtitle">
@@ -212,35 +236,31 @@ function DeactivatePanel( { plan, onDeactivate, onStop, busy } ) {
 			</h3>
 			<p>
 				{ __(
-					'One last click and your site runs without the builder:',
+					'Now turn off the builder, one by one. When everything is off, the builder’s leftover data is removed.',
 					'byebyebuilder-builder-to-blocks-migrator'
 				) }
 			</p>
-			<DeactivationList plan={ plan } />
-			<HStack justify="center">
-				<Button
-					__next40pxDefaultSize
-					variant="tertiary"
-					onClick={ onStop }
-					disabled={ busy }
-					accessibleWhenDisabled
-				>
-					{ __(
-						'Not now',
-						'byebyebuilder-builder-to-blocks-migrator'
-					) }
-				</Button>
-				<Button
-					__next40pxDefaultSize
-					variant="primary"
-					onClick={ onDeactivate }
-					disabled={ busy }
-					isBusy={ busy }
-					accessibleWhenDisabled
-				>
-					{ buttonLabel }
-				</Button>
-			</HStack>
+			<ul className="byebyebuilder-turn-off">
+				{ ( rows || [] ).map( ( row ) => (
+					<TurnOffRow
+						key={ row.id }
+						row={ row }
+						onTurnOff={ () => onTurnOff( row.id ) }
+						isBusy={ pending === row.id }
+						isLocked={ isLocked }
+					/>
+				) ) }
+			</ul>
+			<Button
+				__next40pxDefaultSize
+				variant="tertiary"
+				onClick={ onStop }
+				disabled={ isLocked }
+				isBusy={ pending === 'stop' }
+				accessibleWhenDisabled
+			>
+				{ __( 'Not now', 'byebyebuilder-builder-to-blocks-migrator' ) }
+			</Button>
 		</div>
 	);
 }
@@ -410,6 +430,7 @@ export default function Welcome( { onNext } ) {
 	const [ error, setError ] = useState( '' );
 	const [ confirming, setConfirming ] = useState( false );
 	const [ starting, setStarting ] = useState( false );
+	const [ pending, setPending ] = useState( '' );
 	// Restarts the loops after the run waited for the user's click.
 	const [ round, setRound ] = useState( 0 );
 
@@ -422,21 +443,33 @@ export default function Welcome( { onNext } ) {
 		let stopped = false;
 		let workTimer = 0;
 		let lookTimer = 0;
+		let misses = 0;
 		const show = ( current ) => {
 			if ( stopped ) {
 				return false;
 			}
+			misses = 0;
 			setState( current );
 			// A run that waits for the click needs no more requests.
 			const isWorking = current.status === 'running' && ! current.waiting;
 			stopped = ! isWorking;
 			return isWorking;
 		};
+		// Returns whether the loop tries again: a request that got no answer
+		// is repeated a few times before the error shows.
 		const fail = ( failure ) => {
-			if ( ! stopped ) {
-				stopped = true;
-				setError( errorMessage( failure ) );
+			if ( stopped ) {
+				return false;
 			}
+			misses += 1;
+			const isMissing = isNetworkError( failure );
+			const canRetry = misses <= NETWORK_RETRIES;
+			if ( isMissing && canRetry ) {
+				return true;
+			}
+			stopped = true;
+			setError( errorMessage( failure ) );
+			return false;
 		};
 		const work = () =>
 			post( `/express/${ runId }` )
@@ -445,7 +478,11 @@ export default function Welcome( { onNext } ) {
 						workTimer = window.setTimeout( work, WORK_DELAY );
 					}
 				} )
-				.catch( fail );
+				.catch( ( failure ) => {
+					if ( fail( failure ) ) {
+						workTimer = window.setTimeout( work, POLL_DELAY );
+					}
+				} );
 		const look = () =>
 			get( `/express/${ runId }` )
 				.then( ( current ) => {
@@ -453,7 +490,11 @@ export default function Welcome( { onNext } ) {
 						lookTimer = window.setTimeout( look, POLL_DELAY );
 					}
 				} )
-				.catch( fail );
+				.catch( ( failure ) => {
+					if ( fail( failure ) ) {
+						lookTimer = window.setTimeout( look, POLL_DELAY );
+					}
+				} );
 		work();
 		lookTimer = window.setTimeout( look, POLL_DELAY );
 		return () => {
@@ -481,17 +522,27 @@ export default function Welcome( { onNext } ) {
 		setStarting( false );
 	};
 
-	const finish = async ( action ) => {
-		setStarting( true );
+	// A click on the screen after the conversion: one row, or “Not now”.
+	const finish = async ( action, row = '' ) => {
+		setPending( row || action );
 		setError( '' );
 		try {
-			const current = await post( `/express/${ runId }/${ action }` );
+			const data = row ? { item: row } : {};
+			const current = await post(
+				`/express/${ runId }/${ action }`,
+				data
+			);
 			setState( current );
-			setRound( ( value ) => value + 1 );
 		} catch ( failure ) {
 			setError( errorMessage( failure ) );
+			// The server may have done it even if the answer got lost: show
+			// what the run looks like now.
+			try {
+				setState( await get( `/express/${ runId }` ) );
+			} catch {}
 		}
-		setStarting( false );
+		setRound( ( value ) => value + 1 );
+		setPending( '' );
 	};
 
 	const status = state ? state.status : '';
@@ -547,16 +598,16 @@ export default function Welcome( { onNext } ) {
 			) }
 			{ isWaiting && (
 				<DeactivatePanel
-					plan={ state.deactivate }
-					onDeactivate={ () => finish( 'deactivate' ) }
+					rows={ state.turn_off }
+					onTurnOff={ ( row ) => finish( 'deactivate', row ) }
 					onStop={ () => finish( 'stop' ) }
-					busy={ starting }
+					pending={ pending }
 				/>
 			) }
 			{ isStopped && (
 				<Notice status="info" isDismissible={ false }>
 					{ __(
-						'Your pages are converted and the builder is still on. You can turn it off later in the wizard.',
+						'Your pages are converted. You can finish turning off the builder later in the wizard.',
 						'byebyebuilder-builder-to-blocks-migrator'
 					) }
 				</Notice>

@@ -30,7 +30,7 @@ A wizard under **ByeByeBuilder** in the admin menu takes you through it step by 
 
 With **Complete removal** the wizard goes on: anything not converted is saved as static HTML, the new theme is activated, the builder plugins are switched off, and finally the builder's leftover data is deleted.
 
-And if you don't feel like going through all the settings and choices, there is the **Just do it!** button on the start screen: it converts everything, and after one more click that names the plugins and the theme, it turns the builder off and removes it. For the brave ones.
+And if you don't feel like going through all the settings and choices, there is the **Just do it!** button on the start screen: it converts everything, then you turn off each builder plugin and switch the theme with a button each, and it removes the builder's data. For the brave ones.
 
 = What is converted =
 
@@ -155,7 +155,7 @@ Yes, per site. Each site runs its own wizard.
 * Fixed: synced patterns inside a box no longer stick out past the screen edge, rows that do not wrap keep their boxes on one line, Elementor logo widths in rem.
 * Fixed: photos beside a quote keep their width on WordPress 7.1 and later, and a builder overlay stays over a background image set in custom CSS.
 * Fixed: templates made in the template editor that pages use as their own template go along to the new theme, and converted templates are no longer skipped when the old theme has one of the same name.
-* Changed: Just do it! asks before it turns the builder off: when the pages are converted, a new screen names the plugins to turn off and the theme to switch to, and one click does both, or you stop there.
+* Changed: Just do it! no longer turns the builder off by itself: when the pages are converted, a new screen lists each builder plugin and the theme with its own button, and the builder's data is removed only after the last one. Or you stop there.
 * Changed: the Just do it! dialog is shorter: one sentence and three checkboxes, with the details behind an eye button.
 * Changed: Just do it! downloads Google Fonts only when you tick that option in its dialog (off by default), and keeps custom CSS only when ticked.
 * Changed: only the builder plugins themselves and plugins that declare them as required are deactivated; add-ons are no longer recognised by their folder name.
@@ -164,6 +164,7 @@ Yes, per site. Each site runs its own wizard.
 * Fixed: on multisite, themes that are not enabled for the site are no longer offered or switched to.
 * Changed: files are read and written through the WordPress Filesystem API; Action Scheduler 4.2.0.
 * Fixed: the start screen shows a running Just do it! again after a reload.
+* Fixed: the start screen no longer stops with "Could not get a valid response from the server" when one request is lost while Just do it! runs.
 
 = 0.1.0 =
 * First release.

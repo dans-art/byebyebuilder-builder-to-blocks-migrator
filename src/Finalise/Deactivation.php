@@ -84,39 +84,21 @@ final class Deactivation {
 			$known[ $item['id'] ] = $item;
 		}
 
-		$files = array();
 		foreach ( $ids as $id ) {
-			$item = $known[ $id ] ?? null;
-			if ( null === $item ) {
-				continue;
-			}
-			$is_plugin = 'plugin' === $item['type'];
+			$item      = $known[ $id ] ?? null;
+			$is_plugin = null !== $item && 'plugin' === $item['type'];
 			if ( ! $is_plugin ) {
 				continue;
 			}
-			$file = substr( (string) $id, strlen( 'plugin:' ) );
-			// The plugin works per site: a network-activated
-			// plugin is left to the network admin, as other sites still use it.
-			$is_network_active = is_multisite() && is_plugin_active_for_network( $file );
-			if ( $is_network_active ) {
-				/* translators: %s: plugin name. */
-				$errors[] = sprintf( __( '%s is network-activated. Deactivate it in Network Admin → Plugins.', 'byebyebuilder-builder-to-blocks-migrator' ), (string) $item['label'] );
-				continue;
+			$file  = substr( (string) $id, strlen( 'plugin:' ) );
+			$error = self::deactivate_plugin( $file, (string) $item['label'] );
+			if ( null === $error ) {
+				$done[] = (string) $item['label'];
+			} else {
+				$errors[] = $error;
 			}
-			$files[] = $file;
-			$done[]  = (string) $item['label'];
 		}
-
-		$has_plugins    = array() !== $files;
-		$can_deactivate = current_user_can( 'activate_plugins' );
-		if ( $has_plugins && ! $can_deactivate ) {
-			$errors[] = __( 'You are not allowed to deactivate plugins.', 'byebyebuilder-builder-to-blocks-migrator' );
-			$done     = array();
-		}
-		if ( $has_plugins && $can_deactivate ) {
-			deactivate_plugins( $files, false, false );
-			Logger::change( 'plugins.deactivate', array( 'details' => array( 'plugins' => $files ) ) );
-		}
+		$errors = array_values( array_unique( $errors ) );
 
 		$wants_theme = in_array( self::THEME_ID, $ids, true ) && isset( $known[ self::THEME_ID ] );
 		if ( $wants_theme ) {
@@ -132,6 +114,33 @@ final class Deactivation {
 			'done'   => $done,
 			'errors' => $errors,
 		);
+	}
+
+	/**
+	 * Deactivates one plugin for this site. Returns an error message, null
+	 * when it is inactive afterwards.
+	 *
+	 * @param string $file  Plugin file, e.g. elementor/elementor.php.
+	 * @param string $label Plugin name for the message.
+	 */
+	public static function deactivate_plugin( string $file, string $label ): ?string {
+		self::load_plugin_api();
+		if ( ! current_user_can( 'activate_plugins' ) ) {
+			return __( 'You are not allowed to deactivate plugins.', 'byebyebuilder-builder-to-blocks-migrator' );
+		}
+		// The plugin works per site: a network-activated
+		// plugin is left to the network admin, as other sites still use it.
+		$is_network_active = is_multisite() && is_plugin_active_for_network( $file );
+		if ( $is_network_active ) {
+			/* translators: %s: plugin name. */
+			return sprintf( __( '%s is network-activated. Deactivate it in Network Admin → Plugins.', 'byebyebuilder-builder-to-blocks-migrator' ), $label );
+		}
+		if ( ! is_plugin_active( $file ) ) {
+			return null;
+		}
+		deactivate_plugins( array( $file ), false, false );
+		Logger::change( 'plugins.deactivate', array( 'details' => array( 'plugins' => array( $file ) ) ) );
+		return null;
 	}
 
 	/**

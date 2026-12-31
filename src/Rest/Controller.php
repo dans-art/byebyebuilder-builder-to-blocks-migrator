@@ -244,7 +244,17 @@ final class Controller {
 		);
 		self::route( '/express/(?P<id>\d+)', $read, 'express_state', $id );
 		self::route( '/express/(?P<id>\d+)', $write, 'express_status', $id );
-		self::route( '/express/(?P<id>\d+)/deactivate', $write, 'express_deactivate', $id );
+		self::route(
+			'/express/(?P<id>\d+)/deactivate',
+			$write,
+			'express_deactivate',
+			$id + array(
+				'item' => array(
+					'type'     => 'string',
+					'required' => true,
+				),
+			)
+		);
 		self::route( '/express/(?P<id>\d+)/stop', $write, 'express_stop', $id );
 		self::route( '/restore', $write, 'restore', self::selection_args( true ) );
 		self::route( '/apply', $write, 'apply', self::selection_args( false ) );
@@ -467,15 +477,15 @@ final class Controller {
 	}
 
 	/**
-	 * The user's click at the end of “Just do it!”: deactivate the builder,
-	 * switch the theme, then delete the builder's data.
+	 * A click at the end of “Just do it!”: turns off one plugin or switches
+	 * the theme. After the last one the run deletes the builder's data.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function express_deactivate( WP_REST_Request $request ) {
 		$run_id = (int) $request['id'];
-		$result = ExpressRun::deactivate( $run_id );
+		$result = ExpressRun::deactivate( $run_id, (string) $request['item'] );
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}

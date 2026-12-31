@@ -290,9 +290,36 @@ body:has(.byebyebuilder-welcome-active) #wpfooter {
 	color: #757575;
 }
 
-.byebyebuilder-welcome__list {
+.byebyebuilder-turn-off {
+	width: 100%;
 	margin: 0;
-	padding-left: 20px;
-	list-style: disc;
+	padding: 0;
+	list-style: none;
 	text-align: left;
 }
+
+.byebyebuilder-turn-off__row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	min-height: 56px;
+	margin: 0;
+	padding: 8px 16px;
+	border: 1px solid #ddd;
+	border-top-width: 0;
+	background: #fff;
+}
+
+.byebyebuilder-turn-off__row:first-child {
+	border-top-width: 1px;
+}
+
+.byebyebuilder-turn-off__done {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: #008a20;
+	fill: currentcolor;
+}
+

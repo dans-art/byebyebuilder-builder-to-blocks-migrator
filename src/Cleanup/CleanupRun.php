@@ -407,7 +407,7 @@ final class CleanupRun implements SteppedRun {
 			throw new \RuntimeException( 'Folder is not inside uploads.' );
 		}
 		$count      = InventoryScanner::folder_size( $folder )['count'];
-		$filesystem = LocalFiles::filesystem();
+		$filesystem = LocalFiles::filesystem( dirname( $folder ) );
 		$is_deleted = null !== $filesystem && $filesystem->rmdir( $folder, true );
 		if ( ! $is_deleted ) {
 			throw new \RuntimeException( 'Could not delete the folder. Check that the web server may write to it.' );

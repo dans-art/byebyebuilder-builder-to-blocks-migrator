@@ -101,7 +101,7 @@ final class ConvertRun {
 	/**
 	 * Validates and completes run options.
 	 *
-	 * @param array<string, mixed> $options mode, custom_css, target_theme, target_wp, post__in, post_type, status, builder, rescan, dry_run, scan_run, wizard_mode (convert or removal), site_parts (patterns and theme templates first; default on), download_fonts (missing Google Fonts; default off), theme_css (the old theme's CSS to the target theme; default on).
+	 * @param array<string, mixed> $options mode, custom_css, target_theme, target_wp, post__in, post_type, status, builder, rescan, dry_run, scan_run, wizard_mode (convert or removal), site_parts (patterns and theme templates first; default on), download_fonts (missing Google Fonts; default off), theme_css (the old theme's CSS to the target theme; default on). Adds from_cli (started in WP-CLI).
 	 * @return array<string, mixed>
 	 * @throws \InvalidArgumentException On invalid options.
 	 */
@@ -140,6 +140,9 @@ final class ConvertRun {
 			'download_fonts' => ! empty( $options['download_fonts'] ),
 			// The old theme's CSS for the converted content (default on, as before the option).
 			'theme_css'      => ! array_key_exists( 'theme_css', $options ) || ! empty( $options['theme_css'] ),
+			// Set here, never taken from the options: a run queued in WP-CLI
+			// has no user when Action Scheduler works on it.
+			'from_cli'       => defined( 'WP_CLI' ) && WP_CLI,
 		);
 	}
 
@@ -586,7 +589,7 @@ final class ConvertRun {
 		$has_site_parts = $this->converts_site_parts();
 		$changes_theme  = get_stylesheet() !== (string) $this->options['target_theme'];
 		$is_chosen      = ! empty( $this->options['theme_css'] ?? true );
-		return $has_site_parts && $changes_theme && $is_chosen && self::can_edit_css();
+		return $has_site_parts && $changes_theme && $is_chosen && $this->may_edit_css();
 	}
 
 	/**
@@ -598,6 +601,14 @@ final class ConvertRun {
 	public static function can_edit_css(): bool {
 		$is_cli = defined( 'WP_CLI' ) && WP_CLI;
 		return $is_cli || current_user_can( 'edit_css' );
+	}
+
+	/**
+	 * Whether this run may write CSS: its user has `edit_css`, or it was
+	 * started in WP-CLI (also when Action Scheduler works on it later).
+	 */
+	private function may_edit_css(): bool {
+		return self::can_edit_css() || ! empty( $this->options['from_cli'] );
 	}
 
 	/**
@@ -627,7 +638,7 @@ final class ConvertRun {
 	 */
 	private function migrates_css(): bool {
 		$is_chosen = 'migrate' === $this->options['custom_css'];
-		return $is_chosen && self::can_edit_css();
+		return $is_chosen && $this->may_edit_css();
 	}
 
 	/**

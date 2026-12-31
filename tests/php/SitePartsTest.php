@@ -38,6 +38,28 @@ final class SitePartsTest extends TestCase {
 		$this->assertFalse( ConvertRun::can_edit_css() );
 	}
 
+	public function test_a_request_cannot_claim_to_come_from_wp_cli(): void {
+		$options = ConvertRun::normalize(
+			array(
+				'mode'     => 'copy',
+				'from_cli' => true,
+			)
+		);
+		$this->assertFalse( $options['from_cli'] );
+	}
+
+	public function test_files_are_read_without_a_filesystem_set_up(): void {
+		global $wp_filesystem;
+		$saved         = $wp_filesystem;
+		$wp_filesystem = null;
+		try {
+			$this->assertStringContainsString( 'Plugin Name:', \ByeByeBuilder\Data\LocalFiles::read( dirname( __DIR__, 2 ) . '/byebyebuilder.php' ) );
+			$this->assertSame( '', \ByeByeBuilder\Data\LocalFiles::read( '/nonexistent/file.txt' ) );
+		} finally {
+			$wp_filesystem = $saved; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restores the test's change.
+		}
+	}
+
 	public function test_can_be_switched_off(): void {
 		$options = ConvertRun::normalize(
 			array(

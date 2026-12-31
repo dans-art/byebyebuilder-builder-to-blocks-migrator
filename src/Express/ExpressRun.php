@@ -16,6 +16,7 @@ use ByeByeBuilder\Convert\ConvertRun;
 use ByeByeBuilder\Data\Items;
 use ByeByeBuilder\Data\Runs;
 use ByeByeBuilder\Detect\Detector;
+use ByeByeBuilder\Finalise\Deactivation;
 use ByeByeBuilder\Finalise\FinaliseRun;
 use ByeByeBuilder\Freeze\FreezeRun;
 use ByeByeBuilder\Jobs\JobRunner;
@@ -32,9 +33,11 @@ defined( 'ABSPATH' ) || exit;
  * wizard's own run; this run only starts the next one when the previous one
  * is done, so it goes on when the tab is closed.
  *
- * Before the builder is deactivated and the theme switched, the run waits
- * (`waiting` in its counts) until the user clicks the button that names the
- * plugins and the theme (deactivate()), or ends it there (stop()).
+ * When the pages are converted, the run waits (`waiting` in its counts) and
+ * keeps the list of what is still on (`turn_off`): one row per builder
+ * plugin and one for the theme. The user turns off each row with its own
+ * button (deactivate()); after the last one the run deletes the builder's
+ * data. Or the user ends it there (stop()). Nothing else moves a waiting run on.
  */
 final class ExpressRun {
 
@@ -79,6 +82,17 @@ final class ExpressRun {
 	 * Seconds after which the lock counts as abandoned (a scan can take minutes).
 	 */
 	private const LOCK_TTL = 900;
+
+	/**
+	 * Tries to take the lock for a click before the click is refused
+	 * (a waiting run only holds it for a moment).
+	 */
+	private const CLICK_LOCK_TRIES = 10;
+
+	/**
+	 * Row ID of the theme switch in the `turn_off` list.
+	 */
+	public const THEME_ROW = 'theme';
 
 	/**
 	 * Hooks the background step and the end of the phase runs.
@@ -188,58 +202,91 @@ final class ExpressRun {
 	}
 
 	/**
-	 * The user's click on “Deactivate and finish”: the run goes on with the
-	 * plugins and the theme the button named.
+	 * A click on one row of the waiting screen: turns off that plugin or
+	 * switches the theme, right away. When every row is done, the run goes on
+	 * and deletes the builder's data.
 	 *
-	 * @param int $run_id Express run.
+	 * @param int    $run_id Express run.
+	 * @param string $row_id Row ID from the `turn_off` list.
 	 * @return true|\WP_Error
 	 */
-	public static function deactivate( int $run_id ) {
-		$run = self::waiting_run( $run_id );
-		if ( $run instanceof \WP_Error ) {
-			return $run;
+	public static function deactivate( int $run_id, string $row_id ) {
+		if ( ! self::lock_for_click() ) {
+			return self::busy();
 		}
-		$can_switch     = current_user_can( 'switch_themes' );
-		$can_deactivate = current_user_can( 'activate_plugins' );
-		if ( ! $can_switch || ! $can_deactivate ) {
-			return new \WP_Error( 'byebyebuilder_forbidden', __( 'You are not allowed to switch themes and deactivate plugins.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 403 ) );
+		try {
+			// Read after taking the lock: a stop or another click may have come first.
+			$run = self::waiting_run( $run_id );
+			if ( $run instanceof \WP_Error ) {
+				return $run;
+			}
+			$counts = (array) $run['counts'];
+			$rows   = array_values( (array) ( $counts['turn_off'] ?? array() ) );
+			$index  = array_search( $row_id, array_column( $rows, 'id' ), true );
+			if ( false === $index ) {
+				return new \WP_Error( 'byebyebuilder_row', __( 'This plugin or theme is not on the list.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 400 ) );
+			}
+			$row      = (array) $rows[ $index ];
+			$is_theme = self::THEME_ROW === $row['id'];
+			$error    = $is_theme
+				? self::switch_theme( (string) ( $run['options']['theme'] ?? '' ) )
+				: Deactivation::deactivate_plugin( substr( (string) $row['id'], strlen( 'plugin:' ) ), (string) $row['label'] );
+			if ( null !== $error ) {
+				return new \WP_Error( 'byebyebuilder_turn_off', $error, array( 'status' => 400 ) );
+			}
+			$rows[ $index ]['done'] = true;
+			$counts['turn_off']     = $rows;
+			Logger::change(
+				'express.turn_off',
+				array(
+					'run_id'  => $run_id,
+					'details' => array( 'row' => $row['id'] ),
+				)
+			);
+			$open        = array_filter( $rows, static fn( array $item ): bool => empty( $item['done'] ) );
+			$is_complete = array() === $open;
+			if ( $is_complete ) {
+				unset( $counts['waiting'] );
+				$counts['approved'] = true;
+			}
+			Runs::progress( $run_id, $counts );
+			if ( $is_complete ) {
+				self::schedule( $run_id );
+			}
+			return true;
+		} finally {
+			delete_option( self::LOCK );
 		}
-		$counts             = (array) $run['counts'];
-		$counts['approved'] = self::deactivation( (array) $run['options'] );
-		unset( $counts['waiting'] );
-		Runs::progress( $run_id, $counts );
-		Logger::change(
-			'express.deactivate',
-			array(
-				'run_id'  => $run_id,
-				'details' => $counts['approved'],
-			)
-		);
-		self::schedule( $run_id );
-		return true;
 	}
 
 	/**
-	 * Ends the run where it waits: the pages stay converted, the builder and
-	 * its theme stay active, and its data stays.
+	 * Ends the run where it waits: the pages stay converted, what is still on
+	 * stays on, and the builder's data stays.
 	 *
 	 * @param int $run_id Express run.
 	 * @return true|\WP_Error
 	 */
 	public static function stop( int $run_id ) {
-		$run = self::waiting_run( $run_id );
-		if ( $run instanceof \WP_Error ) {
-			return $run;
+		if ( ! self::lock_for_click() ) {
+			return self::busy();
 		}
-		$counts = (array) $run['counts'];
-		unset( $counts['waiting'], $counts['child'] );
-		$counts['stopped'] = true;
-		Runs::finish( $run_id, 'cancelled', $counts );
-		return true;
+		try {
+			$run = self::waiting_run( $run_id );
+			if ( $run instanceof \WP_Error ) {
+				return $run;
+			}
+			$counts = (array) $run['counts'];
+			unset( $counts['waiting'], $counts['child'] );
+			$counts['stopped'] = true;
+			Runs::finish( $run_id, 'cancelled', $counts );
+			return true;
+		} finally {
+			delete_option( self::LOCK );
+		}
 	}
 
 	/**
-	 * The express run, when it waits for the user's click.
+	 * The express run, when it waits for the user's clicks.
 	 *
 	 * @param int $run_id Express run.
 	 * @return array<string, mixed>|\WP_Error
@@ -249,43 +296,71 @@ final class ExpressRun {
 		$is_express = null !== $run && self::TYPE === $run['type'];
 		$is_waiting = $is_express && 'running' === $run['status'] && ! empty( $run['counts']['waiting'] );
 		if ( ! $is_waiting ) {
-			return new \WP_Error( 'byebyebuilder_express', __( 'This run is not waiting for the builder to be deactivated.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 409 ) );
+			return new \WP_Error( 'byebyebuilder_express', __( 'This run is not waiting for the builder to be turned off.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 409 ) );
 		}
 		return $run;
 	}
 
 	/**
-	 * What the button deactivates: the builder plugins (exact plugin files and
-	 * the plugins that declare them as required) and the theme to switch to
-	 * ('' when the theme stays).
+	 * Switches to the run's theme. Returns an error message, null when it is active.
 	 *
-	 * @param array<string, mixed> $options Express run options.
-	 * @return array{plugins: array<int, string>, theme: string}
+	 * @param string $target Theme stylesheet.
 	 */
-	public static function deactivation( array $options ): array {
-		$target  = (string) ( $options['theme'] ?? '' );
-		$plugins = array_values( array_map( 'strval', array_column( FinaliseRun::plan()['plugins'], 'id' ) ) );
-		return array(
-			'plugins' => $plugins,
-			'theme'   => get_stylesheet() !== $target ? $target : '',
+	private static function switch_theme( string $target ): ?string {
+		if ( ! current_user_can( 'switch_themes' ) ) {
+			return __( 'You are not allowed to switch themes.', 'byebyebuilder-builder-to-blocks-migrator' );
+		}
+		$previous = get_stylesheet();
+		if ( $previous === $target ) {
+			return null;
+		}
+		$error = FinaliseRun::theme_error( $target );
+		if ( null !== $error ) {
+			return $error;
+		}
+		switch_theme( $target );
+		Logger::change(
+			'theme.switch',
+			array(
+				'details' => array(
+					'from' => $previous,
+					'to'   => $target,
+				),
+			)
 		);
+		return null;
 	}
 
 	/**
-	 * Names for the button: plugin names, the current theme and the new one.
+	 * What is still on, one row each: the builder plugins (exact plugin
+	 * files and the plugins that declare them as required) and the theme
+	 * switch, when the run's theme is not active yet.
 	 *
 	 * @param array<string, mixed> $options Express run options.
-	 * @return array{plugins: array<int, string>, from: string, to: string}
+	 * @return array<int, array<string, mixed>> Rows: id, type, label, to (theme rows), done.
 	 */
-	public static function deactivation_labels( array $options ): array {
-		$plan    = self::deactivation( $options );
-		$plugins = array_values( array_map( 'strval', array_column( FinaliseRun::plan()['plugins'], 'label' ) ) );
-		$is_kept = '' === $plan['theme'];
-		return array(
-			'plugins' => $plugins,
-			'from'    => $is_kept ? '' : (string) wp_get_theme()->get( 'Name' ),
-			'to'      => $is_kept ? '' : (string) wp_get_theme( $plan['theme'] )->get( 'Name' ),
-		);
+	public static function turn_off_rows( array $options ): array {
+		$rows = array();
+		foreach ( FinaliseRun::plan()['plugins'] as $plugin ) {
+			$rows[] = array(
+				'id'    => (string) $plugin['id'],
+				'type'  => 'plugin',
+				'label' => (string) $plugin['label'],
+				'done'  => false,
+			);
+		}
+		$target   = (string) ( $options['theme'] ?? '' );
+		$switches = '' !== $target && get_stylesheet() !== $target;
+		if ( $switches ) {
+			$rows[] = array(
+				'id'    => self::THEME_ROW,
+				'type'  => 'theme',
+				'label' => (string) wp_get_theme()->get( 'Name' ),
+				'to'    => (string) wp_get_theme( $target )->get( 'Name' ),
+				'done'  => false,
+			);
+		}
+		return $rows;
 	}
 
 	/**
@@ -304,18 +379,18 @@ final class ExpressRun {
 		$work       = self::work( $phase, $counts, $child );
 		$share      = $work['total'] > 0 ? $work['done'] / $work['total'] : 0.0;
 		return array(
-			'id'         => (int) $run['id'],
-			'status'     => (string) $run['status'],
-			'phase'      => $phase,
-			'progress'   => $is_done ? 100 : self::percent( $phase, $share ),
-			'done'       => $work['done'],
-			'total'      => $work['total'],
-			'current'    => $work['current'],
-			'message'    => (string) ( $counts['message'] ?? '' ),
-			'theme'      => (string) wp_get_theme( (string) ( $run['options']['theme'] ?? '' ) )->get( 'Name' ),
-			'waiting'    => $is_waiting,
-			'stopped'    => ! empty( $counts['stopped'] ),
-			'deactivate' => $is_waiting ? self::deactivation_labels( (array) $run['options'] ) : null,
+			'id'       => (int) $run['id'],
+			'status'   => (string) $run['status'],
+			'phase'    => $phase,
+			'progress' => $is_done ? 100 : self::percent( $phase, $share ),
+			'done'     => $work['done'],
+			'total'    => $work['total'],
+			'current'  => $work['current'],
+			'message'  => (string) ( $counts['message'] ?? '' ),
+			'theme'    => (string) wp_get_theme( (string) ( $run['options']['theme'] ?? '' ) )->get( 'Name' ),
+			'waiting'  => $is_waiting,
+			'stopped'  => ! empty( $counts['stopped'] ),
+			'turn_off' => $is_waiting ? array_values( (array) ( $counts['turn_off'] ?? array() ) ) : null,
 		);
 	}
 
@@ -400,6 +475,10 @@ final class ExpressRun {
 	 * @param array<string, mixed> $options Its options.
 	 */
 	private static function next( int $run_id, array $counts, array $options ): void {
+		if ( ! empty( $counts['waiting'] ) ) {
+			// Only the user's clicks move a waiting run on (deactivate(), stop()).
+			return;
+		}
 		$phase = (string) ( $counts['phase'] ?? 'scan' );
 		$child = (int) ( $counts['child'] ?? 0 );
 		if ( $child > 0 ) {
@@ -418,12 +497,15 @@ final class ExpressRun {
 			$phase = self::following( $phase );
 		}
 		while ( '' !== $phase ) {
-			$needs_click = 'finalise' === $phase && ! isset( $counts['approved'] ) && self::has_deactivation( $options );
+			$rows        = 'finalise' === $phase && ! isset( $counts['approved'] ) ? self::turn_off_rows( $options ) : array();
+			$needs_click = array() !== $rows;
 			if ( $needs_click ) {
-				// The builder is deactivated only by the user's click (deactivate()).
+				// The builder is turned off only by the user's clicks (deactivate()),
+				// and only what this list names.
 				unset( $counts['child'] );
-				$counts['phase']   = 'finalise';
-				$counts['waiting'] = true;
+				$counts['phase']    = 'finalise';
+				$counts['waiting']  = true;
+				$counts['turn_off'] = $rows;
 				Runs::progress( $run_id, $counts );
 				return;
 			}
@@ -478,25 +560,13 @@ final class ExpressRun {
 			case 'freeze':
 				return self::skip_nothing( FreezeRun::start( array(), true ) );
 			case 'finalise':
-				// Only what the user's click approved (see deactivate()).
-				$approved = (array) ( $counts['approved'] ?? array() );
-				$plugins  = array_values( array_map( 'strval', (array) ( $approved['plugins'] ?? array() ) ) );
-				return self::skip_nothing( FinaliseRun::start( (string) ( $approved['theme'] ?? '' ), $plugins ) );
+				// The user's clicks turned everything off (deactivate()).
+				return 0;
 			case 'cleanup':
 				$categories = array_keys( CleanupPlan::CATEGORIES );
 				return self::skip_nothing( CleanupRun::start( $categories, true, CleanupRun::confirm_host(), true ) );
 		}
 		return 0;
-	}
-
-	/**
-	 * Whether the finalise phase has something to deactivate or switch.
-	 *
-	 * @param array<string, mixed> $options Express run options.
-	 */
-	private static function has_deactivation( array $options ): bool {
-		$plan = self::deactivation( $options );
-		return array() !== $plan['plugins'] || '' !== $plan['theme'];
 	}
 
 	/**
@@ -647,6 +717,26 @@ final class ExpressRun {
 		if ( JobRunner::is_available() ) {
 			as_enqueue_async_action( self::HOOK, array( $run_id ), JobRunner::GROUP );
 		}
+	}
+
+	/**
+	 * Takes the lock for a click, waiting a moment when a background step holds it.
+	 */
+	private static function lock_for_click(): bool {
+		for ( $try = 1; $try <= self::CLICK_LOCK_TRIES; $try++ ) {
+			if ( self::lock() ) {
+				return true;
+			}
+			usleep( 200000 );
+		}
+		return false;
+	}
+
+	/**
+	 * Error for a click that did not get the lock.
+	 */
+	private static function busy(): \WP_Error {
+		return new \WP_Error( 'byebyebuilder_busy', __( 'The run is busy for a moment. Try again.', 'byebyebuilder-builder-to-blocks-migrator' ), array( 'status' => 409 ) );
 	}
 
 	/**

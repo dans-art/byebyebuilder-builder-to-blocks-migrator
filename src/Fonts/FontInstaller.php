@@ -340,7 +340,7 @@ final class FontInstaller {
 		$file      = $can_write ? wp_unique_filename( $dir['path'], $base . '.' . $extension ) : '';
 		// Like core uploads: the permissions of the folder, without execute.
 		$mode       = $can_write ? (int) fileperms( $dir['path'] ) & 0666 : 0644;
-		$filesystem = $can_write ? LocalFiles::filesystem() : null;
+		$filesystem = $can_write ? LocalFiles::filesystem( $dir['path'] ) : null;
 		$is_saved   = null !== $filesystem && $filesystem->put_contents( $dir['path'] . '/' . $file, $bytes, $mode );
 		if ( ! $is_saved ) {
 			throw new \RuntimeException( 'The font folder is not writable.' );

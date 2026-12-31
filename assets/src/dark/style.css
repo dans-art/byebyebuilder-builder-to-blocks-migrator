@@ -340,3 +340,13 @@ body.byebyebuilder-dark .byebyebuilder-wrap img.byebyebuilder-logo-light {
 body.byebyebuilder-dark .byebyebuilder-wrap img.byebyebuilder-logo-dark {
 	display: block;
 }
+
+/* Rows of the screen after “Just do it!” converted the pages. */
+body.byebyebuilder-dark .byebyebuilder-turn-off__row {
+	border-color: var(--bbb-border);
+	background: var(--bbb-surface);
+}
+
+body.byebyebuilder-dark .byebyebuilder-turn-off__done {
+	color: #4ab866;
+}
