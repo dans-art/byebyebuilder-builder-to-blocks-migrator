@@ -271,12 +271,27 @@ body:has(.byebyebuilder-welcome-active) #wpfooter {
 .byebyebuilder-welcome__deactivate {
 	display: flex;
 	flex-direction: column;
+	align-items: center;
 	gap: 16px;
 	width: min(640px, 100%);
 }
 
+.byebyebuilder-welcome__subtitle {
+	margin: 0;
+	font-size: 1.3em;
+}
+
+.byebyebuilder-welcome__deactivate p {
+	margin: 0;
+}
+
+.byebyebuilder-express-option__details {
+	margin: 4px 0 0 32px;
+	color: #757575;
+}
+
 .byebyebuilder-welcome__list {
-	margin: 8px 0;
+	margin: 0;
 	padding-left: 20px;
 	list-style: disc;
 	text-align: left;

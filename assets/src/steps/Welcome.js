@@ -3,9 +3,9 @@
  * so the screen shows before this script loads.
  *
  * “Just do it!” runs the whole Complete removal from here with the options
- * ticked in its dialog; the screen stays and shows its progress. Before the
- * builder is deactivated the run waits for a click on a button that names
- * the plugins and the theme, then shows a short message.
+ * ticked in its dialog; the screen stays and shows its progress. When the
+ * pages are converted, the run waits: the user turns the builder off and
+ * switches the theme with one click, or stops there.
  */
 import {
 	Button,
@@ -17,6 +17,7 @@ import {
 } from '@wordpress/components';
 import { useEffect, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
+import { seen, unseen } from '@wordpress/icons';
 import { errorMessage, get, post } from '../api.js';
 import Progress from '../components/Progress.js';
 import { CATEGORY_LABELS } from './CleanupPreview.js';
@@ -132,7 +133,7 @@ function workLabel( state ) {
 }
 
 /**
- * What the button at the end deactivates, as a list.
+ * What the button at the end changes, as a short list.
  *
  * @param {Object} props
  * @param {Object} props.plan Plugin names and the theme switch (from, to).
@@ -151,7 +152,7 @@ function DeactivationList( { plan } ) {
 					{ sprintf(
 						/* translators: %s: plugin names. */
 						__(
-							'Deactivate: %s',
+							'Turn off: %s',
 							'byebyebuilder-builder-to-blocks-migrator'
 						),
 						plugins.join( ', ' )
@@ -163,7 +164,7 @@ function DeactivationList( { plan } ) {
 					{ sprintf(
 						/* translators: 1: current theme, 2: new theme. */
 						__(
-							'Switch the theme from %1$s to %2$s',
+							'Change the theme from %1$s to %2$s',
 							'byebyebuilder-builder-to-blocks-migrator'
 						),
 						plan.from,
@@ -176,34 +177,46 @@ function DeactivationList( { plan } ) {
 }
 
 /**
- * The end of “Just do it!”: the pages are converted, and the builder is
- * turned off only when the user clicks the button.
+ * The screen after the conversion: one click turns the builder off and
+ * switches the theme. Nothing changes until the user clicks.
  *
  * @param {Object}   props
- * @param {Object}   props.plan         What the button deactivates.
- * @param {Function} props.onDeactivate Deactivates and finishes.
+ * @param {Object}   props.plan         What the button changes.
+ * @param {Function} props.onDeactivate Turns the builder off and finishes.
  * @param {Function} props.onStop       Ends here.
  * @param {boolean}  props.busy         Whether a request is running.
  * @return {Object} Element.
  */
 function DeactivatePanel( { plan, onDeactivate, onStop, busy } ) {
+	const newTheme = plan && plan.to;
+	const buttonLabel = newTheme
+		? sprintf(
+				/* translators: %s: theme name. */
+				__(
+					'Switch to %s',
+					'byebyebuilder-builder-to-blocks-migrator'
+				),
+				newTheme
+			)
+		: __(
+				'Turn off the builder',
+				'byebyebuilder-builder-to-blocks-migrator'
+			);
 	return (
 		<div className="byebyebuilder-welcome__deactivate">
-			<Notice status="info" isDismissible={ false }>
-				<p>
-					{ __(
-						'Your pages are converted. To finish, the builder must be turned off. Clicking the button does this:',
-						'byebyebuilder-builder-to-blocks-migrator'
-					) }
-				</p>
-				<DeactivationList plan={ plan } />
-				<p>
-					{ __(
-						'Then the builder’s data is deleted. You can also stop here: the builder stays active and you can finish later in the wizard.',
-						'byebyebuilder-builder-to-blocks-migrator'
-					) }
-				</p>
-			</Notice>
+			<h3 className="byebyebuilder-welcome__subtitle">
+				{ __(
+					'Your pages are ready',
+					'byebyebuilder-builder-to-blocks-migrator'
+				) }
+			</h3>
+			<p>
+				{ __(
+					'One last click and your site runs without the builder:',
+					'byebyebuilder-builder-to-blocks-migrator'
+				) }
+			</p>
+			<DeactivationList plan={ plan } />
 			<HStack justify="center">
 				<Button
 					__next40pxDefaultSize
@@ -213,23 +226,19 @@ function DeactivatePanel( { plan, onDeactivate, onStop, busy } ) {
 					accessibleWhenDisabled
 				>
 					{ __(
-						'Stop here',
+						'Not now',
 						'byebyebuilder-builder-to-blocks-migrator'
 					) }
 				</Button>
 				<Button
 					__next40pxDefaultSize
 					variant="primary"
-					isDestructive
 					onClick={ onDeactivate }
 					disabled={ busy }
 					isBusy={ busy }
 					accessibleWhenDisabled
 				>
-					{ __(
-						'Deactivate and finish',
-						'byebyebuilder-builder-to-blocks-migrator'
-					) }
+					{ buttonLabel }
 				</Button>
 			</HStack>
 		</div>
@@ -237,7 +246,55 @@ function DeactivatePanel( { plan, onDeactivate, onStop, busy } ) {
 }
 
 /**
- * Confirmation of “Just do it!”: what happens, the options and the backup checkbox.
+ * A checkbox on one line, with its explanation behind an eye button.
+ *
+ * @param {Object}   props
+ * @param {string}   props.id       Checkbox id.
+ * @param {string}   props.label    Checkbox label.
+ * @param {string}   props.details  Explanation shown on request.
+ * @param {boolean}  props.checked  Whether it is ticked.
+ * @param {Function} props.onChange Called with the new value.
+ * @return {Object} Element.
+ */
+function ExpressOption( { id, label, details, checked, onChange } ) {
+	const [ isOpen, setIsOpen ] = useState( false );
+	const detailsId = `${ id }-details`;
+	const toggleLabel = isOpen
+		? __( 'Hide details', 'byebyebuilder-builder-to-blocks-migrator' )
+		: __( 'Show details', 'byebyebuilder-builder-to-blocks-migrator' );
+	return (
+		<div className="byebyebuilder-express-option">
+			<HStack justify="flex-start" spacing={ 1 }>
+				<CheckboxControl
+					id={ id }
+					__nextHasNoMarginBottom
+					label={ label }
+					checked={ checked }
+					onChange={ onChange }
+				/>
+				<Button
+					size="small"
+					icon={ isOpen ? unseen : seen }
+					label={ toggleLabel }
+					aria-expanded={ isOpen }
+					aria-controls={ detailsId }
+					onClick={ () => setIsOpen( ! isOpen ) }
+				/>
+			</HStack>
+			{ isOpen && (
+				<p
+					id={ detailsId }
+					className="byebyebuilder-express-option__details"
+				>
+					{ details }
+				</p>
+			) }
+		</div>
+	);
+}
+
+/**
+ * Confirmation of “Just do it!”: one sentence and the options.
  *
  * @param {Object}   props
  * @param {Function} props.onStart Starts the run with the ticked options.
@@ -268,57 +325,53 @@ function ConfirmExpress( { onStart, onClose, busy } ) {
 			<VStack spacing={ 4 }>
 				<p>
 					{ __(
-						'This converts all your builder pages to blocks. When that is done, you are asked once more before the builder is turned off:',
+						'This converts all your builder pages to blocks.',
 						'byebyebuilder-builder-to-blocks-migrator'
 					) }
 				</p>
-				<DeactivationList plan={ express.deactivate } />
-				<p>
-					{ __(
-						'After that, all builder data is deleted, including the original builder content. Only your backup can bring it back.',
-						'byebyebuilder-builder-to-blocks-migrator'
+				<VStack spacing={ 2 }>
+					{ canCarryCss && (
+						<ExpressOption
+							id="byebyebuilder-express-css"
+							label={ __(
+								'Keep my custom styling',
+								'byebyebuilder-builder-to-blocks-migrator'
+							) }
+							details={ __(
+								'Extra styling code (CSS) that you or your designer added in the builder or the old theme is moved over, so your pages keep their look. You can change it later in the Site Editor under Styles. If unticked, it is left out.',
+								'byebyebuilder-builder-to-blocks-migrator'
+							) }
+							checked={ themeCss }
+							onChange={ setThemeCss }
+						/>
 					) }
-				</p>
-				{ canCarryCss && (
-					<CheckboxControl
-						id="byebyebuilder-express-css"
-						__nextHasNoMarginBottom
+					<ExpressOption
+						id="byebyebuilder-express-fonts"
 						label={ __(
-							'Keep the custom CSS',
+							'Download fonts from Google',
 							'byebyebuilder-builder-to-blocks-migrator'
 						) }
-						help={ __(
-							'CSS that is already on your site (from the builder’s elements and the old theme) moves to the blocks and to the new theme’s Additional CSS, where you can edit it in the Site Editor. When off, it is only listed in the report.',
+						details={ __(
+							'If your pages use Google Fonts that are not on your site yet, they are copied from Google to your site once, so your text looks the same. Google sees your server’s address (IP) while this happens. If unticked, the new theme’s fonts are used instead.',
 							'byebyebuilder-builder-to-blocks-migrator'
 						) }
-						checked={ themeCss }
-						onChange={ setThemeCss }
+						checked={ downloadFonts }
+						onChange={ setDownloadFonts }
 					/>
-				) }
-				<CheckboxControl
-					id="byebyebuilder-express-fonts"
-					__nextHasNoMarginBottom
-					label={ __(
-						'Download missing Google Fonts',
-						'byebyebuilder-builder-to-blocks-migrator'
-					) }
-					help={ __(
-						'Only if your pages use Google Fonts this site does not have yet: they are downloaded once from Google (fonts.gstatic.com) and stored on this site. Google sees your server’s IP address. When off, these fonts are left out.',
-						'byebyebuilder-builder-to-blocks-migrator'
-					) }
-					checked={ downloadFonts }
-					onChange={ setDownloadFonts }
-				/>
-				<CheckboxControl
-					id="byebyebuilder-express-backup"
-					__nextHasNoMarginBottom
-					label={ __(
-						'I have a current backup of the database and the uploads folder.',
-						'byebyebuilder-builder-to-blocks-migrator'
-					) }
-					checked={ backup }
-					onChange={ setBackup }
-				/>
+					<ExpressOption
+						id="byebyebuilder-express-backup"
+						label={ __(
+							'I have a backup of my site',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
+						details={ __(
+							'Make a copy of your database and your uploads folder first. When you turn off the builder at the end, its data is deleted, including the original pages. Only a backup can bring them back.',
+							'byebyebuilder-builder-to-blocks-migrator'
+						) }
+						checked={ backup }
+						onChange={ setBackup }
+					/>
+				</VStack>
 				<HStack justify="flex-end">
 					<Button
 						__next40pxDefaultSize
@@ -333,7 +386,6 @@ function ConfirmExpress( { onStart, onClose, busy } ) {
 					<Button
 						__next40pxDefaultSize
 						variant="primary"
-						isDestructive
 						onClick={ start }
 						disabled={ ! backup || busy }
 						isBusy={ busy }
@@ -502,9 +554,9 @@ export default function Welcome( { onNext } ) {
 				/>
 			) }
 			{ isStopped && (
-				<Notice status="warning" isDismissible={ false }>
+				<Notice status="info" isDismissible={ false }>
 					{ __(
-						'Stopped before the builder was turned off. Your pages are converted and the builder is still active. Continue in the wizard to finish when you are ready.',
+						'Your pages are converted and the builder is still on. You can turn it off later in the wizard.',
 						'byebyebuilder-builder-to-blocks-migrator'
 					) }
 				</Notice>

@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-30T22:50:01+01:00\n"
+"POT-Creation-Date: 2026-12-31T12:09:07+01:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: byebyebuilder-builder-to-blocks-migrator\n"
@@ -29,60 +29,60 @@ msgstr ""
 msgid "Dan's Art"
 msgstr ""
 
+#: src/Admin/Page.php:72
 #: src/Admin/Page.php:73
-#: src/Admin/Page.php:74
-#: src/Admin/Page.php:140
-#: assets/src/steps/Welcome.js:462
-#: assets/src/steps/Welcome.js:472
+#: src/Admin/Page.php:139
+#: assets/src/steps/Welcome.js:514
+#: assets/src/steps/Welcome.js:524
 msgid "ByeByeBuilder"
 msgstr ""
 
-#: src/Admin/Page.php:107
+#: src/Admin/Page.php:106
 #: assets/src/steps/Finalise.js:103
 msgid "Loading…"
 msgstr ""
 
-#: src/Admin/Page.php:110
+#: src/Admin/Page.php:109
 msgid "The ByeByeBuilder wizard needs JavaScript."
 msgstr ""
 
-#: src/Admin/Page.php:167
-#: assets/src/steps/Welcome.js:482
+#: src/Admin/Page.php:166
+#: assets/src/steps/Welcome.js:534
 msgid "Let’s make a change"
 msgstr ""
 
-#: src/Admin/Page.php:170
-#: assets/src/steps/Welcome.js:562
+#: src/Admin/Page.php:169
+#: assets/src/steps/Welcome.js:614
 msgid "This converts everything and removes the builder completely."
 msgstr ""
 
-#: src/Admin/Page.php:170
-#: assets/src/steps/Welcome.js:261
-#: assets/src/steps/Welcome.js:568
+#: src/Admin/Page.php:169
+#: assets/src/steps/Welcome.js:318
+#: assets/src/steps/Welcome.js:620
 msgid "Just do it!"
 msgstr ""
 
-#: src/Admin/Page.php:172
+#: src/Admin/Page.php:171
 #: assets/src/App.js:641
 #: assets/src/App.js:662
 #: assets/src/components/StepCard.js:69
 #: assets/src/steps/Finalise.js:82
 #: assets/src/steps/Freeze.js:93
-#: assets/src/steps/Welcome.js:519
-#: assets/src/steps/Welcome.js:579
+#: assets/src/steps/Welcome.js:571
+#: assets/src/steps/Welcome.js:631
 msgid "Continue"
 msgstr ""
 
-#: src/Admin/Page.php:192
+#: src/Admin/Page.php:191
 msgid "The wizard is not built. Run npm run build in the plugin folder."
 msgstr ""
 
-#: src/Admin/Page.php:244
+#: src/Admin/Page.php:241
 msgid "Convert to blocks"
 msgstr ""
 
 #. translators: 1: run ID, 2: link to the review step.
-#: src/Admin/Page.php:274
+#: src/Admin/Page.php:271
 #, php-format
 msgid "ByeByeBuilder run %1$d finished. <a href=\"%2$s\">Review the converted posts</a>. Clear your page cache and CDN cache so visitors see the converted pages."
 msgstr ""
@@ -146,7 +146,7 @@ msgid "%d Elementor Custom Code snippets will be deleted. Copy them from the sca
 msgstr ""
 
 #: src/Cleanup/CleanupRun.php:86
-#: src/Express/ExpressRun.php:119
+#: src/Express/ExpressRun.php:120
 #: src/Freeze/FreezeRun.php:85
 msgid "Confirm that you have a current backup."
 msgstr ""
@@ -161,23 +161,23 @@ msgstr ""
 msgid "There is nothing to delete."
 msgstr ""
 
-#: src/Express/ExpressRun.php:122
+#: src/Express/ExpressRun.php:123
 msgid "No active page builder was found, or background runs are not available."
 msgstr ""
 
-#: src/Express/ExpressRun.php:126
+#: src/Express/ExpressRun.php:127
 msgid "Another run is still in progress. Wait for it to finish."
 msgstr ""
 
-#: src/Express/ExpressRun.php:204
+#: src/Express/ExpressRun.php:205
 msgid "You are not allowed to switch themes and deactivate plugins."
 msgstr ""
 
-#: src/Express/ExpressRun.php:251
+#: src/Express/ExpressRun.php:252
 msgid "This run is not waiting for the builder to be deactivated."
 msgstr ""
 
-#: src/Express/ExpressRun.php:414
+#: src/Express/ExpressRun.php:415
 msgid "A step of the removal did not finish."
 msgstr ""
 
@@ -797,7 +797,6 @@ msgstr ""
 
 #: assets/src/steps/CleanupPreview.js:360
 #: assets/src/steps/Freeze.js:125
-#: assets/src/steps/Welcome.js:315
 msgid "I have a current backup of the database and the uploads folder."
 msgstr ""
 
@@ -1286,7 +1285,7 @@ msgid "Builder content as saved on %s UTC"
 msgstr ""
 
 #: assets/src/steps/Review.js:365
-#: assets/src/steps/Welcome.js:328
+#: assets/src/steps/Welcome.js:381
 msgid "Cancel"
 msgstr ""
 
@@ -1918,129 +1917,146 @@ msgstr ""
 msgid "Select the theme to apply after the conversion"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:35
+#: assets/src/steps/Welcome.js:36
 msgid "Checking your content…"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:39
+#: assets/src/steps/Welcome.js:40
 msgid "Converting your pages…"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:43
+#: assets/src/steps/Welcome.js:44
 msgid "Keeping pages that could not be converted…"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:47
+#: assets/src/steps/Welcome.js:48
 msgid "Switching to the new theme…"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:51
+#: assets/src/steps/Welcome.js:52
 msgid "Removing the builder’s data…"
 msgstr ""
 
 #. translators: 1: page number, 2: number of pages.
-#: assets/src/steps/Welcome.js:75
+#: assets/src/steps/Welcome.js:76
 #, js-format
 msgid "Checking page %1$d of %2$d…"
 msgstr ""
 
 #. translators: 1: page number, 2: number of pages, 3: page title.
-#: assets/src/steps/Welcome.js:86
+#: assets/src/steps/Welcome.js:87
 #, js-format
 msgid "Converting page %1$d of %2$d: %3$s"
 msgstr ""
 
 #. translators: 1: page number, 2: number of pages, 3: page title.
-#: assets/src/steps/Welcome.js:98
+#: assets/src/steps/Welcome.js:99
 #, js-format
 msgid "Keeping page %1$d of %2$d that could not be converted: %3$s"
 msgstr ""
 
-#: assets/src/steps/Welcome.js:109
+#: assets/src/steps/Welcome.js:110
 msgid "Checking the site with the new theme…"
 msgstr ""
 
 #. translators: %s: theme name.
-#: assets/src/steps/Welcome.js:115
+#: assets/src/steps/Welcome.js:116
 #, js-format
 msgid "Switching to %s…"
 msgstr ""
 
 #. translators: 1: kind of data, 2: item number, 3: number of items.
-#: assets/src/steps/Welcome.js:124
+#: assets/src/steps/Welcome.js:125
 #, js-format
 msgid "Removing the builder’s data: %1$s (%2$d of %3$d)"
 msgstr ""
 
 #. translators: %s: plugin names.
-#: assets/src/steps/Welcome.js:153
+#: assets/src/steps/Welcome.js:154
 #, js-format
-msgid "Deactivate: %s"
+msgid "Turn off: %s"
 msgstr ""
 
 #. translators: 1: current theme, 2: new theme.
-#: assets/src/steps/Welcome.js:165
+#: assets/src/steps/Welcome.js:166
 #, js-format
-msgid "Switch the theme from %1$s to %2$s"
-msgstr ""
-
-#: assets/src/steps/Welcome.js:194
-msgid "Your pages are converted. To finish, the builder must be turned off. Clicking the button does this:"
-msgstr ""
-
-#: assets/src/steps/Welcome.js:201
-msgid "Then the builder’s data is deleted. You can also stop here: the builder stays active and you can finish later in the wizard."
-msgstr ""
-
-#: assets/src/steps/Welcome.js:215
-msgid "Stop here"
-msgstr ""
-
-#: assets/src/steps/Welcome.js:229
-msgid "Deactivate and finish"
-msgstr ""
-
-#: assets/src/steps/Welcome.js:270
-msgid "This converts all your builder pages to blocks. When that is done, you are asked once more before the builder is turned off:"
-msgstr ""
-
-#: assets/src/steps/Welcome.js:277
-msgid "After that, all builder data is deleted, including the original builder content. Only your backup can bring it back."
-msgstr ""
-
-#: assets/src/steps/Welcome.js:286
-msgid "Keep the custom CSS"
-msgstr ""
-
-#: assets/src/steps/Welcome.js:290
-msgid "CSS that is already on your site (from the builder’s elements and the old theme) moves to the blocks and to the new theme’s Additional CSS, where you can edit it in the Site Editor. When off, it is only listed in the report."
-msgstr ""
-
-#: assets/src/steps/Welcome.js:301
-#: assets/src/steps/WriteMode.js:164
-msgid "Download missing Google Fonts"
-msgstr ""
-
-#: assets/src/steps/Welcome.js:305
-msgid "Only if your pages use Google Fonts this site does not have yet: they are downloaded once from Google (fonts.gstatic.com) and stored on this site. Google sees your server’s IP address. When off, these fonts are left out."
-msgstr ""
-
-#: assets/src/steps/Welcome.js:342
-msgid "Start"
-msgstr ""
-
-#: assets/src/steps/Welcome.js:506
-msgid "Stopped before the builder was turned off. Your pages are converted and the builder is still active. Continue in the wizard to finish when you are ready."
+msgid "Change the theme from %1$s to %2$s"
 msgstr ""
 
 #. translators: %s: theme name.
-#: assets/src/steps/Welcome.js:530
+#: assets/src/steps/Welcome.js:195
+#, js-format
+msgid "Switch to %s"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:201
+msgid "Turn off the builder"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:208
+msgid "Your pages are ready"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:214
+msgid "One last click and your site runs without the builder:"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:228
+msgid "Not now"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:263
+msgid "Hide details"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:264
+msgid "Show details"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:327
+msgid "This converts all your builder pages to blocks."
+msgstr ""
+
+#: assets/src/steps/Welcome.js:336
+msgid "Keep my custom styling"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:340
+msgid "Extra styling code (CSS) that you or your designer added in the builder or the old theme is moved over, so your pages keep their look. You can change it later in the Site Editor under Styles. If unticked, it is left out."
+msgstr ""
+
+#: assets/src/steps/Welcome.js:350
+msgid "Download fonts from Google"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:354
+msgid "If your pages use Google Fonts that are not on your site yet, they are copied from Google to your site once, so your text looks the same. Google sees your server’s address (IP) while this happens. If unticked, the new theme’s fonts are used instead."
+msgstr ""
+
+#: assets/src/steps/Welcome.js:363
+msgid "I have a backup of my site"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:367
+msgid "Make a copy of your database and your uploads folder first. When you turn off the builder at the end, its data is deleted, including the original pages. Only a backup can bring them back."
+msgstr ""
+
+#: assets/src/steps/Welcome.js:394
+msgid "Start"
+msgstr ""
+
+#: assets/src/steps/Welcome.js:558
+msgid "Your pages are converted and the builder is still on. You can turn it off later in the wizard."
+msgstr ""
+
+#. translators: %s: theme name.
+#: assets/src/steps/Welcome.js:582
 #, js-format
 msgid "Done! Your site now uses %s and the builder is gone. Clear your page cache and CDN cache so visitors see the new pages."
 msgstr ""
 
 #. translators: %s: reason.
-#: assets/src/steps/Welcome.js:542
+#: assets/src/steps/Welcome.js:594
 #, js-format
 msgid "Stopped: %s Continue in the wizard to finish the removal step by step."
 msgstr ""
@@ -2113,4 +2129,8 @@ msgstr ""
 
 #: assets/src/steps/WriteMode.js:153
 msgid "When the theme changes, CSS rules already on your site (old theme, its Additional CSS and the builder’s site-wide custom CSS) for classes used in the converted content go to the new theme’s Additional CSS, where you can edit it in the Site Editor."
+msgstr ""
+
+#: assets/src/steps/WriteMode.js:164
+msgid "Download missing Google Fonts"
 msgstr ""

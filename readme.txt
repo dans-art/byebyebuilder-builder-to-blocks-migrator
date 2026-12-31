@@ -70,7 +70,7 @@ The free plugin converts free Elementor and Avada completely. ByeByeBuilder Pro,
 
 == External services ==
 
-The plugin contacts no other server unless you turn on "Download missing Google Fonts" in the wizard or in the Just do it! dialog (or use `--download-fonts` in WP-CLI). It is off by default. Then, once during the conversion:
+The plugin contacts no other server unless you turn on "Download missing Google Fonts" in the wizard or "Download fonts from Google" in the Just do it! dialog (or use `--download-fonts` in WP-CLI). It is off by default. Then, once during the conversion:
 
 * WordPress loads its list of Google Fonts from WordPress.org (s.w.org), the same list the Font Library uses. As with every request WordPress makes to WordPress.org, its version and your site address are part of the request. [Privacy policy](https://wordpress.org/about/privacy/).
 * The font files your site needs are downloaded from Google Fonts (fonts.gstatic.com). Google sees the IP address of your server and which files were requested; no site or visitor data is sent. [Terms of service](https://developers.google.com/fonts/terms), [privacy policy](https://policies.google.com/privacy).
@@ -155,7 +155,8 @@ Yes, per site. Each site runs its own wizard.
 * Fixed: synced patterns inside a box no longer stick out past the screen edge, rows that do not wrap keep their boxes on one line, Elementor logo widths in rem.
 * Fixed: photos beside a quote keep their width on WordPress 7.1 and later, and a builder overlay stays over a background image set in custom CSS.
 * Fixed: templates made in the template editor that pages use as their own template go along to the new theme, and converted templates are no longer skipped when the old theme has one of the same name.
-* Changed: Just do it! asks before it turns the builder off: when the pages are converted, a button names the plugins to deactivate and the theme to switch to, or you stop there.
+* Changed: Just do it! asks before it turns the builder off: when the pages are converted, a new screen names the plugins to turn off and the theme to switch to, and one click does both, or you stop there.
+* Changed: the Just do it! dialog is shorter: one sentence and three checkboxes, with the details behind an eye button.
 * Changed: Just do it! downloads Google Fonts only when you tick that option in its dialog (off by default), and keeps custom CSS only when ticked.
 * Changed: only the builder plugins themselves and plugins that declare them as required are deactivated; add-ons are no longer recognised by their folder name.
 * Changed: a theme counts as a builder theme only when it is Avada or Hello Elementor (folder and name), or a child theme of one.

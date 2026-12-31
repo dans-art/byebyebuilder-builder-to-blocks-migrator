@@ -12,7 +12,6 @@ namespace ByeByeBuilder\Admin;
 use ByeByeBuilder\Convert\ConvertRun;
 use ByeByeBuilder\Data\Runs;
 use ByeByeBuilder\Express\ExpressRun;
-use ByeByeBuilder\Scan\Environment;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -223,8 +222,6 @@ final class Page {
 			'express'    => array(
 				'available'   => ExpressRun::is_available(),
 				'running'     => (int) ( ExpressRun::running()['id'] ?? 0 ),
-				// What the button at the end will deactivate, named in the dialog.
-				'deactivate'  => ExpressRun::deactivation_labels( array( 'theme' => Environment::default_target_theme() ) ),
 				'canCarryCss' => ConvertRun::can_edit_css(),
 			),
 		);
