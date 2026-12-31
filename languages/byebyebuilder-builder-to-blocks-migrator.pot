@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-31T12:09:07+01:00\n"
+"POT-Creation-Date: 2026-12-31T12:22:16+01:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: byebyebuilder-builder-to-blocks-migrator\n"
@@ -2030,7 +2030,7 @@ msgid "Download fonts from Google"
 msgstr ""
 
 #: assets/src/steps/Welcome.js:354
-msgid "If your pages use Google Fonts that are not on your site yet, they are copied from Google to your site once, so your text looks the same. Google sees your server’s address (IP) while this happens. If unticked, the new theme’s fonts are used instead."
+msgid "If your pages use Google Fonts that are not on your site yet, they are copied from Google to your site once, so your text looks the same. Google sees your server’s address (IP) while this happens. If unticked, the new theme’s fonts are used instead. If your pages use no Google Fonts, nothing is downloaded, so if you are unsure, tick it."
 msgstr ""
 
 #: assets/src/steps/Welcome.js:363

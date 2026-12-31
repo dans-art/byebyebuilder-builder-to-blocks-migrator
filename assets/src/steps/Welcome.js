@@ -352,7 +352,7 @@ function ConfirmExpress( { onStart, onClose, busy } ) {
 							'byebyebuilder-builder-to-blocks-migrator'
 						) }
 						details={ __(
-							'If your pages use Google Fonts that are not on your site yet, they are copied from Google to your site once, so your text looks the same. Google sees your server’s address (IP) while this happens. If unticked, the new theme’s fonts are used instead.',
+							'If your pages use Google Fonts that are not on your site yet, they are copied from Google to your site once, so your text looks the same. Google sees your server’s address (IP) while this happens. If unticked, the new theme’s fonts are used instead. If your pages use no Google Fonts, nothing is downloaded, so if you are unsure, tick it.',
 							'byebyebuilder-builder-to-blocks-migrator'
 						) }
 						checked={ downloadFonts }
