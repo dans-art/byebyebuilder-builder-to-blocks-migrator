@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-31T12:22:16+01:00\n"
+"POT-Creation-Date: 2026-12-31T12:24:38+01:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: byebyebuilder-builder-to-blocks-migrator\n"
@@ -2064,11 +2064,11 @@ msgstr ""
 #. translators: %s: font names.
 #: assets/src/steps/WriteMode.js:36
 #, js-format
-msgid "Your pages use fonts this site does not have yet: %s. They are downloaded once from Google and stored on this site, so visitors no longer load them from Google. When off, these fonts are left out."
+msgid "Your pages use fonts this site does not have yet: %s. They are downloaded once from Google and stored on this site, so visitors no longer load them from Google. When off, these fonts are left out. If you are unsure, tick it."
 msgstr ""
 
 #: assets/src/steps/WriteMode.js:42
-msgid "Recommended if your builder uses Google Fonts. Fonts your new theme lacks are downloaded once from Google and stored on this site, so visitors no longer load them from Google. When off, only fonts already on this site are used."
+msgid "Recommended if your builder uses Google Fonts. Fonts your new theme lacks are downloaded once from Google and stored on this site, so visitors no longer load them from Google. When off, only fonts already on this site are used. If your pages use no Google Fonts, nothing is downloaded, so if you are unsure, tick it."
 msgstr ""
 
 #. translators: %d: number of posts.

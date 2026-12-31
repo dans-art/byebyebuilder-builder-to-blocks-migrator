@@ -34,13 +34,13 @@ export default function WriteMode( {
 		? sprintf(
 				/* translators: %s: font names. */
 				__(
-					'Your pages use fonts this site does not have yet: %s. They are downloaded once from Google and stored on this site, so visitors no longer load them from Google. When off, these fonts are left out.',
+					'Your pages use fonts this site does not have yet: %s. They are downloaded once from Google and stored on this site, so visitors no longer load them from Google. When off, these fonts are left out. If you are unsure, tick it.',
 					'byebyebuilder-builder-to-blocks-migrator'
 				),
 				fontDownloads.join( ', ' )
 			)
 		: __(
-				'Recommended if your builder uses Google Fonts. Fonts your new theme lacks are downloaded once from Google and stored on this site, so visitors no longer load them from Google. When off, only fonts already on this site are used.',
+				'Recommended if your builder uses Google Fonts. Fonts your new theme lacks are downloaded once from Google and stored on this site, so visitors no longer load them from Google. When off, only fonts already on this site are used. If your pages use no Google Fonts, nothing is downloaded, so if you are unsure, tick it.',
 				'byebyebuilder-builder-to-blocks-migrator'
 			);
 
