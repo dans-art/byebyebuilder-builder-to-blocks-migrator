@@ -220,6 +220,12 @@ final class ExpressRun {
 			if ( $run instanceof \WP_Error ) {
 				return $run;
 			}
+			// A conversion started in the wizard meanwhile still needs the builder and the old theme.
+			$other = Runs::active( ConvertRun::LOCKING_TYPES );
+			if ( null !== $other ) {
+				/* translators: %d: run ID. */
+				return new \WP_Error( 'byebyebuilder_busy', sprintf( __( 'Run %d is still in progress. Wait for it to finish.', 'byebyebuilder-builder-to-blocks-migrator' ), (int) $other['id'] ), array( 'status' => 409 ) );
+			}
 			$counts = (array) $run['counts'];
 			$rows   = array_values( (array) ( $counts['turn_off'] ?? array() ) );
 			$index  = array_search( $row_id, array_column( $rows, 'id' ), true );

@@ -125,7 +125,7 @@ final class Deactivation {
 	 */
 	public static function deactivate_plugin( string $file, string $label ): ?string {
 		self::load_plugin_api();
-		if ( ! current_user_can( 'activate_plugins' ) ) {
+		if ( ! current_user_can( 'deactivate_plugin', $file ) ) {
 			return __( 'You are not allowed to deactivate plugins.', 'byebyebuilder-builder-to-blocks-migrator' );
 		}
 		// The plugin works per site: a network-activated

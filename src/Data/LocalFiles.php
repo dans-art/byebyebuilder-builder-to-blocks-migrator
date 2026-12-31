@@ -58,6 +58,12 @@ final class LocalFiles {
 			return null;
 		}
 		require_once ABSPATH . 'wp-admin/includes/file.php';
+		// Only the direct method can be used here: no FTP connection is tried.
+		$method = get_filesystem_method( array(), $context, true );
+		if ( 'direct' !== $method ) {
+			self::$failed[ $context ] = true;
+			return null;
+		}
 		$is_ready = WP_Filesystem( false, $has_context ? $context : false, true );
 		$is_valid = $is_ready && $wp_filesystem instanceof \WP_Filesystem_Base && 'direct' === $wp_filesystem->method;
 		if ( ! $is_valid ) {

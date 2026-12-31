@@ -108,6 +108,7 @@ final class ExpressRunTest extends TestCase {
 
 	public function test_the_rows_name_exact_plugins_and_the_theme_switch(): void {
 		$rows = ExpressRun::turn_off_rows( array( 'theme' => get_stylesheet() ) );
+		$this->assertNotContains( ExpressRun::THEME_ROW, array_column( $rows, 'id' ), 'no theme row without a theme change' );
 		foreach ( $rows as $row ) {
 			$this->assertSame( 'plugin', $row['type'], 'the active theme is not switched to itself' );
 			$this->assertStringStartsWith( 'plugin:', $row['id'] );
@@ -162,6 +163,21 @@ final class ExpressRunTest extends TestCase {
 		);
 		$this->assertSame( 'byebyebuilder_turn_off', ExpressRun::deactivate( $run_id, self::ROW )->get_error_code() );
 		$this->assertFalse( Runs::get( $run_id )['counts']['turn_off'][0]['done'] );
+	}
+
+	public function test_no_click_is_taken_while_another_run_works_on_the_site(): void {
+		wp_set_current_user( $this->admin() );
+		$run_id       = $this->express_run(
+			array(
+				'phase'    => 'finalise',
+				'waiting'  => true,
+				'turn_off' => array( $this->row( self::ROW ) ),
+			)
+		);
+		$other        = Runs::start( 'convert', array(), array() );
+		$this->runs[] = $other;
+		$this->assertSame( 'byebyebuilder_busy', ExpressRun::deactivate( $run_id, self::ROW )->get_error_code() );
+		$this->assertFalse( Runs::get( $run_id )['counts']['turn_off'][0]['done'], 'the row can be clicked again' );
 	}
 
 	/**

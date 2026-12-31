@@ -443,12 +443,13 @@ export default function Welcome( { onNext } ) {
 		let stopped = false;
 		let workTimer = 0;
 		let lookTimer = 0;
-		let misses = 0;
+		// Lost requests in a row, per loop: answers to the quick reads must
+		// not hide work requests that keep failing.
+		const misses = { work: 0, look: 0 };
 		const show = ( current ) => {
 			if ( stopped ) {
 				return false;
 			}
-			misses = 0;
 			setState( current );
 			// A run that waits for the click needs no more requests.
 			const isWorking = current.status === 'running' && ! current.waiting;
@@ -457,13 +458,13 @@ export default function Welcome( { onNext } ) {
 		};
 		// Returns whether the loop tries again: a request that got no answer
 		// is repeated a few times before the error shows.
-		const fail = ( failure ) => {
+		const fail = ( failure, loop ) => {
 			if ( stopped ) {
 				return false;
 			}
-			misses += 1;
+			misses[ loop ] += 1;
 			const isMissing = isNetworkError( failure );
-			const canRetry = misses <= NETWORK_RETRIES;
+			const canRetry = misses[ loop ] <= NETWORK_RETRIES;
 			if ( isMissing && canRetry ) {
 				return true;
 			}
@@ -474,24 +475,26 @@ export default function Welcome( { onNext } ) {
 		const work = () =>
 			post( `/express/${ runId }` )
 				.then( ( current ) => {
+					misses.work = 0;
 					if ( show( current ) ) {
 						workTimer = window.setTimeout( work, WORK_DELAY );
 					}
 				} )
 				.catch( ( failure ) => {
-					if ( fail( failure ) ) {
+					if ( fail( failure, 'work' ) ) {
 						workTimer = window.setTimeout( work, POLL_DELAY );
 					}
 				} );
 		const look = () =>
 			get( `/express/${ runId }` )
 				.then( ( current ) => {
+					misses.look = 0;
 					if ( show( current ) ) {
 						lookTimer = window.setTimeout( look, POLL_DELAY );
 					}
 				} )
 				.catch( ( failure ) => {
-					if ( fail( failure ) ) {
+					if ( fail( failure, 'look' ) ) {
 						lookTimer = window.setTimeout( look, POLL_DELAY );
 					}
 				} );

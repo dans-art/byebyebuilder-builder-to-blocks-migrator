@@ -197,10 +197,11 @@ final class Runs {
 	}
 
 	/**
-	 * Merges values into the counts of a running run (progress for the wizard).
+	 * Replaces the counts of a running run (progress for the wizard). Pass
+	 * all counts: keys left out are removed.
 	 *
 	 * @param int                  $run_id Run ID.
-	 * @param array<string, mixed> $counts Counts.
+	 * @param array<string, mixed> $counts All counts.
 	 */
 	public static function progress( int $run_id, array $counts ): void {
 		global $wpdb;

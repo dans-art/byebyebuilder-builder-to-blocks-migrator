@@ -158,7 +158,9 @@ final class GlobalStyles {
 		if ( $has_markup ) {
 			return array( sprintf( 'CSS of %s was not carried over: it contains HTML markup.', $source ) );
 		}
-		$block    = sprintf( "/* ByeByeBuilder: CSS of %s for the converted content */\n%s\n/* End ByeByeBuilder */", str_replace( '*/', '', $source ), $css );
+		// The theme name goes into a comment: no comment end and no markup.
+		$label    = str_replace( array( '*/', '<' ), '', $source );
+		$block    = sprintf( "/* ByeByeBuilder: CSS of %s for the converted content */\n%s\n/* End ByeByeBuilder */", $label, $css );
 		$existing = \WP_Theme_JSON_Resolver::get_user_data_from_wp_global_styles( $theme, false );
 		$current  = (string) ( self::decode( (string) ( $existing['post_content'] ?? '' ) )['styles']['css'] ?? '' );
 		if ( str_contains( $current, $block ) ) {

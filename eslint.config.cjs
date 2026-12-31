@@ -21,7 +21,10 @@ module.exports = [
 			// The WordPress.org slug.
 			'@wordpress/i18n-text-domain': [
 				'error',
-				{ allowedTextDomain: 'byebyebuilder-builder-to-blocks-migrator' },
+				{
+					allowedTextDomain:
+						'byebyebuilder-builder-to-blocks-migrator',
+				},
 			],
 			'@wordpress/no-unsafe-wp-apis': [
 				'error',
