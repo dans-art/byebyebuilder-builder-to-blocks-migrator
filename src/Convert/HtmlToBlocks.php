@@ -227,7 +227,10 @@ final class HtmlToBlocks {
 		$class     = (string) $img->get_attribute( 'class' );
 		$id        = preg_match( '/wp-image-(\d+)/', $class, $id_match ) ? (int) $id_match[1] : 0;
 		$alignment = preg_match( '/align(left|right|center)/', $class, $align_match ) ? $align_match[1] : '';
-		$attrs     = Media::image_attrs(
+		// The width attribute is the size the page showed (the file may be larger, e.g. without its own medium size).
+		$width_attr = trim( (string) $img->get_attribute( 'width' ) );
+		$has_width  = (bool) preg_match( '/^[1-9]\d*$/', $width_attr );
+		$attrs      = Media::image_attrs(
 			array(
 				'id'    => $id,
 				'url'   => (string) $img->get_attribute( 'src' ),
@@ -235,6 +238,7 @@ final class HtmlToBlocks {
 				'link'  => html_entity_decode( $parts[1] ?? '' ),
 				'align' => $alignment,
 				'size'  => preg_match( '/size-([a-z0-9_-]+)/', $class, $size_match ) ? $size_match[1] : '',
+				'width' => $has_width ? $width_attr . 'px' : '',
 			)
 		);
 		return $attrs;

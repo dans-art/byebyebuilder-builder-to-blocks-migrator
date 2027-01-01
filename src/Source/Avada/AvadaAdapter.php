@@ -2349,6 +2349,29 @@ final class AvadaAdapter implements SourceAdapter, PlainTemplates, TermCards {
 
 	/**
 	 * {@inheritDoc}
+	 *
+	 * The header section's Position (Layout section options): left or right
+	 * puts it beside the page, with its Side Header Width.
+	 *
+	 * @param \ByeByeBuilder\Theme\ThemePart $part Header part.
+	 */
+	public function side_header( \ByeByeBuilder\Theme\ThemePart $part ): array {
+		$options  = (array) get_post_meta( $part->id, '_fusion', true );
+		$position = (string) ( $options['position'] ?? '' );
+		$is_side  = in_array( $position, array( 'left', 'right' ), true );
+		if ( ! $is_side ) {
+			return array();
+		}
+		$width = trim( (string) ( $options['side_header_width'] ?? '' ) );
+		$width = '' !== $width ? $width : $this->options()->value( 'side_header_width' );
+		return array(
+			'side'  => $position,
+			'width' => self::with_unit( '' !== $width ? $width : '280' ),
+		);
+	}
+
+	/**
+	 * {@inheritDoc}
 	 */
 	public function theme_parts(): array {
 		return AvadaThemeParts::collect();

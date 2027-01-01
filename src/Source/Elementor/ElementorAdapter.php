@@ -2279,6 +2279,17 @@ final class ElementorAdapter implements SourceAdapter, VirtualParts {
 	}
 
 	/**
+	 * {@inheritDoc}
+	 *
+	 * Elementor headers are always on top.
+	 *
+	 * @param \ByeByeBuilder\Theme\ThemePart $part Header part.
+	 */
+	public function side_header( \ByeByeBuilder\Theme\ThemePart $part ): array { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Interface.
+		return array();
+	}
+
+	/**
 	 * Heading sizes of the Hello theme.
 	 */
 	private const HELLO_HEADINGS = array(

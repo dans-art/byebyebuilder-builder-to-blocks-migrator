@@ -203,6 +203,7 @@ final class ThemeConverter {
 				$hidden = array_values( array_unique( array_merge( $hidden, array( 'core/post-title', 'core/post-featured-image' ) ) ) );
 			}
 			$built              = $builder->build( $template, $this->converted, $hidden, $this->content_padding( $slug, $template ), self::owns_frame( $plan ), $this->plain( $slug, $template ) );
+			$built['markup']    = $builder->beside_header( $built['markup'], $this->side_header( $template, $plan ) );
 			$source             = max( 0, self::source( $template, $plan ) );
 			$templates[ $slug ] = array(
 				'slug'   => $slug,
@@ -242,6 +243,21 @@ final class ThemeConverter {
 	private static function owns_frame( TemplatePlan $plan ): bool {
 		$areas = array_column( $plan->parts, 'area' );
 		return in_array( ThemePart::HEADER, $areas, true ) && in_array( ThemePart::FOOTER, $areas, true );
+	}
+
+	/**
+	 * The side header setting of a template's header part (empty for a header on top).
+	 *
+	 * @param array<string, mixed> $template Planned template.
+	 * @param TemplatePlan         $plan     Plan.
+	 * @return array{side?: string, width?: string}
+	 */
+	private function side_header( array $template, TemplatePlan $plan ): array {
+		$slug     = (string) ( $template['header'] ?? '' );
+		$part     = $plan->parts[ $slug ]['part'] ?? null;
+		$is_part  = $part instanceof ThemePart;
+		$is_known = $is_part && isset( $this->adapters[ $part->builder ] );
+		return $is_known ? $this->adapters[ $part->builder ]->side_header( $part ) : array();
 	}
 
 	/**

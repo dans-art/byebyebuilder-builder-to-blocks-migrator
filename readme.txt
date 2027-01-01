@@ -144,6 +144,8 @@ Yes, per site. Each site runs its own wizard.
 * Fixed: the start screen shows a running Just do it! again after a reload.
 * Fixed: the start screen no longer stops with "Could not get a valid response from the server" when one request is lost while Just do it! runs.
 * Changed: "Not now" at the end of Just do it! asks whether to remove the builder's data anyway (possible once the builder plugins and theme are off), or to keep it.
+* Added: an Avada side header (header section on the left or right) stays beside the page, in a column of its width; on small screens it sits above the page.
+* Fixed: a classic image in a text keeps the width it was shown at, also when its file has no own copy in that size.
 
 = 0.2.0 =
 * Added: Hello Elementor's own header and footer become template parts.

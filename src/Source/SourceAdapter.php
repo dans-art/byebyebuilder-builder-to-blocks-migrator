@@ -123,6 +123,15 @@ interface SourceAdapter {
 	public function content_padding( ?\WP_Post $post = null ): array;
 
 	/**
+	 * Whether a header part is a side header (a column beside the page, not a
+	 * bar above it), and how wide.
+	 *
+	 * @param \ByeByeBuilder\Theme\ThemePart $part Header part.
+	 * @return array{side?: string, width?: string} Keys side (left or right) and width (CSS length), or an empty array for a header on top.
+	 */
+	public function side_header( \ByeByeBuilder\Theme\ThemePart $part ): array;
+
+	/**
 	 * The builder's responsive breakpoints in px (largest width of each
 	 * viewport), written to the target theme's viewport settings.
 	 *

@@ -655,4 +655,16 @@ final class BatchFixes2Test extends TestCase {
 		$this->assertStringContainsString( '"selfStretch":"fixedNoShrink","flexSize":"188px"', $now, 'since 7.1 "fixed" may shrink' );
 		$this->assertStringContainsString( '"selfStretch":"fixed","flexSize":"188px"', $before );
 	}
+
+	/**
+	 * A classic image in a text keeps the width its tag showed, also when
+	 * the file has no own file for its size.
+	 */
+	public function test_classic_image_keeps_its_width(): void {
+		$html   = '<p><img class="alignright size-medium" src="https://example.com/photo.jpg" alt="" width="282" height="300" /></p><p>Text</p>';
+		$blocks = ( new \ByeByeBuilder\Convert\HtmlToBlocks( new \ByeByeBuilder\Blocks\Factory( \ByeByeBuilder\Capabilities\Capabilities::for_site( '7.1' ) ) ) )->convert( $html )->blocks;
+		$this->assertSame( 'core/image', $blocks[0]->name );
+		$this->assertSame( 'right', $blocks[0]->attrs['align'] );
+		$this->assertSame( '282px', $blocks[0]->attrs['width'] );
+	}
 }

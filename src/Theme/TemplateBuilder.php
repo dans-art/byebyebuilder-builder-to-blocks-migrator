@@ -75,6 +75,101 @@ final class TemplateBuilder {
 	}
 
 	/**
+	 * Puts the header part in a column beside the rest of the template, as a
+	 * builder's side header: core/columns, so it stacks above the page on
+	 * small screens like the builder's header does.
+	 *
+	 * @param string                               $markup      Template markup.
+	 * @param array{side?: string, width?: string} $side_header Keys side (left or right) and width; empty for a header on top.
+	 */
+	public function beside_header( string $markup, array $side_header ): string {
+		$side    = (string) ( $side_header['side'] ?? '' );
+		$is_side = in_array( $side, array( 'left', 'right' ), true );
+		if ( ! $is_side || '' === $markup ) {
+			return $markup;
+		}
+		$blocks = array_values( array_filter( parse_blocks( $markup ), static fn( array $block ): bool => ! self::is_whitespace( $block ) ) );
+		$at     = null;
+		foreach ( $blocks as $index => $block ) {
+			$is_part   = 'core/template-part' === $block['blockName'];
+			$by_tag    = 'header' === ( $block['attrs']['tagName'] ?? '' );
+			$is_header = $by_tag || ThemePart::HEADER === self::part_role( (array) $block['attrs'] );
+			if ( $is_part && $is_header ) {
+				$at = $index;
+				break;
+			}
+		}
+		$rest = null !== $at ? array_slice( $blocks, $at + 1 ) : array();
+		if ( array() === $rest ) {
+			return $markup;
+		}
+		$header_column = self::filled( $this->column( (string) ( $side_header['width'] ?? '' ) ), array( $blocks[ $at ] ) );
+		$page_column   = self::filled( $this->column( '' ), $rest );
+		$columns       = 'left' === $side ? array( $header_column, $page_column ) : array( $page_column, $header_column );
+		$shell         = parse_blocks(
+			Serializer::serialize(
+				array(
+					$this->factory->make(
+						'core/columns',
+						array(
+							'style' => array(
+								'spacing' => array(
+									'blockGap' => array( 'left' => '0' ),
+									'margin'   => array(
+										'top'    => '0',
+										'bottom' => '0',
+									),
+								),
+							),
+						),
+						array( $this->factory->make( 'core/column' ), $this->factory->make( 'core/column' ) )
+					),
+				)
+			)
+		)[0];
+		$wrapper       = self::filled( $shell, $columns );
+		return self::serialize( array_merge( array_slice( $blocks, 0, $at ), array( $wrapper ) ) );
+	}
+
+	/**
+	 * An empty core/column, parsed; with a fixed width when one is given.
+	 *
+	 * @param string $width CSS length, or '' for the rest of the row.
+	 * @return array<string, mixed>
+	 */
+	private function column( string $width ): array {
+		$attrs = '' !== $width ? array( 'width' => $width ) : array();
+		// A placeholder keeps the wrapper's opening and closing HTML apart.
+		$block = $this->factory->make( 'core/column', $attrs, array( $this->factory->make( 'core/spacer' ) ) );
+		return parse_blocks( Serializer::serialize( array( $block ) ) )[0];
+	}
+
+	/**
+	 * A parsed wrapper block with other inner blocks: its first and last HTML
+	 * chunks stay, the inner blocks go between them.
+	 *
+	 * @param array<string, mixed>             $wrapper Parsed block.
+	 * @param array<int, array<string, mixed>> $inner   Parsed blocks.
+	 * @return array<string, mixed>
+	 */
+	private static function filled( array $wrapper, array $inner ): array {
+		$content = (array) $wrapper['innerContent'];
+		$open    = (string) ( $content[0] ?? '' );
+		$close   = (string) ( $content[ count( $content ) - 1 ] ?? '' );
+		$middle  = array();
+		foreach ( array_keys( $inner ) as $index ) {
+			if ( $index > 0 ) {
+				$middle[] = "\n\n";
+			}
+			$middle[] = null;
+		}
+		$wrapper['innerBlocks']  = array_values( $inner );
+		$wrapper['innerContent'] = array_merge( array( $open ), $middle, array( $close ) );
+		$wrapper['innerHTML']    = $open . $close;
+		return $wrapper;
+	}
+
+	/**
 	 * Header part + main (title bar + body) + footer part.
 	 *
 	 * @param array{slug: string, header: string, footer: string, title_bar: ThemePart|null, body: ThemePart|null} $template  Template.

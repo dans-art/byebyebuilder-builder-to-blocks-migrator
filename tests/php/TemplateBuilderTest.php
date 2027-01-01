@@ -219,4 +219,54 @@ final class TemplateBuilderTest extends TestCase {
 		$this->assertStringContainsString( '<!-- wp:template-part {"slug":"header-home"} /-->', $built );
 		$this->assertStringNotContainsString( '<!-- wp:post-title', $built );
 	}
+
+	/**
+	 * A side header: a fixed-width column beside main and footer, on either
+	 * side; a header on top stays as it is.
+	 */
+	public function test_side_header_goes_beside_the_page(): void {
+		$body   = self::part( 9, ThemePart::BODY );
+		$blocks = array( $this->factory->make( 'core/post-content', array() ) );
+		$markup = $this->builder->build( self::template( 'front-page', 'header', 'footer', null, $body ), array( 9 => $blocks ) )['markup'];
+		$this->assertSame( $markup, $this->builder->beside_header( $markup, array() ) );
+
+		$left    = $this->builder->beside_header(
+			$markup,
+			array(
+				'side'  => 'left',
+				'width' => '320px',
+			)
+		);
+		$top     = self::top( $left );
+		$columns = $top[0]['innerBlocks'];
+		$this->assertSame( array( 'core/columns' ), array_column( $top, 'blockName' ) );
+		$this->assertSame( '320px', $columns[0]['attrs']['width'] );
+		$this->assertStringContainsString( 'flex-basis:320px', $columns[0]['innerHTML'] );
+		$this->assertSame( array( 'core/template-part' ), array_column( $columns[0]['innerBlocks'], 'blockName' ) );
+		$this->assertSame( array( 'core/group', 'core/template-part' ), array_column( $columns[1]['innerBlocks'], 'blockName' ) );
+		$this->assertSame( $left, serialize_blocks( parse_blocks( $left ) ), 'serialization is stable' );
+
+		$right   = $this->builder->beside_header(
+			$markup,
+			array(
+				'side'  => 'right',
+				'width' => '280px',
+			)
+		);
+		$columns = self::top( $right )[0]['innerBlocks'];
+		$this->assertSame( '280px', $columns[1]['attrs']['width'] );
+		$this->assertSame( 'core/group', $columns[0]['innerBlocks'][0]['blockName'] );
+
+		$swapped = $this->builder->build( self::template( 'page', 'header-shop', 'footer' ), array() )['markup'];
+		$beside  = self::top(
+			$this->builder->beside_header(
+				$swapped,
+				array(
+					'side'  => 'left',
+					'width' => '300px',
+				)
+			)
+		);
+		$this->assertSame( 'header-shop', $beside[0]['innerBlocks'][0]['innerBlocks'][0]['attrs']['slug'], 'a theme template is wrapped too' );
+	}
 }
