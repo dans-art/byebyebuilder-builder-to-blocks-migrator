@@ -4,7 +4,7 @@ Tags: blocks, migration, page builder, elementor, avada
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 0.2.0
+Stable tag: 0.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -132,6 +132,19 @@ Yes, per site. Each site runs its own wizard.
 
 == Changelog ==
 
+= 0.2.1 =
+* Changed: Just do it! no longer turns the builder off by itself: when the pages are converted, a new screen lists each builder plugin and the theme with its own button, and the builder's data is removed only after the last one. Or you stop there.
+* Changed: the Just do it! dialog is shorter: one sentence and three checkboxes, with the details behind an eye button.
+* Changed: Just do it! downloads Google Fonts only when you tick that option in its dialog (off by default), and keeps custom CSS only when ticked.
+* Changed: only the builder plugins themselves and plugins that declare them as required are deactivated; add-ons are no longer recognised by their folder name.
+* Changed: a theme counts as a builder theme only when it is Avada or Hello Elementor (folder and name), or a child theme of one.
+* Changed: custom CSS is carried over only for users who may edit CSS (edit_css), and the wizard has a switch for the old theme's CSS.
+* Fixed: on multisite, themes that are not enabled for the site are no longer offered or switched to.
+* Changed: files are read and written through the WordPress Filesystem API; Action Scheduler 4.2.0.
+* Fixed: the start screen shows a running Just do it! again after a reload.
+* Fixed: the start screen no longer stops with "Could not get a valid response from the server" when one request is lost while Just do it! runs.
+* Changed: "Not now" at the end of Just do it! asks whether to remove the builder's data anyway (possible once the builder plugins and theme are off), or to keep it.
+
 = 0.2.0 =
 * Added: Hello Elementor's own header and footer become template parts.
 * Added: Avada highlights, drop caps and tooltips inside text, flip boxes, Google Maps (or a privacy notice when maps are blocked until consent).
@@ -155,22 +168,14 @@ Yes, per site. Each site runs its own wizard.
 * Fixed: synced patterns inside a box no longer stick out past the screen edge, rows that do not wrap keep their boxes on one line, Elementor logo widths in rem.
 * Fixed: photos beside a quote keep their width on WordPress 7.1 and later, and a builder overlay stays over a background image set in custom CSS.
 * Fixed: templates made in the template editor that pages use as their own template go along to the new theme, and converted templates are no longer skipped when the old theme has one of the same name.
-* Changed: Just do it! no longer turns the builder off by itself: when the pages are converted, a new screen lists each builder plugin and the theme with its own button, and the builder's data is removed only after the last one. Or you stop there.
-* Changed: the Just do it! dialog is shorter: one sentence and three checkboxes, with the details behind an eye button.
-* Changed: Just do it! downloads Google Fonts only when you tick that option in its dialog (off by default), and keeps custom CSS only when ticked.
-* Changed: only the builder plugins themselves and plugins that declare them as required are deactivated; add-ons are no longer recognised by their folder name.
-* Changed: a theme counts as a builder theme only when it is Avada or Hello Elementor (folder and name), or a child theme of one.
-* Changed: custom CSS is carried over only for users who may edit CSS (edit_css), and the wizard has a switch for the old theme's CSS.
-* Fixed: on multisite, themes that are not enabled for the site are no longer offered or switched to.
-* Changed: files are read and written through the WordPress Filesystem API; Action Scheduler 4.2.0.
-* Fixed: the start screen shows a running Just do it! again after a reload.
-* Fixed: the start screen no longer stops with "Could not get a valid response from the server" when one request is lost while Just do it! runs.
-* Changed: "Not now" at the end of Just do it! asks whether to remove the builder's data anyway (possible once the builder plugins and theme are off), or to keep it.
 
 = 0.1.0 =
 * First release.
 
 == Upgrade Notice ==
+
+= 0.2.1 =
+Just do it! no longer turns anything off by itself: you turn off each builder plugin and switch the theme with its own button. Google Fonts are only downloaded when you tick that option.
 
 = 0.2.0 =
 More Avada and Elementor elements convert, and Hello Elementor headers and footers are kept.
